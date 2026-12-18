@@ -46,6 +46,7 @@ import { masterFilename } from "@/lib/cv/download-master"
 import { addBulletToRole, replaceLineText, roleRefAt } from "@/lib/cv/line-edit"
 import { DEFAULT_TEMPLATE, isCVTemplate, type CVTemplate } from "@/lib/cv/templates"
 import { buildShowcaseItems } from "@/lib/cv/weave-showcase"
+import { tailorLabel } from "@/lib/cv/tailor-order"
 import { hasCvContent, latestBaseline } from "@/lib/cv/durable-answer"
 import { usePlaygroundModel } from "./use-playground-model"
 import { useTailorLanding } from "./use-tailor-landing"
@@ -395,7 +396,7 @@ export function PlaygroundView({
         proof={m.proof}
         delta={provedGain}
         canApply
-        leadLabel={tailor.showLead ? (leadDone ? `✓ Tailored · ${activeSectionCount} ${activeSectionCount === 1 ? "section" : "sections"}` : "Tailor with Mentor") : undefined}
+        leadLabel={tailor.showLead ? tailorLabel(leadDone, activeSectionCount) : undefined}
         leadDone={leadDone}
         onLead={tailor.showLead ? tailor.onHeader : undefined}
         primaryLabel={pdfBusy ? "Preparing…" : sheetDownloaded ? "✓ Downloaded" : "Download CV"}

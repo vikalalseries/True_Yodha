@@ -22,6 +22,7 @@ import { formatRelativeAge } from "@/lib/format"
 import { MobileDocumentPreview } from "./mobile-document-preview"
 import { MobileMainEditor } from "./mobile-main-editor"
 import { MobileCVHistory } from "./mobile-cv-history"
+import { MobileTailorMentor } from "./mobile-tailor-mentor"
 import type { OpenJobCv } from "@/lib/cv/open-document"
 import { previewContact, type MobileCVSection, withContact } from "./mobile-cv-model"
 
@@ -150,6 +151,7 @@ export function MobileCVHub({
         <button type="button" className="tm-mcv-preview-button" onClick={() => setMode("export")} aria-label="Open Main CV preview and export">
           <MobileDocumentPreview cv={cv} contact={contact} />
         </button>
+        {openJob ? <MobileTailorMentor token={token} cv={cv} profile={profile} allVersions={allVersions} job={openJob} /> : null}
         <div className="tm-mcv-hub-actions">
           <Button type="button" size="lg" onClick={() => openEditor()}><Icon name="edit" /> Edit CV</Button>
           <Button type="button" variant="outline" size="lg" onClick={() => setMode("export")}><Icon name="download" /> Export</Button>

@@ -102,3 +102,9 @@ export function willCharge(step: TailorStep): boolean {
 export function autoOpens(facts: TailorFacts, seen: boolean): boolean {
   return !seen && facts.proposal === "none" && !facts.acceptComplete
 }
+
+/** The label on the one named door, desktop header and phone hub alike. */
+export function tailorLabel(done: boolean, sections: number): string {
+  if (!done) return "Tailor with Mentor"
+  return `✓ Tailored · ${sections} ${sections === 1 ? "section" : "sections"}`
+}

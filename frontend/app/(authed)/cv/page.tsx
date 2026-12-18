@@ -552,6 +552,10 @@ function CVPage() {
     sectionOrder: playground.sectionOrder,
     footerMarkHidden: playground.selectedVersion?.footer_mark_hidden ?? false,
     save: playground.saveJobCv,
+    setItemsHidden: playground.setItemsHidden,
+    onTailored: playground.selectVersion,
+    mentorRequested,
+    gapsRequested,
   } : null
 
   return (
