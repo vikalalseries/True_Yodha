@@ -51,15 +51,6 @@
 }
 .tm-pc-badge.is-lit { color: var(--tm-text-primary); border-color: var(--tm-accent); }
 .tm-pc-updated { font-size: var(--tm-fs-caption); color: var(--tm-text-faint); }
-.tm-pc-refresh {
-  font-size: var(--tm-fs-caption);
-  color: var(--tm-text-muted);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-.tm-pc-refresh:hover:not(:disabled) { color: var(--tm-text-primary); }
-.tm-pc-refresh:disabled { opacity: 0.6; cursor: default; }
-
 /* ── building (loading / synthesizing) ── */
 /* skeleton claim card — the real card shell, shimmer content, no hover shift */
 .tm-pc-card-skel { pointer-events: none; }

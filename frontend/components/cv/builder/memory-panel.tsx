@@ -69,14 +69,19 @@ function FactRow({ token, fact }: { token: string; fact: MemoryFact }) {
         <>
           <p className="tm-mem-fact-text">{fact.text}</p>
           <div className="tm-mem-fact-actions">
-            <button type="button" className="tm-mem-link" onClick={() => setEditing(true)}>Edit</button>
-            <button type="button" className="tm-mem-link" disabled={forget.isPending} onClick={() => forget.mutate()}>Forget</button>
+            <Button type="button" variant="inline" className={MEM_LINK} onClick={() => setEditing(true)}>Edit</Button>
+            <Button type="button" variant="inline" className={MEM_LINK} loading={forget.isPending} onClick={() => forget.mutate()}>
+              {forget.isPending ? "Forgetting" : "Forget"}
+            </Button>
           </div>
         </>
       )}
     </li>
   )
 }
+
+/** A quiet underlined text action at caption size. */
+const MEM_LINK = "text-[color:var(--tm-text-muted)] text-[length:var(--tm-fs-caption)] hover:text-[color:var(--tm-text)]"
 
 export function MemoryPanel({ token }: { token: string }) {
   const qc = useQueryClient()
@@ -151,14 +156,15 @@ export function MemoryPanel({ token }: { token: string }) {
             : <span className="tm-mem-store-count">{formatCount(connectionCount)}</span>}
           <span className="tm-mem-store-label">connections</span>
           {connectionCount > 0 && (
-            <button
+            <Button
               type="button"
-              className="tm-mem-link"
-              disabled={forgetConnections.isPending}
+              variant="inline"
+              className={MEM_LINK}
+              loading={forgetConnections.isPending}
               onClick={() => forgetConnections.mutate()}
             >
-              Forget all
-            </button>
+              {forgetConnections.isPending ? "Forgetting" : "Forget all"}
+            </Button>
           )}
         </div>
         <div className="tm-mem-store">

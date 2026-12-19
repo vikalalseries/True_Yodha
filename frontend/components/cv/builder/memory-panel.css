@@ -142,19 +142,6 @@ a.tm-mem-store:hover { border-color: var(--tm-accent-ring); }
   display: flex;
   gap: 12px;
 }
-.tm-mem-link {
-  background: none;
-  border: 0;
-  padding: 0;
-  font: inherit;
-  font-size: var(--tm-fs-caption);
-  color: var(--tm-text-muted);
-  text-decoration: underline;
-  cursor: pointer;
-}
-.tm-mem-link:hover { color: var(--tm-text); }
-.tm-mem-link:disabled { opacity: 0.5; cursor: default; }
-
 .tm-mem-edit { display: grid; gap: 8px; }
 .tm-mem-edit-input {
   width: 100%;

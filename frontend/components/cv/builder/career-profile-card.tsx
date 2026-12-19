@@ -135,9 +135,9 @@ function FactCard({ token, spec, raw, onSaved }: {
         )}
         <div className="tm-cp-card-actions">
           <Button size="sm" loading={save.isPending} onClick={() => save.mutate(draft)}>{save.isPending ? "Saving" : "Save"}</Button>
-          <button type="button" className="tm-cp-link" onClick={() => { setEditing(false); setDraft(spec.type === "bool" ? Boolean(raw) : toInput(raw)) }}>
+          <Button type="button" variant="inline" className={CP_LINK} onClick={() => { setEditing(false); setDraft(spec.type === "bool" ? Boolean(raw) : toInput(raw)) }}>
             Cancel
-          </button>
+          </Button>
         </div>
         {save.isError && <span className="tm-cp-err" role="alert">Couldn’t save — try again.</span>}
       </div>
@@ -152,8 +152,10 @@ function FactCard({ token, spec, raw, onSaved }: {
       </div>
       <p className="tm-cp-card-value">{displayValue(spec, raw)}</p>
       <div className="tm-cp-card-actions">
-        <button type="button" className="tm-cp-link" onClick={() => setEditing(true)}>Edit</button>
-        <button type="button" className="tm-cp-link" disabled={save.isPending} onClick={() => save.mutate(null)}>Forget</button>
+        <Button type="button" variant="inline" className={CP_LINK} onClick={() => setEditing(true)}>Edit</Button>
+        <Button type="button" variant="inline" className={`${CP_LINK} text-[color:var(--tm-text-muted)]`} loading={save.isPending} onClick={() => save.mutate(null)}>
+          {save.isPending ? "Forgetting" : "Forget"}
+        </Button>
       </div>
     </div>
   )
@@ -258,6 +260,9 @@ function AddDetailsForm({ token, specs, onSaved }: {
     </form>
   )
 }
+
+/** A quiet text action: accent, caption-sized, underlined only on hover. */
+const CP_LINK = "text-[color:var(--tm-accent-text)] text-[length:var(--tm-fs-caption)] no-underline hover:underline hover:decoration-1 underline-offset-2"
 
 export function CareerProfileCard({
   token,

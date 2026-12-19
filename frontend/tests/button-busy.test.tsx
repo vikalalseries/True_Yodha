@@ -29,3 +29,12 @@ test("an unavailable Button is disabled but not busy", () => {
   assert.match(html, /\sdisabled(=|\s|>)/)
   assert.doesNotMatch(html, /aria-busy/)
 })
+
+test("an inline link Button keeps its words and states busy without being disabled", () => {
+  const html = renderToStaticMarkup(<Button variant="inline" loading>Forgetting</Button>)
+
+  assert.match(html, /aria-busy="true"/)
+  assert.match(html, /Forgetting/)
+  assert.match(html, /underline/)
+  assert.doesNotMatch(html, /\sdisabled(=|\s|>)/)
+})

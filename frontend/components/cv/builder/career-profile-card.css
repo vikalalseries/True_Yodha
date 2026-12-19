@@ -71,19 +71,6 @@
 .tm-cp-card .tm-cp-input,
 .tm-cp-card .tm-cp-field { margin-bottom: 9px; }
 
-.tm-cp-link {
-  background: none;
-  border: none;
-  padding: 0;
-  font: inherit;
-  font-size: var(--tm-fs-caption);
-  color: var(--tm-accent-text);
-  cursor: pointer;
-}
-.tm-cp-link:nth-of-type(2) { color: var(--tm-text-muted); }
-.tm-cp-link:hover { text-decoration: underline; text-underline-offset: 2px; }
-.tm-cp-link:disabled { opacity: 0.5; cursor: default; }
-
 /* ── "Add a detail" disclosure (the full grouped form) ── */
 .tm-cp-add { margin-top: 2px; }
 .tm-cp-add > summary {

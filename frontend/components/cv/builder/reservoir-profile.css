@@ -221,19 +221,6 @@
   padding: 2px 8px;
 }
 .tm-rsv-story-actions { display: flex; justify-content: flex-end; }
-.tm-rsv-quiet-btn {
-  font: inherit;
-  font-size: var(--tm-fs-caption);
-  color: var(--tm-text-muted);
-  background: none;
-  border: 1px solid var(--tm-border-soft);
-  border-radius: 7px;
-  padding: 3px 10px;
-  cursor: pointer;
-}
-.tm-rsv-quiet-btn:hover { color: var(--tm-text); background: var(--tm-surface-2); }
-.tm-rsv-quiet-btn:disabled { opacity: 0.5; cursor: default; }
-
 /* ── tailor-for-job menu ──────────────────────────────────────────────── */
 .tm-rsv-tailor { position: relative; }
 .tm-rsv-tailor-menu {
@@ -439,17 +426,6 @@
   margin: 0;
   font-size: var(--tm-fs-caption);
   color: var(--tm-text-muted);
-}
-.tm-rsv-undo {
-  margin-left: 8px;
-  background: none;
-  border: 0;
-  padding: 0;
-  font: inherit;
-  font-size: var(--tm-fs-caption);
-  color: var(--tm-accent-text);
-  text-decoration: underline;
-  cursor: pointer;
 }
 .tm-rsv-skipped {
   list-style: none;

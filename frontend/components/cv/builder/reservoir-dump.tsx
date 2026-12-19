@@ -217,14 +217,15 @@ export function ReservoirDump({ token, hero = false, onIngested }: {
             <p className="tm-rsv-receipt-line">
               Saved {formatCount(receipt.connectionsSaved)} connections for warm
               intros — name, company, role only.
-              <button
+              <Button
                 type="button"
-                className="tm-rsv-undo"
-                disabled={undoConnections.isPending}
+                variant="inline"
+                className="ml-2 text-[color:var(--tm-accent-text)] text-[length:var(--tm-fs-caption)]"
+                loading={undoConnections.isPending}
                 onClick={() => undoConnections.mutate()}
               >
-                Undo
-              </button>
+                {undoConnections.isPending ? "Undoing" : "Undo"}
+              </Button>
             </p>
           )}
           {connectionsCleared && <p className="tm-rsv-receipt-line">Connections forgotten.</p>}

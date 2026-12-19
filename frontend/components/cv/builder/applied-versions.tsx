@@ -18,6 +18,7 @@ import { printCvPage } from "@/lib/cv/print-cv"
 import { formatDate } from "@/lib/format"
 import { cleanJobTitle } from "@/lib/text/strip-markdown"
 import { Icon } from "./icons"
+import { Button } from "@/components/ui/button"
 
 function contactOf(v: AppliedVersion): PdfPageContact {
   const c = v.cv_snapshot.structured?.contact
@@ -125,28 +126,29 @@ export function AppliedVersionsPanel({ token }: { token: string }) {
               </div>
             </div>
             <div className="tm-cvhist-actions">
-              <button type="button" className="tm-lib-btn sm" onClick={() => download(v)} disabled={busyId === v.id}>
-                <Icon name="download" size={12} /> {busyId === v.id ? "Preparing…" : "PDF"}
-              </button>
+              <Button type="button" variant="neutral" size="sm" onClick={() => download(v)} loading={busyId === v.id}>
+                <Icon name="download" size={12} /> {busyId === v.id ? "Preparing" : "PDF"}
+              </Button>
               {restorable && (
                 confirmId === v.id ? (
-                  <button
+                  <Button
                     type="button"
-                    className="tm-lib-btn sm primary"
+                    size="sm"
                     onClick={() => restore.mutate(v)}
-                    disabled={restore.isPending}
+                    loading={restore.isPending}
                   >
-                    {restore.isPending ? "Restoring…" : "Make it my CV?"}
-                  </button>
+                    {restore.isPending ? "Restoring" : "Make it my CV?"}
+                  </Button>
                 ) : (
-                  <button
+                  <Button
                     type="button"
-                    className="tm-lib-btn sm"
+                    variant="neutral"
+                    size="sm"
                     onClick={() => { setConfirmId(v.id); setRestoredId(null) }}
                     disabled={justRestored}
                   >
                     {justRestored ? "✓ Restored" : "Restore"}
-                  </button>
+                  </Button>
                 )
               )}
             </div>
