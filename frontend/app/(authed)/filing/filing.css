@@ -96,28 +96,6 @@
   gap: 10px;
 }
 
-.fi-actions button {
-  min-height: 44px;
-  padding: 0 16px;
-  border-radius: var(--tm-button-radius);
-  border: 1px solid var(--tm-border);
-  background: transparent;
-  color: var(--tm-text);
-  font-size: var(--tm-fs-body);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.fi-actions button:disabled {
-  cursor: default;
-  color: var(--tm-text-muted);
-}
-
-.fi-pay {
-  color: var(--tm-interactive);
-  border-color: var(--tm-interactive);
-}
-
 .fi-error {
   margin: 0;
   color: var(--tm-danger-text);

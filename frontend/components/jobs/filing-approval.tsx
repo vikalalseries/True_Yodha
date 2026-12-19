@@ -6,6 +6,7 @@ import { type ReactNode, useRef } from "react"
 import { jobs, type JobFilingNote } from "@/lib/api"
 import { filingHoldLine, filingLine } from "@/lib/jobs/filing"
 import { SaleOffer } from "@/components/sale-gate"
+import { Button } from "@/components/ui/button"
 
 /**
  * The Yes to file this tailored CV. A yes is stored only when the role is
@@ -47,14 +48,9 @@ export function FilingApproval({ token, jobId }: { token: string; jobId: string 
     )
   } else if (data.ready) {
     body = (
-      <button
-        type="button"
-        onClick={() => approve.mutate()}
-        disabled={approve.isPending}
-        style={buttonStyle}
-      >
-        Approve this CV for filing
-      </button>
+      <Button type="button" variant="neutral" onClick={() => approve.mutate()} loading={approve.isPending}>
+        {approve.isPending ? "Approving" : "Approve this CV for filing"}
+      </Button>
     )
   } else {
     const line = filingLine(data.blocks[0])
@@ -99,14 +95,9 @@ function FilingNotes({ token, jobId }: { token: string; jobId: string }) {
     return (
       <div style={notesStyle}>
         <p style={noteStyle}>Two notes close the loop. Upload your own LinkedIn connections to find who to ask.</p>
-        <button
-          type="button"
-          style={buttonStyle}
-          disabled={upload.isPending}
-          onClick={() => fileRef.current?.click()}
-        >
+        <Button type="button" variant="neutral" loading={upload.isPending} onClick={() => fileRef.current?.click()}>
           {upload.isPending ? "Reading your export" : "Upload connections"}
-        </button>
+        </Button>
         <input
           ref={fileRef}
           type="file"
@@ -192,13 +183,3 @@ const linkStyle = {
   color: "var(--tm-interactive)",
 } as const
 
-const buttonStyle = {
-  padding: "11px 16px",
-  borderRadius: 10,
-  border: "1px solid var(--tm-border-soft)",
-  background: "transparent",
-  color: "var(--tm-text)",
-  fontWeight: 600,
-  fontSize: "var(--tm-fs-body)",
-  cursor: "pointer",
-} as const

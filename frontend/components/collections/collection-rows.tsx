@@ -15,6 +15,7 @@ import { dataKeys } from "@/lib/domain-data"
 import { ORIGIN_LABEL } from "@/lib/collections/model"
 import { EMPLOYER_STATUS_WORD } from "@/lib/jobs/employer-status"
 import type { CollectionEntry, JobPulse } from "@/lib/api"
+import { Button } from "@/components/ui/button"
 
 /* ── ONE row, staged chrome (CONTEXT.md → Collection Record) ──────────────────
  * There used to be three row components — MyroFoundRow, CollectionRow, ClosedRow
@@ -238,15 +239,10 @@ function FixImportedDetails({
       </label>
       {error ? <p className="db-fiximport-error" role="alert">{error}</p> : null}
       <div className="db-fiximport-actions">
-        <button type="button" className="db-btn db-btn-secondary tm-control-focus" onClick={onDone}>Cancel</button>
-        <button
-          type="button"
-          className="db-btn db-btn-primary tm-control-focus"
-          disabled={!dirty || save.isPending}
-          onClick={() => save.mutate()}
-        >
-          {save.isPending ? "Saving…" : "Save"}
-        </button>
+        <Button type="button" variant="neutral" onClick={onDone}>Cancel</Button>
+        <Button type="button" disabled={!dirty} loading={save.isPending} onClick={() => save.mutate()}>
+          {save.isPending ? "Saving" : "Save"}
+        </Button>
       </div>
     </div>
   )

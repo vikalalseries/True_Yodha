@@ -22,6 +22,7 @@ import { getAccessToken } from "@/lib/session"
 import { rupees, sellable, useCatalogue } from "@/lib/use-catalogue"
 import { MYRO_COINS_POLICY } from "@/lib/xp-policy"
 import "./filing.css"
+import { Button } from "@/components/ui/button"
 
 const CONTENTS = [
   `${formatCount(MYRO_COINS_POLICY.fullPackCoins)} Myro Coins`,
@@ -192,19 +193,21 @@ export default function FilingIntakePage() {
             </p>
           ) : null}
           <div className="fi-actions">
-            <button type="submit" disabled={!token || !consent || save.isPending}>
-              Save
-            </button>
+            <Button type="submit" variant="neutral" className="min-h-11" disabled={!token || !consent} loading={save.isPending}>
+              {save.isPending ? "Saving" : "Save"}
+            </Button>
             {paid ? null : (
               <SaleOffer>
-              <button
+              <Button
                 type="button"
-                className="fi-pay"
-                disabled={!token || !saved || !consent || paying || !pack}
+                variant="outline"
+                className="min-h-11"
+                disabled={!token || !saved || !consent || !pack}
+                loading={paying}
                 onClick={() => void pay()}
               >
                 {price ? `Pay ${price}` : "Pay"}
-              </button>
+              </Button>
               </SaleOffer>
             )}
           </div>
