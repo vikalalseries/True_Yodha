@@ -6221,8 +6221,8 @@ export interface LinkedInBlocks {
 
 export interface HumanCheck {
   id: string
-  /** `search` is the ₹599 pack's search call (ENG5, §10.3). */
-  kind: "cv_job" | "linkedin" | "search" | null
+  /** `cv_rewrite` is a Master CV rewrite + 3-month continuous CV support; `search` is the ₹599 pack's search call (ENG5, §10.3). */
+  kind: "cv_job" | "cv_rewrite" | "linkedin" | "search" | null
   job_id: string | null
   status: "unassigned" | "queued" | "in_review" | "delivered"
   slot_starts_at: string | null
@@ -6237,13 +6237,49 @@ export interface HumanCheck {
   call_closed_at: string | null
   delivered_at: string | null
   created_at: string | null
+  target_role: string | null
+  brief: string | null
+  delivered_file_name: string | null
+  support_until: string | null
+  landed_at: string | null
+  revision_count: number
   /** A WhatsApp number is on file for the call. The number itself never comes back. */
   has_contact: boolean
+  /** Reviewer uploaded a finished PDF/DOCX file written outside Myro. */
+  has_delivered_file: boolean
 }
 
 export interface LinkedInIntake {
   linkedin_url: string
   whatsapp: string
+}
+
+export interface CVRewriteIntake {
+  target_role: string
+  brief?: string
+  whatsapp: string
+}
+
+export interface CVFollowupIntake {
+  brief: string
+  target_role?: string
+  whatsapp?: string
+}
+
+async function fetchBinaryFile(
+  path: string,
+  headers: Record<string, string>,
+  fallbackName: string,
+): Promise<{ blob: Blob; filename: string }> {
+  const res = await fetch(`${BASE}${path}`, { headers })
+  if (!res.ok) {
+    const errBody: unknown = await res.json().catch(() => null)
+    throw new ApiError(extractError(errBody, res.status), { status: res.status, kind: "http" })
+  }
+  const cd = res.headers.get("content-disposition") ?? ""
+  const match = cd.match(/filename="?([^";]+)"?/i)
+  const filename = match?.[1] || fallbackName
+  return { blob: await res.blob(), filename }
 }
 
 export const humanChecks = {
@@ -6257,6 +6293,29 @@ export const humanChecks = {
       headers: { Authorization: `Bearer ${token}` },
       body: JSON.stringify({ job_id: jobId }),
     }),
+  useOnCVRewrite: (token: string, checkId: string, intake: CVRewriteIntake) =>
+    request<HumanCheck>(`/human-checks/${encodeURIComponent(checkId)}/cv-rewrite`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify(intake),
+    }),
+  requestFollowup: (token: string, checkId: string, intake: CVFollowupIntake) =>
+    request<HumanCheck>(`/human-checks/${encodeURIComponent(checkId)}/followup`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify(intake),
+    }),
+  markLanded: (token: string, checkId: string) =>
+    request<HumanCheck>(`/human-checks/${encodeURIComponent(checkId)}/landed`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+  downloadFile: (token: string, checkId: string, fallbackName = "rewritten-cv.pdf") =>
+    fetchBinaryFile(
+      `/human-checks/${encodeURIComponent(checkId)}/file`,
+      { Authorization: `Bearer ${token}` },
+      fallbackName,
+    ),
   useOnLinkedIn: (token: string, checkId: string, intake: LinkedInIntake) =>
     request<HumanCheck>(`/human-checks/${encodeURIComponent(checkId)}/linkedin`, {
       method: "POST",
@@ -6290,6 +6349,15 @@ export interface ReviewerCheck extends HumanCheck {
   filing?: { target_role: string; cities: string; portals: string; consented_at: string | null } | null
 }
 
+export interface ReviewerDocument {
+  version_id: number | null
+  body_text: string | null
+  cv_structured: CVStructured | null
+  source: "job" | "baseline" | null
+  delivered_file_name: string | null
+  has_delivered_file: boolean
+}
+
 export interface StuckPayment {
   id: string
   user_id: string
@@ -6317,9 +6385,42 @@ export const reviewer = {
       headers: adminHeaders(adminToken),
     }),
   document: (adminToken: string, checkId: string) =>
-    request<{ version_id: number | null; body_text: string | null }>(
+    request<ReviewerDocument>(
       `/admin/human-checks/${encodeURIComponent(checkId)}/document`,
       { headers: adminHeaders(adminToken) },
+    ),
+  saveCV: (adminToken: string, checkId: string, cvStructured: CVStructured) =>
+    request<{ version_id: number; body_text: string | null; cv_structured: CVStructured }>(
+      `/admin/human-checks/${encodeURIComponent(checkId)}/cv`,
+      {
+        method: "PUT",
+        headers: adminHeaders(adminToken),
+        body: JSON.stringify({ cv_structured: cvStructured }),
+      },
+    ),
+  uploadFile: async (
+    adminToken: string,
+    checkId: string,
+    file: File,
+  ): Promise<{ delivered_file_name: string; has_delivered_file: boolean }> => {
+    const form = new FormData()
+    form.append("file", file)
+    const res = await fetch(`${BASE}/admin/human-checks/${encodeURIComponent(checkId)}/file`, {
+      method: "POST",
+      headers: adminHeaders(adminToken),
+      body: form,
+    })
+    if (!res.ok) {
+      const errBody: unknown = await res.json().catch(() => null)
+      throw new ApiError(extractError(errBody, res.status), { status: res.status, kind: "http" })
+    }
+    return (await res.json()) as { delivered_file_name: string; has_delivered_file: boolean }
+  },
+  downloadFile: (adminToken: string, checkId: string, fallbackName = "rewritten-cv.pdf") =>
+    fetchBinaryFile(
+      `/admin/human-checks/${encodeURIComponent(checkId)}/file`,
+      adminHeaders(adminToken),
+      fallbackName,
     ),
   deliver: (
     adminToken: string,

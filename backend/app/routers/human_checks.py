@@ -10,19 +10,22 @@ stuck grant.
 from __future__ import annotations
 
 import logging
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from app.config import settings
 from app.database import get_supabase_admin
 from app.deps import Principal, get_principal
-from app.repositories.cv import CVRepository
+from app.repositories.cv import CVRepository, CVVersionWriteSpec
+from app.routers.cv.structured import CVStructuredResponse
 from app.security.admin_auth import require_admin
-from app.services import human_check, linkedin_draft, settlement
+from app.services import background, cv_compose, cv_skill_edit, human_check, linkedin_draft, settlement
+from app.services.cv_workflow import CV_UPLOAD_BUCKET
 from app.services.razorpay_gateway import Arrival
 
 router = APIRouter(tags=["human-checks"])
@@ -37,7 +40,16 @@ _USER_FIELDS = (
     "id", "kind", "job_id", "status", "slot_starts_at", "due_at", "reviewer_name",
     "note", "reviewed_cv_version_id", "linkedin_url", "blocks", "pasted_at",
     "call_closed_at", "delivered_at", "created_at",
+    "target_role", "brief", "delivered_file_name", "support_until", "landed_at",
+    "revision_count",
 )
+
+_MAX_DELIVERED_FILE_BYTES = 10 * 1024 * 1024
+_SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
+_ALLOWED_DELIVERED_EXTS: dict[str, tuple[str, bytes]] = {
+    ".pdf": ("application/pdf", b"%PDF"),
+    ".docx": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", b"PK\x03\x04"),
+}
 
 
 class CheckOut(BaseModel):
@@ -56,7 +68,14 @@ class CheckOut(BaseModel):
     call_closed_at: str | None = None
     delivered_at: str | None = None
     created_at: str | None = None
+    target_role: str | None = None
+    brief: str | None = None
+    delivered_file_name: str | None = None
+    support_until: str | None = None
+    landed_at: str | None = None
+    revision_count: int = 0
     has_contact: bool = False
+    has_delivered_file: bool = False
 
 
 class CheckList(BaseModel):
@@ -65,6 +84,18 @@ class CheckList(BaseModel):
 
 class AssignJobIn(BaseModel):
     job_id: str = Field(min_length=1, max_length=200)
+
+
+class CVRewriteIn(BaseModel):
+    target_role: str = Field(min_length=1, max_length=200)
+    brief: str | None = Field(default=None, max_length=2000)
+    whatsapp: str = Field(min_length=1, max_length=40)
+
+
+class FollowupIn(BaseModel):
+    brief: str = Field(min_length=1, max_length=2000)
+    target_role: str | None = Field(default=None, max_length=200)
+    whatsapp: str | None = Field(default=None, max_length=40)
 
 
 class LinkedInIn(BaseModel):
@@ -86,12 +117,54 @@ class CloseCallIn(BaseModel):
     pasted: bool
 
 
+class ReviewerCVSaveIn(BaseModel):
+    cv_structured: CVStructuredResponse
+
+
 def _store() -> human_check.HumanCheckStore:
     return human_check.SupabaseHumanCheckStore()
 
 
 def _out(row: dict[str, Any]) -> CheckOut:
-    return CheckOut(**{k: row.get(k) for k in _USER_FIELDS}, has_contact=bool(row.get("contact_whatsapp")))
+    data = {k: row.get(k) for k in _USER_FIELDS}
+    data["revision_count"] = int(row.get("revision_count") or 0)
+    return CheckOut(
+        **data,
+        has_contact=bool(row.get("contact_whatsapp")),
+        has_delivered_file=bool(row.get("delivered_file_path")),
+    )
+
+
+def _sanitize_filename(raw: str | None) -> tuple[str, str, bytes]:
+    name = (raw or "rewritten-cv.pdf").strip()
+    name = name.rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
+    lower = name.lower()
+    for ext, (mime, magic) in _ALLOWED_DELIVERED_EXTS.items():
+        if lower.endswith(ext):
+            stem = _SAFE_FILENAME_RE.sub("_", name[: -len(ext)]).strip("._-") or "rewritten-cv"
+            return f"{stem[:96]}{ext}", mime, magic
+    raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Upload a PDF or DOCX file.")
+
+
+def _upload_delivered_file(storage_path: str, content: bytes, content_type: str) -> None:
+    get_supabase_admin().storage.from_(CV_UPLOAD_BUCKET).upload(
+        storage_path,
+        content,
+        {"content-type": content_type, "upsert": "true"},
+    )
+
+
+def _download_delivered_file(storage_path: str) -> bytes:
+    data = get_supabase_admin().storage.from_(CV_UPLOAD_BUCKET).download(storage_path)
+    if not data:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Delivered CV file not found.")
+    return bytes(data)
+
+
+def _media_type_for_name(file_name: str | None) -> str:
+    if file_name and file_name.lower().endswith(".docx"):
+        return "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    return "application/pdf"
 
 
 def _http(exc: Exception) -> HTTPException:
@@ -145,6 +218,80 @@ async def use_check_on_linkedin(
     except _CHECK_ERRORS as exc:
         raise _http(exc) from exc
     return _out(row)
+
+
+@router.post("/human-checks/{check_id}/cv-rewrite", response_model=CheckOut)
+async def use_check_on_cv_rewrite(
+    check_id: str, body: CVRewriteIn, principal: Principal = Depends(get_principal)
+) -> CheckOut:
+    """Start a full Master CV rewrite + 3-month continuous CV support pass."""
+    try:
+        row = await run_in_threadpool(
+            lambda: human_check.assign_cv_rewrite(
+                _store(),
+                principal.id,
+                check_id,
+                target_role=body.target_role,
+                brief=body.brief,
+                whatsapp=body.whatsapp,
+            )
+        )
+    except _CHECK_ERRORS as exc:
+        raise _http(exc) from exc
+    return _out(row)
+
+
+@router.post("/human-checks/{check_id}/followup", response_model=CheckOut)
+async def request_cv_followup(
+    check_id: str, body: FollowupIn, principal: Principal = Depends(get_principal)
+) -> CheckOut:
+    """Re-queue a delivered CV check for an update within the 3-month quarter."""
+    try:
+        row = await run_in_threadpool(
+            lambda: human_check.request_followup(
+                _store(),
+                principal.id,
+                check_id,
+                brief=body.brief,
+                target_role=body.target_role,
+                whatsapp=body.whatsapp,
+            )
+        )
+    except _CHECK_ERRORS as exc:
+        raise _http(exc) from exc
+    return _out(row)
+
+
+@router.post("/human-checks/{check_id}/landed", response_model=CheckOut)
+async def mark_job_landed(
+    check_id: str, principal: Principal = Depends(get_principal)
+) -> CheckOut:
+    """Buyer marks that they landed a job, closing out the 3-month CV support loop."""
+    try:
+        row = await run_in_threadpool(human_check.mark_landed, _store(), principal.id, check_id)
+    except _CHECK_ERRORS as exc:
+        raise _http(exc) from exc
+    return _out(row)
+
+
+@router.get("/human-checks/{check_id}/file")
+async def download_my_delivered_cv(
+    check_id: str, principal: Principal = Depends(get_principal)
+) -> Response:
+    """Download the reviewer-uploaded PDF/DOCX for a delivered CV check."""
+    row = await run_in_threadpool(_store().by_id, check_id)
+    if row is None or str(row.get("user_id")) != principal.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Check not found")
+    storage_path = row.get("delivered_file_path")
+    if not storage_path:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No uploaded CV file on this check.")
+    file_name = str(row.get("delivered_file_name") or "rewritten-cv.pdf")
+    data = await run_in_threadpool(_download_delivered_file, str(storage_path))
+    return Response(
+        content=data,
+        media_type=_media_type_for_name(file_name),
+        headers={"Content-Disposition": f'attachment; filename="{file_name}"'},
+    )
 
 
 @router.post("/human-checks/{check_id}/contact", response_model=CheckOut)
@@ -254,24 +401,184 @@ async def reviewer_claim(check_id: str) -> dict[str, Any]:
 
 @router.get("/admin/human-checks/{check_id}/document", dependencies=[Depends(require_admin)])
 async def reviewer_document(check_id: str) -> dict[str, Any]:
-    """The job's one document (ADR-0025) a CV check reads, and the version id
-    its delivery records."""
+    """The CV document a CV check reads (either a job's tailored CV or the
+    user's Main CV baseline), plus any reviewer-uploaded finished file."""
     row = await run_in_threadpool(_store().by_id, check_id)
-    if row is None or row.get("kind") != "cv_job":
+    if row is None or row.get("kind") not in ("cv_job", "cv_rewrite"):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No CV check with that id")
-    doc = await run_in_threadpool(
-        CVRepository(get_supabase_admin()).job_document, str(row["user_id"]), str(row["job_id"])
-    )
+    repo = CVRepository(get_supabase_admin())
+    user_id = str(row["user_id"])
+    doc: dict[str, Any] | None = None
+    source: str | None = None
+    if row.get("kind") == "cv_job" and row.get("job_id"):
+        doc = await run_in_threadpool(repo.job_document, user_id, str(row["job_id"]))
+        if doc is not None:
+            source = "job"
     if doc is None:
-        return {"version_id": None, "body_text": None}
-    return {"version_id": doc.get("id"), "body_text": doc.get("polished_text") or doc.get("body_text")}
+        doc = await run_in_threadpool(repo.latest_baseline, user_id)
+        if doc is not None:
+            source = "baseline"
+    if doc is None:
+        return {
+            "version_id": None,
+            "body_text": None,
+            "cv_structured": None,
+            "source": None,
+            "delivered_file_name": row.get("delivered_file_name"),
+            "has_delivered_file": bool(row.get("delivered_file_path")),
+        }
+    return {
+        "version_id": doc.get("id"),
+        "body_text": doc.get("polished_text") or doc.get("body_text"),
+        "cv_structured": doc.get("cv_structured"),
+        "source": source,
+        "delivered_file_name": row.get("delivered_file_name"),
+        "has_delivered_file": bool(row.get("delivered_file_path")),
+    }
+
+
+def _save_reviewer_cv(row: dict[str, Any], structured: dict[str, Any], reviewer_name: str) -> dict[str, Any]:
+    """Save the reviewer's rewritten structured CV inside Myro through the
+    single CVRepository writer seam."""
+    repo = CVRepository(get_supabase_admin())
+    user_id = str(row["user_id"])
+    kind = row.get("kind")
+    if kind == "cv_job" and row.get("job_id"):
+        job_id = str(row["job_id"])
+        existing_job = repo.job_document(user_id, job_id)
+        if existing_job is not None:
+            new_body = cv_skill_edit.render_baseline_text(
+                structured, previous_body_text=existing_job.get("body_text") or "",
+            )
+            snapshot_hash = cv_compose.item_id("reviewer_job_edit", repo.next_user_version_number(user_id), new_body)
+            return repo.create(
+                user_id,
+                CVVersionWriteSpec(
+                    kind="edited",
+                    job_id=job_id,
+                    parent_version_id=int(existing_job["id"]),
+                    body_text=new_body,
+                    cv_structured=structured,
+                    polished_text=new_body,
+                    title=f"Reviewed by {reviewer_name}",
+                    snapshot_hash=snapshot_hash,
+                    confidence_label="reviewer-written",
+                ),
+            )
+
+    previous = repo.latest_baseline(user_id)
+    new_body = cv_skill_edit.render_baseline_text(
+        structured, previous_body_text=(previous or {}).get("body_text") or "",
+    )
+    snapshot_hash = cv_compose.item_id("reviewer_master_edit", repo.next_user_version_number(user_id), new_body)
+    if previous is not None:
+        saved = repo.update_master(
+            user_id,
+            body_text=new_body,
+            cv_structured=structured,
+            snapshot_hash=snapshot_hash,
+        )
+    else:
+        saved = repo.create(
+            user_id,
+            CVVersionWriteSpec(
+                kind="baseline_upload",
+                job_id=None,
+                parent_version_id=None,
+                body_text=new_body,
+                cv_structured=structured,
+                title=f"Master CV · written by {reviewer_name}",
+                snapshot_hash=snapshot_hash,
+                confidence_label="reviewer-written",
+            ),
+        )
+    baseline_id = int(saved["id"])
+    background.enqueue(
+        background.LANE_BULK,
+        "skill_retag",
+        payload={"user_id": user_id, "baseline_id": baseline_id, "new_body_text": new_body},
+        correlation_id=str(baseline_id),
+    )
+    return saved
+
+
+@router.put("/admin/human-checks/{check_id}/cv", dependencies=[Depends(require_admin)])
+async def reviewer_save_cv(check_id: str, body: ReviewerCVSaveIn) -> dict[str, Any]:
+    """Edit/write the user's CV directly inside Myro from the reviewer desk."""
+    row = await run_in_threadpool(_store().by_id, check_id)
+    if row is None or row.get("kind") not in ("cv_job", "cv_rewrite"):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No CV check with that id")
+    if row.get("status") != "in_review":
+        raise HTTPException(status.HTTP_409_CONFLICT, "Claim the check before saving a rewritten CV.")
+    reviewer = _reviewer_name()
+    saved = await run_in_threadpool(_save_reviewer_cv, row, body.cv_structured.model_dump(), reviewer)
+    return {
+        "version_id": int(saved["id"]),
+        "body_text": saved.get("polished_text") or saved.get("body_text"),
+        "cv_structured": saved.get("cv_structured"),
+    }
+
+
+@router.post("/admin/human-checks/{check_id}/file", dependencies=[Depends(require_admin)])
+async def reviewer_upload_file(check_id: str, file: UploadFile = File(...)) -> dict[str, Any]:
+    """Upload a finished rewritten CV (PDF or DOCX) written outside Myro."""
+    store = _store()
+    row = await run_in_threadpool(store.by_id, check_id)
+    if row is None or row.get("kind") not in ("cv_job", "cv_rewrite"):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No CV check with that id")
+    if row.get("status") != "in_review":
+        raise HTTPException(status.HTTP_409_CONFLICT, "Claim the check before uploading a CV file.")
+
+    safe_name, content_type, magic = _sanitize_filename(file.filename)
+    content = await file.read(_MAX_DELIVERED_FILE_BYTES + 1)
+    if not content:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Uploaded file is empty.")
+    if len(content) > _MAX_DELIVERED_FILE_BYTES:
+        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "File must be 10 MB or smaller.")
+    if not content.startswith(magic):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "File contents do not match PDF or DOCX.")
+
+    storage_path = f"{row['user_id']}/human-checks/{check_id}/{safe_name}"
+    await run_in_threadpool(_upload_delivered_file, storage_path, content, content_type)
+    try:
+        updated = await run_in_threadpool(
+            lambda: human_check.attach_delivered_file(
+                store, check_id, storage_path=storage_path, file_name=safe_name
+            )
+        )
+    except _CHECK_ERRORS as exc:
+        raise _http(exc) from exc
+    return {
+        "delivered_file_name": updated.get("delivered_file_name"),
+        "has_delivered_file": True,
+    }
+
+
+@router.get("/admin/human-checks/{check_id}/file", dependencies=[Depends(require_admin)])
+async def reviewer_download_file(check_id: str) -> Response:
+    """Preview/download the finished CV file attached to a check."""
+    row = await run_in_threadpool(_store().by_id, check_id)
+    if row is None or not row.get("delivered_file_path"):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No uploaded CV file on this check.")
+    file_name = str(row.get("delivered_file_name") or "rewritten-cv.pdf")
+    data = await run_in_threadpool(_download_delivered_file, str(row["delivered_file_path"]))
+    return Response(
+        content=data,
+        media_type=_media_type_for_name(file_name),
+        headers={"Content-Disposition": f'attachment; filename="{file_name}"'},
+    )
 
 
 def _assert_reviewed_version(row: dict[str, Any], version_id: int) -> None:
-    """A CV check records a version of THIS job's document for THIS user."""
+    """A CV check records a CV version owned by THIS user (and for cv_job,
+    either this job's CV or their Master CV baseline)."""
     version = CVRepository(get_supabase_admin()).find(version_id, str(row["user_id"]))
-    if version is None or str(version.get("job_id") or "") != str(row.get("job_id") or ""):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "That version is not this job's CV.")
+    if version is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "That CV version does not belong to this user.")
+    if row.get("kind") == "cv_job":
+        v_job = str(version.get("job_id") or "")
+        if v_job and v_job != str(row.get("job_id") or ""):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "That version is not this job's CV.")
 
 
 @router.post("/admin/human-checks/{check_id}/deliver", dependencies=[Depends(require_admin)])
@@ -280,7 +587,7 @@ async def reviewer_deliver(check_id: str, body: DeliverIn) -> dict[str, Any]:
     row = await run_in_threadpool(store.by_id, check_id)
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Check not found")
-    if row.get("kind") == "cv_job" and body.reviewed_cv_version_id is not None:
+    if row.get("kind") in ("cv_job", "cv_rewrite") and body.reviewed_cv_version_id is not None:
         await run_in_threadpool(_assert_reviewed_version, row, body.reviewed_cv_version_id)
     try:
         return await run_in_threadpool(

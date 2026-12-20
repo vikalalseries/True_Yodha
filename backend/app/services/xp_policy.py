@@ -166,7 +166,8 @@ AI_PRICES: dict[str, AIPrice] = {
     ),
     "skill_retag": AIPrice(
         routes=("POST /cv/skill-edit", "PUT /cv/master", "POST /cv/master/revisions/{revision_id}/restore",
-                "POST /cv/rewrite-bullet/apply", "POST /upskilling/sets/{set_id}/submit"),
+                "POST /cv/rewrite-bullet/apply", "POST /upskilling/sets/{set_id}/submit",
+                "PUT /admin/human-checks/{check_id}/cv"),
         exempt=_RETAG,
     ),
     "match_run_progress": AIPrice(

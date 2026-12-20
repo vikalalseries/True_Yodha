@@ -44,6 +44,8 @@ export function PackOffer({
   const checks = checksQ.data ?? []
   // A check already running for this job is the room's record line's to show.
   if (jobId && checks.some((c) => c.kind === "cv_job" && c.job_id === jobId)) return null
+  // On the CV page, an active 3-month CV rewrite is rendered by CVRewriteCard directly above.
+  if (!jobId && surface === "cv" && checks.some((c) => (c.kind === "cv_rewrite" || c.status === "unassigned") && !c.landed_at)) return null
   const held = heldCheck(checks)
   // The LinkedIn card lives on the CV page; from anywhere else, go there.
   const linkedinHref = surface === "cv" ? "#linkedin" : "/cv?view=cv#linkedin"
@@ -55,16 +57,17 @@ export function PackOffer({
           <h2 className="hc-card-title">You hold a Human Check</h2>
           <span className="hc-card-meta">A person, then a 30-min call</span>
         </div>
-        <div className="ap-held-uses">
-          {jobId ? (
-            <Button variant="outline" size="sm" onClick={() => void spend(held.id, jobId)} loading={spending}>
-              {spending ? "Using…" : "Use it on this job"}
-            </Button>
-          ) : (
-            <Link className="tm-link" href="/collections">Use it on a job</Link>
-          )}
-          <Link className="tm-link" href={linkedinHref}>Use it on LinkedIn</Link>
-        </div>
+          <div className="ap-held-uses">
+            {jobId ? (
+              <Button variant="outline" size="sm" onClick={() => void spend(held.id, jobId)} loading={spending}>
+                {spending ? "Using…" : "Use it on this job"}
+              </Button>
+            ) : (
+              <Link className="tm-link" href="/apply-pack">Start full CV rewrite</Link>
+            )}
+            {!jobId ? <Link className="tm-link" href="/collections">Use it on a job</Link> : null}
+            <Link className="tm-link" href={linkedinHref}>Use it on LinkedIn</Link>
+          </div>
         {error ? <span className="ap-buy-error" role="status">{error}</span> : null}
       </section>
     )
@@ -75,15 +78,15 @@ export function PackOffer({
 
   return (
     <SaleOffer>
-      <section className="hc-card" aria-label="A person reads your CV">
+      <section className="hc-card" aria-label="Continuous CV support">
         <div className="hc-card-head">
-          <h2 className="hc-card-title">A person reads your CV</h2>
-          <span className="hc-card-meta">Back within 24 hours</span>
+          <h2 className="hc-card-title">Continuous CV support · 3 months</h2>
+          <span className="hc-card-meta">First draft in 24h</span>
         </div>
         <p className="hc-card-note">
-          Checked by a reviewer, not AI, against {jobId ? "this job" : "the job you want"}. Then a 30-minute call to walk you through it.
+          Rewritten by a reviewer — not AI — {jobId ? "against this job" : "for your target role"}, with ongoing CV updates for 1 quarter until you land a job plus a 30-minute call.
         </p>
-        <ApplyPackBuy jobId={jobId} surface={surface} label="Book a review" />
+        <ApplyPackBuy jobId={jobId} surface={surface} label="Get 3-month CV support" />
         {fullPack ? (
           <p className="hc-card-note hc-card-more">
             <Link className="tm-link" href="/filing">

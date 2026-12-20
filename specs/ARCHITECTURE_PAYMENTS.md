@@ -426,3 +426,15 @@ pack's search call carries the same review. The `ai_workflow_audits` and
 | **S9** | **Built 2026-11-27** on both CV surfaces (the room already sells ₹199 through `HumanCheckLine`; ₹599 joins both in S10). 10.2: `PackOffer` with ₹199 on both CV surfaces after the score and in the room. | Bought from the gap door on dev (test keys) → an `unassigned` check; 375px holds |
 | **S10** | **Built 2026-11-27.** 10.3: M5, the grant, the search check, `/filing` as the ₹599 pack page with its calls, desk, and the ₹599 link in `PackOffer` and the room's line. | `test_settlement.py`: one ₹599 arrival → +500 once, slots 1–3 once each, a second arrival changes nothing |
 | **S11** | **Done 2026-11-27.** 10.4: the Audit retires. | grep finds no `ai_workflow_audit` code path; six gates green |
+
+---
+
+## 11 · LinkedIn Services CV Writing, Dual Delivery & 3-Month Continuous Support (2026-12-20)
+
+Cold LinkedIn Services CV writing requests come in without a specific Myro job saved.
+
+- **Public intake door:** `/apply-pack` moved out of `(authed)` (`frontend/app/apply-pack/page.tsx`) with `<PublicTopNav>` + `<PublicFooter>` so logged-out LinkedIn visitors see the ₹199 3-month (1 quarter) continuous CV support pitch, live reviewer slots, and ₹599 3-call pack without getting bounced to `/login`. `stashApplyPackReturn()` brings them straight back to `/apply-pack` after signup/login.
+- **M6 (`20261220150000_human_checks_cv_rewrite_and_quarter_support.sql`):** adds `cv_rewrite` kind plus `target_role`, `brief`, `delivered_file_path`, `delivered_file_name`, `support_until` (90 days), `landed_at`, and `revision_count`.
+- **Dual delivery on `/admin/checks`:** reviewer can edit/write the structured CV directly inside Myro (`PUT /admin/human-checks/{id}/cv`) **or** upload a finished PDF/DOCX written outside Myro (`POST /admin/human-checks/{id}/file` → private `cv-uploads` bucket), or both. Delivery succeeds with either artifact + note.
+- **3-month continuous loop:** buyer downloads delivered PDF/DOCX (`GET /human-checks/{id}/file`) or opens their updated Myro CV on `/cv?view=cv#cv-support`, and can request follow-up updates (`POST /human-checks/{id}/followup`) throughout their 90-day quarter until they click `"I landed the job"` (`POST /human-checks/{id}/landed`).
+

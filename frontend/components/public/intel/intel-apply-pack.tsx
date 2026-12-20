@@ -10,8 +10,8 @@ import "./intel-apply-pack.css"
 
 const POINTS = [
   `${formatCount(MYRO_COINS_POLICY.packCoins)} Myro Coins: enough for ${jobsFor(MYRO_COINS_POLICY.packCoins)} jobs you want, each tailored, applied and prepped`,
-  "One Human Check: a named reviewer reads your CV against one job, or rewrites your LinkedIn",
-  "A 30-minute call with your reviewer. Back within 24 hours, bought once, when a job matters",
+  "Continuous CV support for 3 months (1 quarter) until you land a job — rewritten by a named reviewer, or a LinkedIn rewrite",
+  "A 30-minute walkthrough call on WhatsApp. First draft back within 24 hours, bought once",
 ]
 
 /** The paid offer follows the live market evidence that informs it. */

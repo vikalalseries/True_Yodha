@@ -18,8 +18,9 @@ import "./checks-desk.css"
 
 const TOKEN_KEY = "myro-reviewer-token"
 
-const SHORT_KIND: Record<"cv_job" | "linkedin" | "search", string> = {
+const SHORT_KIND: Record<"cv_job" | "cv_rewrite" | "linkedin" | "search", string> = {
   cv_job: "CV",
+  cv_rewrite: "CV rewrite",
   linkedin: "LinkedIn",
   search: "Search call",
 }

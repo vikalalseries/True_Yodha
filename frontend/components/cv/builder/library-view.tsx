@@ -26,6 +26,7 @@ const MobileCVHub = dynamic(() => import("../mobile/mobile-cv-hub").then((m) => 
 import "./library-view.css"
 import "../mobile/mobile-cv-hub.css"
 import "../mobile/mobile-cv-editor.css"
+import { CVRewriteCard } from "@/components/apply-pack/cv-rewrite-card"
 import { LinkedInCheckCard } from "@/components/apply-pack/linkedin-check-card"
 import { PackOffer } from "@/components/apply-pack/pack-offer"
 import { CvLayoutStatusBanner, CvStructuredRecovery } from "@/components/cv/cv-structured-recovery"
@@ -185,6 +186,7 @@ export function LibraryView({
                 onRetryLayout={onRetryLayout}
                 showHistory={false}
               />
+              <CVRewriteCard token={token} />
               {cv ? <PackOffer token={token} /> : null}
               {cv ? <LinkedInCheckCard token={token} /> : null}
             </div>

@@ -9,6 +9,7 @@ const base = {
   hasPendingJobSave: false,
   recruiterReturning: false,
   accountDeletionReturn: false,
+  applyPackReturn: false,
   pendingExtensionConnect: null,
   completingPartnerLink: false,
 }
@@ -98,6 +99,7 @@ test("the destination is decided by carried intent alone", () => {
   const accepted = Object.keys(base).sort()
   assert.deepEqual(accepted, [
     "accountDeletionReturn",
+    "applyPackReturn",
     "completingPartnerLink",
     "firstSignup",
     "hasPendingAnonCv",
@@ -130,5 +132,13 @@ test("a recruiter's carried post lands on the recruiter door, never the CV stepp
   assert.equal(
     postAuthDestination({ ...base, firstSignup: true, recruiterReturning: true }),
     "/recruiters",
+  )
+})
+
+test("a visitor signing up from /apply-pack returns straight to /apply-pack", () => {
+  assert.equal(postAuthDestination({ ...base, applyPackReturn: true }), "/apply-pack")
+  assert.equal(
+    postAuthDestination({ ...base, firstSignup: true, applyPackReturn: true }),
+    "/apply-pack",
   )
 })

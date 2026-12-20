@@ -45,6 +45,7 @@ logger = logging.getLogger(__name__)
 
 MAX_OPEN_CHECKS = 5
 CHECK_HOURS = 24
+CV_SUPPORT_DAYS = 90
 LINKEDIN_CHECK_COINS = 5000
 _OPEN = ("queued", "in_review")
 
@@ -297,13 +298,23 @@ def _own(store: HumanCheckStore, user_id: str, check_id: str) -> dict[str, Any]:
 
 
 def open_check(store: HumanCheckStore, user_id: str, *, billing_payment_id: str, job_id: str | None) -> dict[str, Any]:
-    """The Apply Pack's grant. Idempotent on `billing_payment_id`."""
+    """The Apply Pack's grant. Idempotent on `billing_payment_id`.
+
+    Carries 3 months (1 quarter) of continuous CV support (`support_until`) until
+    the buyer lands a job.
+    """
     existing = store.by_payment(billing_payment_id)
     if existing:
         return existing
-    row: dict[str, Any] = {"user_id": user_id, "billing_payment_id": billing_payment_id, "status": "unassigned"}
+    now = _now()
+    row: dict[str, Any] = {
+        "user_id": user_id,
+        "billing_payment_id": billing_payment_id,
+        "status": "unassigned",
+        "support_until": (now + timedelta(days=CV_SUPPORT_DAYS)).isoformat(),
+    }
     if job_id:
-        row.update(status="queued", kind="cv_job", job_id=job_id, **_clock(store, _now()))
+        row.update(status="queued", kind="cv_job", job_id=job_id, **_clock(store, now))
     created = store.insert(row)
     if created is None:  # another arrival opened it first
         found = store.by_payment(billing_payment_id)
@@ -376,6 +387,131 @@ def assign_linkedin(
     return moved
 
 
+def assign_cv_rewrite(
+    store: HumanCheckStore,
+    user_id: str,
+    check_id: str,
+    *,
+    target_role: str,
+    brief: str | None,
+    whatsapp: str,
+) -> dict[str, Any]:
+    """Spend a held check on a full Master CV rewrite + 3-month continuous CV
+    support (LinkedIn Services / general CV writing intake — no job_id needed)."""
+    role = _text(target_role, 200, "Target role")
+    if not role:
+        raise CheckInputInvalid("Tell us the role you are targeting.")
+    notes = _text(brief or "", 2000, "Brief") or None
+    number = normalize_whatsapp(whatsapp)
+    row = _own(store, user_id, check_id)
+    if row["status"] != "unassigned":
+        raise CheckConflict("This check is already in use.")
+    now = _now()
+    support_until = row.get("support_until") or (now + timedelta(days=CV_SUPPORT_DAYS)).isoformat()
+    patch: dict[str, Any] = {
+        "status": "queued",
+        "kind": "cv_rewrite",
+        "target_role": role,
+        "brief": notes,
+        "contact_whatsapp": number,
+        "support_until": support_until,
+        **_clock(store, now),
+    }
+    moved = store.update_if(check_id, "unassigned", patch)
+    if moved is None:
+        raise CheckConflict("This check is already in use.")
+    notify_reviewer(moved)
+    return moved
+
+
+def request_followup(
+    store: HumanCheckStore,
+    user_id: str,
+    check_id: str,
+    *,
+    brief: str,
+    target_role: str | None = None,
+    whatsapp: str | None = None,
+) -> dict[str, Any]:
+    """Request another CV update pass during the 3-month (1 quarter) continuous
+    CV support window until a job is landed."""
+    notes = _text(brief, 2000, "Update request")
+    if not notes:
+        raise CheckInputInvalid("Tell your reviewer what to update on your CV.")
+    role = _text(target_role, 200, "Target role") if target_role is not None else None
+    number = normalize_whatsapp(whatsapp) if whatsapp and whatsapp.strip() else None
+
+    row = _own(store, user_id, check_id)
+    if row.get("kind") not in ("cv_rewrite", "cv_job"):
+        raise CheckConflict("Continuous CV updates apply to CV checks only.")
+    if row["status"] != "delivered":
+        raise CheckConflict("Your current CV pass is already in the reviewer queue.")
+    if row.get("landed_at"):
+        raise CheckConflict("You already marked your job search landed.")
+
+    now = _now()
+    raw_until = row.get("support_until")
+    if raw_until:
+        until = _parse(raw_until)
+    elif row.get("created_at"):
+        until = _parse(row["created_at"]) + timedelta(days=CV_SUPPORT_DAYS)
+    else:
+        until = now + timedelta(days=CV_SUPPORT_DAYS)
+    if until < now:
+        raise CheckConflict("Your 3-month CV support window has ended. Get a new Apply Pack to continue.")
+
+    patch: dict[str, Any] = {
+        "status": "queued",
+        "brief": notes,
+        "support_until": until.isoformat(),
+        **_clock(store, now),
+    }
+    if role:
+        patch["target_role"] = role
+    if number:
+        patch["contact_whatsapp"] = number
+    moved = store.update_if(check_id, "delivered", patch)
+    if moved is None:
+        raise CheckConflict("The check moved on. Try again.")
+    notify_reviewer(moved)
+    return moved
+
+
+def mark_landed(store: HumanCheckStore, user_id: str, check_id: str) -> dict[str, Any]:
+    """Close out the 3-month continuous CV support loop when the buyer lands a job."""
+    row = _own(store, user_id, check_id)
+    if row["status"] == "unassigned":
+        raise CheckConflict("This check has not been started yet.")
+    if row.get("landed_at"):
+        return row
+    patch: dict[str, Any] = {"landed_at": _now().isoformat()}
+    if row.get("call_closed_at"):
+        patch["contact_whatsapp"] = None
+    moved = store.update_if(check_id, str(row["status"]), patch)
+    if moved is None:
+        raise CheckConflict("The check moved on. Try again.")
+    return moved
+
+
+def attach_delivered_file(
+    store: HumanCheckStore, check_id: str, *, storage_path: str, file_name: str
+) -> dict[str, Any]:
+    """Attach a reviewer-uploaded finished PDF/DOCX to an in-review CV check."""
+    row = store.by_id(check_id)
+    if row is None:
+        raise CheckNotFound(check_id)
+    if row.get("kind") not in ("cv_job", "cv_rewrite"):
+        raise CheckConflict("Only a CV check takes a delivered file.")
+    moved = store.update_if(
+        check_id,
+        "in_review",
+        {"delivered_file_path": storage_path, "delivered_file_name": file_name},
+    )
+    if moved is None:
+        raise CheckConflict("Claim the check before uploading a finished CV file.")
+    return moved
+
+
 async def open_linkedin_with_coins(
     store: HumanCheckStore, user_id: str, *, linkedin_url: str, whatsapp: str
 ) -> dict[str, Any]:
@@ -438,6 +574,8 @@ def deliver(
     note: str,
     reviewer_name: str,
     reviewed_cv_version_id: int | None = None,
+    delivered_file_path: str | None = None,
+    delivered_file_name: str | None = None,
     blocks: Any = None,
 ) -> dict[str, Any]:
     row = store.by_id(check_id)
@@ -453,11 +591,20 @@ def deliver(
         "note": note,
         "reviewer_name": reviewer_name,
         "delivered_at": _now().isoformat(),
+        "revision_count": int(row.get("revision_count") or 0) + 1,
     }
-    if row["kind"] == "cv_job":
-        if reviewed_cv_version_id is None:
-            raise CheckInputInvalid("A CV check records the version you reviewed.")
-        patch["reviewed_cv_version_id"] = reviewed_cv_version_id
+    if row["kind"] in ("cv_job", "cv_rewrite"):
+        eff_file_path = delivered_file_path or row.get("delivered_file_path")
+        eff_file_name = delivered_file_name or row.get("delivered_file_name")
+        eff_version_id = reviewed_cv_version_id
+        if eff_version_id is None and not eff_file_path:
+            raise CheckInputInvalid("Save a rewritten CV in Myro or upload a finished PDF/DOCX before delivering.")
+        if eff_version_id is not None:
+            patch["reviewed_cv_version_id"] = eff_version_id
+        if eff_file_path:
+            patch["delivered_file_path"] = eff_file_path
+            if eff_file_name:
+                patch["delivered_file_name"] = eff_file_name
     elif row["kind"] == "linkedin":
         patch["blocks"] = validate_blocks(blocks)
     # A search check is the call itself: the note is the plan.
@@ -496,7 +643,12 @@ def _desk_link(check_id: str) -> str:
     return f"{settings.public_app_url()}/admin/checks?id={check_id}"
 
 
-_KIND_LABEL = {"cv_job": "CV check", "linkedin": "LinkedIn rewrite", "search": "Search call"}
+_KIND_LABEL = {
+    "cv_job": "CV check",
+    "cv_rewrite": "CV rewrite",
+    "linkedin": "LinkedIn rewrite",
+    "search": "Search call",
+}
 
 
 def notify_reviewer(row: dict[str, Any]) -> None:
@@ -505,11 +657,18 @@ def notify_reviewer(row: dict[str, Any]) -> None:
         logger.warning("metric human_check.reviewer_unset check=%s", row.get("id"))
         return
     kind = _KIND_LABEL.get(str(row.get("kind")), "CV check")
+    extra_lines: list[str] = []
+    if row.get("target_role"):
+        extra_lines.append(f"Target role: {row['target_role']}")
+    if row.get("brief"):
+        extra_lines.append(f"Notes: {str(row['brief'])[:300]}")
+    extra = ("\n" + "\n".join(extra_lines) + "\n") if extra_lines else "\n"
     sent = email_service.send_email(
         to=to,
         subject=f"Human check · {kind} · due {row.get('due_at')}",
         text=(
-            f"A {kind} is queued.\n\n"
+            f"A {kind} is queued.\n"
+            f"{extra}\n"
             f"Due: {row.get('due_at')}\n"
             f"Open it: {_desk_link(str(row.get('id')))}\n"
         ),
@@ -530,6 +689,8 @@ def notify_user(row: dict[str, Any]) -> None:
         title, action_url = "Your LinkedIn is ready", "/cv?view=cv"
     elif kind == "search":
         title, action_url = "Your search plan is ready", "/filing"
+    elif kind == "cv_rewrite":
+        title, action_url = f"Your rewritten CV is ready · {row.get('reviewer_name')}", "/cv?view=cv#cv-support"
     else:
         title, action_url = f"Checked by {row.get('reviewer_name')}", f"/cv?view=cv&job={row.get('job_id')}"
     get_supabase_admin().table("user_notifications").insert(

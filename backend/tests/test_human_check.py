@@ -489,3 +489,81 @@ def test_draft_flags_a_number_the_cv_never_states() -> None:
     model = {"headline": "GTM lead", "about": "Grew revenue 40% and booked €500K+.", "experience": [], "skills": []}
     blocks = linkedin_draft.build_blocks(CV, model, source=linkedin_draft._cv_text(CV))
     assert blocks["flags"] == ["Number not in the CV: 40%"]
+
+
+# ── cv_rewrite + 3-month continuous CV support ──────────────────────────────
+
+
+def test_cv_rewrite_queues_without_a_job_and_sets_quarter_support(_quiet_notifications: list) -> None:
+    store = InMemoryChecks()
+    check = hc.open_check(store, "u1", billing_payment_id="pay-1", job_id=None)
+    assert check.get("support_until") is not None
+
+    queued = hc.assign_cv_rewrite(
+        store,
+        "u1",
+        check["id"],
+        target_role="Senior Product Analyst",
+        brief="Switching from operations to analytics; highlight SQL and dashboards.",
+        whatsapp="98765 43210",
+    )
+
+    assert queued["status"] == "queued"
+    assert queued["kind"] == "cv_rewrite"
+    assert queued["target_role"] == "Senior Product Analyst"
+    assert queued["contact_whatsapp"] == "+919876543210"
+    assert queued["support_until"] is not None
+    assert _quiet_notifications == [("reviewer", check["id"])]
+
+
+def test_cv_rewrite_delivers_with_uploaded_file_or_myro_version_and_supports_followup(
+    _quiet_notifications: list,
+) -> None:
+    store = InMemoryChecks()
+    check = hc.open_check(store, "u1", billing_payment_id="pay-2", job_id=None)
+    hc.assign_cv_rewrite(store, "u1", check["id"], target_role="Data Engineer", brief="Need 1-page CV", whatsapp="9876543210")
+    hc.claim(store, check["id"], "Shivam Pathak")
+
+    with pytest.raises(hc.CheckInputInvalid):
+        hc.deliver(store, check["id"], note="Missing both version and file", reviewer_name="Shivam Pathak")
+
+    hc.attach_delivered_file(
+        store, check["id"], storage_path="u1/human-checks/c/cv.pdf", file_name="Data_Engineer_CV.pdf"
+    )
+    delivered = hc.deliver(store, check["id"], note="Rewrote bullets around pipeline impact.", reviewer_name="Shivam Pathak")
+    assert delivered["status"] == "delivered"
+    assert delivered["delivered_file_name"] == "Data_Engineer_CV.pdf"
+    assert delivered["revision_count"] == 1
+
+    # Continuous 3-month support: buyer requests a follow-up update within the quarter.
+    requeued = hc.request_followup(
+        store, "u1", check["id"], brief="Got an interview at Flipkart — add my Spark project."
+    )
+    assert requeued["status"] == "queued"
+    assert "Flipkart" in requeued["brief"]
+
+    hc.claim(store, check["id"], "Shivam Pathak")
+    delivered2 = hc.deliver(
+        store, check["id"], note="Added Spark metrics.", reviewer_name="Shivam Pathak", reviewed_cv_version_id=42
+    )
+    assert delivered2["revision_count"] == 2
+    assert delivered2["reviewed_cv_version_id"] == 42
+
+    # Marking landed closes out follow-up requests.
+    landed = hc.mark_landed(store, "u1", check["id"])
+    assert landed["landed_at"] is not None
+    with pytest.raises(hc.CheckConflict):
+        hc.request_followup(store, "u1", check["id"], brief="One more tweak")
+
+
+def test_followup_refused_after_quarter_ends(_quiet_notifications: list) -> None:
+    store = InMemoryChecks()
+    check = hc.open_check(store, "u1", billing_payment_id="pay-3", job_id=None)
+    hc.assign_cv_rewrite(store, "u1", check["id"], target_role="PM", brief=None, whatsapp="9876543210")
+    hc.claim(store, check["id"], "Shivam Pathak")
+    hc.deliver(store, check["id"], note="Done", reviewer_name="Shivam Pathak", reviewed_cv_version_id=7)
+    store.rows[check["id"]]["support_until"] = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+
+    with pytest.raises(hc.CheckConflict):
+        hc.request_followup(store, "u1", check["id"], brief="Need another pass")
+

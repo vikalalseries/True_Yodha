@@ -5,6 +5,7 @@ import type { CVStructured, CVVersion, UserProfile } from "@/lib/api"
 import { CVExportView } from "@/components/cv/builder/cv-export-view"
 import { FinishTailoringLane } from "@/components/cv/builder/finish-tailoring-lane"
 import { ForwardPassPanel } from "@/components/cv/builder/forward-pass-panel"
+import { CVRewriteCard } from "@/components/apply-pack/cv-rewrite-card"
 import { LinkedInCheckCard } from "@/components/apply-pack/linkedin-check-card"
 import { PackOffer } from "@/components/apply-pack/pack-offer"
 import { Icon } from "@/components/cv/builder/icons"
@@ -155,6 +156,7 @@ export function MobileCVHub({
         </div>
       </section>
 
+      {openJob ? null : <CVRewriteCard token={token} />}
       {openJob ? null : <PackOffer token={token} />}
       {openJob ? null : <LinkedInCheckCard token={token} />}
 

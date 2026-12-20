@@ -100,24 +100,103 @@
 }
 
 /* The pack page */
+.ap-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
 .ap-page {
   display: flex;
   flex-direction: column;
   gap: var(--tm-section-gap);
-  max-width: 40rem;
+  flex: 1 0 auto;
+  width: 100%;
+  max-width: 42rem;
   margin: 0 auto;
   padding: var(--tm-space-lg) var(--tm-space-md);
+}
+
+.ap-kicker {
+  margin: 0 0 var(--tm-space-2xs);
+  font-size: var(--tm-fs-caption);
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--tm-interactive);
 }
 
 .ap-head h1 {
   font-size: var(--tm-fs-title);
   font-weight: 600;
   margin: 0;
+  text-wrap: balance;
 }
 
 .ap-head p {
   margin: var(--tm-space-xs) 0 0;
   color: var(--tm-text-muted);
+  text-wrap: pretty;
+}
+
+.ap-reviewer {
+  display: flex;
+  align-items: center;
+  gap: var(--tm-space-sm);
+  padding: var(--tm-space-sm) var(--tm-space-md);
+  border: 1px solid var(--tm-border);
+  background: var(--tm-surface);
+}
+
+.ap-reviewer-avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.ap-reviewer-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--tm-fs-meta);
+  color: var(--tm-text-secondary);
+}
+
+.ap-reviewer-copy strong {
+  color: var(--tm-text-primary);
+  font-size: var(--tm-fs-body);
+}
+
+.ap-reviewer-slots {
+  color: var(--tm-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ap-auth-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tm-space-sm);
+}
+
+.ap-upgrade {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tm-space-sm);
+  padding: var(--tm-space-md);
+  border: 1px solid var(--tm-border-subtle);
+  background: var(--tm-surface);
+}
+
+.ap-upgrade p {
+  margin: var(--tm-space-2xs) 0 0;
+  font-size: var(--tm-fs-meta);
+  color: var(--tm-text-muted);
+  max-width: 30rem;
 }
 
 .ap-contents {
@@ -154,7 +233,87 @@
 .ap-held-uses {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tm-space-xs) var(--tm-space-sm);
+}
+
+/* CV Rewrite intake & 3-month support form */
+.cvr-upload-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--tm-space-xs);
+  padding: var(--tm-space-sm);
+  border: 1px dashed var(--tm-border);
+  background: var(--tm-surface-2, var(--tm-surface));
+}
+
+.cvr-upload-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tm-space-2xs);
+  min-height: 44px;
+  padding: 0 var(--tm-space-sm);
+  border: 1px solid var(--tm-border);
+  background: var(--tm-surface);
+  color: var(--tm-text-primary);
+  font-size: var(--tm-fs-meta);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cvr-upload-trigger input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cvr-form {
+  display: flex;
+  flex-direction: column;
   gap: var(--tm-space-sm);
+}
+
+.cvr-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--tm-space-sm);
+}
+
+.cvr-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tm-space-2xs);
+  font-size: var(--tm-fs-meta);
+  color: var(--tm-text-muted);
+}
+
+.cvr-area {
+  min-height: 0;
+  resize: vertical;
+}
+
+.cvr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tm-space-xs) var(--tm-space-sm);
+}
+
+.cvr-quarter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tm-space-sm);
+  padding-top: var(--tm-space-xs);
+  border-top: 1px solid var(--tm-border-subtle);
+}
+
+@media (max-width: 560px) {
+  .cvr-row-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 480px) {

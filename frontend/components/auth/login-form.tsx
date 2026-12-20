@@ -16,6 +16,7 @@ import { hasPendingAnonCvClaim } from "@/lib/anon-cv-claim"
 import { readPendingExtensionConnect } from "@/lib/extension-connect-stash"
 import { hasPendingJobSaveClaim } from "@/lib/anon-job-stash"
 import { hasAccountDeletionReturn } from "@/lib/account-deletion-return"
+import { hasApplyPackReturn } from "@/lib/apply-pack-return"
 import { hasRecruiterReturn } from "@/lib/internship-post-stash"
 import { postAuthDestination } from "@/lib/auth/post-auth-destination"
 import {
@@ -155,6 +156,7 @@ export function LoginForm({ surface, showSignupLink = true, initialEmail }: Prop
         hasPendingJobSave: hasPendingJobSaveClaim(),
         recruiterReturning: hasRecruiterReturn(),
         accountDeletionReturn: hasAccountDeletionReturn(),
+        applyPackReturn: hasApplyPackReturn(),
         pendingExtensionConnect: readPendingExtensionConnect(),
         completingPartnerLink: false,
       }))

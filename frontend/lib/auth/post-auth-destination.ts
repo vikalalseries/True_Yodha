@@ -1,3 +1,5 @@
+import { hasApplyPackReturn } from "@/lib/apply-pack-return"
+
 interface PostAuthDestinationInput {
   firstSignup: boolean
   hasPendingAnonCv: boolean
@@ -16,6 +18,12 @@ interface PostAuthDestinationInput {
    * deletion URL to work from the web.
    */
   accountDeletionReturn: boolean
+  /**
+   * They arrived on /apply-pack while signed out (e.g. from LinkedIn Services
+   * CV writing requests) and clicked Sign up / Sign in to buy and start their
+   * 3-month CV support. Return them right to /apply-pack.
+   */
+  applyPackReturn?: boolean
   /**
    * The Chrome extension opened the connect handshake while logged out
    * (Exception 0). Already validated against EXTENSION_REDIRECT_RE by the
@@ -50,6 +58,7 @@ export function postAuthDestination({
   hasPendingJobSave,
   recruiterReturning,
   accountDeletionReturn,
+  applyPackReturn = hasApplyPackReturn(),
   pendingExtensionConnect,
   completingPartnerLink,
 }: PostAuthDestinationInput): string {
@@ -72,6 +81,8 @@ export function postAuthDestination({
   // brand-new signup, and loses to work already in flight (the extension
   // handshake, a dropped CV, a saved job).
   if (accountDeletionReturn) return "/terms#delete-account"
+  // Cold visitor coming from /apply-pack (LinkedIn Services CV writing door).
+  if (applyPackReturn) return "/apply-pack"
   // Partner consent just closed. The account often already exists and has
   // never uploaded; /onboarding is the one rule that keeps them on the upload
   // and sends a finished journey on to /market. Checked before firstSignup
