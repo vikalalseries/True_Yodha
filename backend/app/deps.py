@@ -20,6 +20,7 @@ directly — depend on `Principal` instead.
 
 import logging
 import threading
+from typing import Any
 
 import jwt
 from fastapi import Depends, HTTPException, status
@@ -30,6 +31,7 @@ from supabase import Client
 from app.config import settings
 from app.database import get_supabase, get_supabase_admin, get_supabase_for_token
 from app.services import llm_spender
+from app.services.auth_links import is_email_confirmed
 from app.services.user_provisioning import ensure_user_provisioned
 
 # auto_error=False so a MISSING Authorization header yields 401 (unauthenticated)
@@ -183,12 +185,18 @@ def _profile_exists(user_id: str) -> bool:
     return bool(result and result.data)
 
 
-def _auth_user_exists(user_id: str) -> bool:
+_UNCONFIRMED_EMAIL_DETAIL = {
+    "code": "email_not_confirmed",
+    "message": "Confirm your email first — we can send you a sign-in link instead.",
+}
+
+
+def _get_auth_user(user_id: str) -> Any | None:
     try:
         response = get_supabase_admin().auth.admin.get_user_by_id(user_id)
     except Exception:
-        return False
-    return bool(getattr(response, "user", None))
+        return None
+    return getattr(response, "user", None)
 
 
 def forget_provisioned_user(user_id: str) -> None:
@@ -197,17 +205,23 @@ def forget_provisioned_user(user_id: str) -> None:
 
 
 def _ensure_profile_provisioned(user_id: str, email: str | None, full_name: str | None) -> None:
-    """Idempotent profile seed that cannot resurrect a deleted Auth user."""
+    """Idempotent profile seed that refuses deleted or unconfirmed Auth users (NU1, AUTH1)."""
     if user_id in _provisioned_users or not email:
         return
     try:
         if _profile_exists(user_id):
             _provisioned_users.add(user_id)
             return
-        if not _auth_user_exists(user_id):
+        auth_user = _get_auth_user(user_id)
+        if auth_user is None:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Account no longer exists",
+            )
+        if not is_email_confirmed(auth_user):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=_UNCONFIRMED_EMAIL_DETAIL,
             )
         ensure_user_provisioned(user_id, email, full_name, myro_ref=None)
         _provisioned_users.add(user_id)
@@ -252,6 +266,11 @@ async def get_current_user(
         response = get_supabase().auth.get_user(token)
         if not response.user:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
+        if not is_email_confirmed(response.user):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=_UNCONFIRMED_EMAIL_DETAIL,
+            )
         full_name: str | None = None
         metadata = response.user.user_metadata or {}
         if isinstance(metadata, dict):

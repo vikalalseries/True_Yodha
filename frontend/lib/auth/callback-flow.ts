@@ -39,3 +39,32 @@ export function authCallbackFailure(error: {
   const message = (error.message ?? "").toLowerCase()
   return code.includes("expired") || message.includes("expired") ? "expired" : "failed"
 }
+
+const FIRST_SIGNUP_WINDOW_MS = 60_000
+
+/**
+ * True when `/auth/callback` is completing a brand-new account's first sign-in.
+ *
+ * OAuth creates and confirms `auth.users` seconds before the callback lands
+ * (`created_at` within 60s). Email + password and magic-link signups create the
+ * unconfirmed user on form submit, then stamp `email_confirmed_at` minutes later
+ * when the user opens their inbox and clicks the verification link — so checking
+ * `email_confirmed_at` alongside `created_at` keeps delayed inbox confirmations
+ * on the first-signup `/onboarding` + attribution path while returning logins
+ * (where both timestamps are in the past) stay `false`.
+ */
+export function isFirstSignupCallback(input: {
+  createdAt?: string | null
+  emailConfirmedAt?: string | null
+  nowMs?: number
+}): boolean {
+  const now = input.nowMs ?? Date.now()
+  for (const ts of [input.createdAt, input.emailConfirmedAt]) {
+    if (!ts) continue
+    const parsed = Date.parse(ts)
+    if (!Number.isNaN(parsed) && Math.abs(now - parsed) < FIRST_SIGNUP_WINDOW_MS) {
+      return true
+    }
+  }
+  return false
+}

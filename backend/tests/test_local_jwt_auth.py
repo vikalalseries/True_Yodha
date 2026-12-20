@@ -94,7 +94,7 @@ def test_missing_metadata_is_tolerated():
 def test_deleted_auth_user_cannot_recreate_profile(monkeypatch):
     deps._provisioned_users.discard("deleted-user")
     monkeypatch.setattr(deps, "_profile_exists", lambda _user_id: False)
-    monkeypatch.setattr(deps, "_auth_user_exists", lambda _user_id: False)
+    monkeypatch.setattr(deps, "_get_auth_user", lambda _user_id: None)
     provisioned = []
     monkeypatch.setattr(deps, "ensure_user_provisioned", lambda *args, **kwargs: provisioned.append(args))
 

@@ -1,7 +1,7 @@
 # ADR-0006 — Frictionless signup (OAuth + magic-link primary; anon trial killed)
 
 Date: 2026-05-24 (LinkedIn add-on locked same day)
-Status: Accepted — amended 2026-11-30 (Shivam): the rule follows the code, see the amendment below
+Status: Accepted — amended 2026-11-30 and 2026-12-20 (Shivam): see amendments below
 Supersedes: Backlog #13 (Anonymous trial flow — upload before signup)
 Route names (2026-10-19): `/forge` below is `/practice` since 2026-08-06 (308 in `next.config.mjs`).
 
@@ -16,6 +16,20 @@ Route names (2026-10-19): `/forge` below is `/practice` since 2026-08-06 (308 in
 > Measured that day, real users, last 90 days: partner sign-in 395, Google 17, email +
 > password 3, LinkedIn 0, magic link 0. Where items 1 and 3 below disagree, this wins.
 > Recorded as DECISIONS AUTH1.
+>
+> **Amended 2026-12-20 (Shivam): no unverified email sessions; complete details on-platform.**
+> - **Pre-login front door stays 1 free try per visitor** (`/cv-preview`, `security/visitor_gate.py`).
+> - **Every authenticated session requires verified inbox ownership first** across all four
+>   paths (Google OAuth, LinkedIn OIDC, Magic Link, and Email + Password). `POST /auth/signup`
+>   (`routers/auth.py`, `services/auth_links.py`) creates an unconfirmed user (`email_confirm=False`),
+>   mints a one-time confirmation link (`redirect_to` → `/auth/callback?m=password`), sends it via
+>   Resend (`services/email_service.py`), and returns `requires_email_confirmation=True` — issuing
+>   **zero tokens, zero `user_profiles` row, and zero welcome coins** until the link is clicked.
+> - **Magic-link requests do not pre-confirm unknown addresses** (`services/auth_links.py` creates
+>   unconfirmed until the emailed link is clicked; partner SSO keeps direct verified-partner seat
+>   creation). `POST /auth/login` and `deps.py` reject unconfirmed accounts with `403 email_not_confirmed`.
+> - **Any email domain is accepted once verified in the inbox**, superseding the old "throwaway
+>   unverified email" wording in item 16 and `DECISIONS.md` `PV1` / `NU1` / `AUTH1`.
 
 ## Context
 
@@ -193,6 +207,7 @@ supabase.auth.signInWithOAuth({
 - ✅ Enable LinkedIn OAuth provider (`linkedin_oidc` preferred over legacy `linkedin`) (done 2026-05-24)
 - ✅ LinkedIn app partner-tier scopes granted: `r_profile_basicinfo`, `r_verify`, `w_member_social` (done 2026-05-24 evening; v1 PR requests `openid profile email r_profile_basicinfo r_verify` at signup; `w_member_social` deferred to lazy incremental request per binding write-scope principles above)
 - Enable Identity Linking (Auth → Settings → "Enable Manual Linking" ON; automatic identity linking on verified email)
+- **Confirm email MUST stay ON** (`MAILER_AUTOCONFIRM = false` in Auth → Providers → Email) so direct GoTrue `/auth/v1/signup` calls never auto-confirm or return an unverified session
 - Configure custom SMTP (Resend or AWS SES) in Auth → Email
 - Add SPF/DKIM/DMARC DNS records for the sending domain
 - Verify magic-link template copy aligns with PV1 (no real-name placeholder)

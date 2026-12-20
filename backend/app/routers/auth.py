@@ -37,7 +37,7 @@ from app.security.auth_errors import auth_error_code, login_http_error, signup_h
 from app.security.auth_rate_limit import client_ip_from_scope
 from app.repositories.partners import PartnersRepository
 from app.services import auth_links, email_service, partner_sso
-from app.services.growth_attribution import record_if_new_signup, record_signup_attribution
+from app.services.growth_attribution import record_if_new_signup
 from app.services.user_provisioning import ensure_user_provisioned, set_linkedin_identity
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -63,21 +63,77 @@ def _select_referrer(
     return body_ref or query_ref or cookie_ref
 
 
-# ─── legacy email/password signup + login ──────────────────────────────────
+# ─── verified-inbox email/password signup + login (ADR-0006, AUTH1) ────────
+
+
+def _enforce_email_send_rate_limit(
+    admin: Any,
+    *,
+    email: str,
+    ip: str,
+    ua: str | None,
+) -> None:
+    try:
+        count_resp = admin.rpc(
+            "count_magic_link_attempts_ip",
+            {"p_ip": ip, "p_minutes": _MAGIC_LINK_WINDOW_MINUTES},
+        ).execute()
+        attempts = int(count_resp.data or 0)
+    except Exception as exc:
+        _log.warning("Auth email rate check failed for ip=%s: %s", ip, exc)
+        attempts = 0
+
+    if attempts >= _MAGIC_LINK_MAX_PER_WINDOW:
+        _record_attempt(admin, email=email, ip=ip, ua=ua, outcome="rate_limited")
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail={
+                "code": "rate_limited",
+                "message": "Too many sign-in attempts from this network. Try again in an hour.",
+            },
+            headers={"Retry-After": str(_MAGIC_LINK_WINDOW_MINUTES * 60)},
+        )
+
+
+def _signup_confirmation_email_text(link: str) -> str:
+    return (
+        "Confirm your Myro email\n\n"
+        "Tap the link below to verify your email address and finish creating your Myro account. "
+        "It works once and expires shortly.\n\n"
+        f"{link}\n\n"
+        "Didn't request this? Ignore this email — no account can sign in without confirming.\n\n"
+        "— Myro"
+    )
 
 
 @router.post("/signup", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
 def signup(
     body: SignupRequest,
-    ref: str | None = Query(default=None),
-    myro_ref: str | None = Cookie(default=None, alias=_REF_COOKIE),
+    request: Request,
+    user_agent: str | None = Header(default=None, alias="User-Agent"),
 ) -> AuthResponse:
+    """Create (or refresh unconfirmed) password account and email a confirmation link.
+
+    Never issues tokens, provisions `user_profiles`, or grants welcome coins before
+    the user clicks the confirmation link in their inbox (AUTH1, PV1, NU1). Referral
+    and acquisition attribution stay in client storage and settle in `/auth/post-signin`
+    on `/auth/callback` once inbox ownership is proved.
+    """
+    admin = get_supabase_admin()
+    ip = client_ip_from_scope(request.scope)
+    ua = _safe_user_agent(user_agent)
+    email = body.email.lower().strip()
+
+    _enforce_email_send_rate_limit(admin, email=email, ip=ip, ua=ua)
+
     try:
-        response = get_supabase().auth.sign_up({
-            "email": body.email,
-            "password": body.password.get_secret_value(),
-            "options": {"data": {"full_name": body.full_name}},
-        })
+        link = auth_links.mint_signup_link(
+            admin,
+            email=email,
+            password=body.password.get_secret_value(),
+            full_name=body.full_name,
+            redirect_to=body.redirect_to,
+        )
     except Exception as exc:
         _log.warning(
             "signup failed reason=%s code=%s",
@@ -86,49 +142,24 @@ def signup(
         )
         raise signup_http_error(exc) from exc
 
-    if not response.user:
+    if not email_service.send_email(
+        to=email,
+        subject="Confirm your Myro email",
+        text=_signup_confirmation_email_text(link),
+    ):
+        _record_attempt(admin, email=email, ip=ip, ua=ua, outcome="failed")
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"code": "signup_failed", "message": "Could not create the account. Please try again."},
-        )
-
-    if not response.session:
-        return AuthResponse(
-            requires_email_confirmation=True,
-            message="Check your email for a confirmation link, then sign in.",
-        )
-
-    referrer = _select_referrer(body.myro_ref, ref, myro_ref)
-    try:
-        ensure_user_provisioned(
-            response.user.id,
-            response.user.email,
-            body.full_name,
-            myro_ref=referrer,
-        )
-    except Exception as exc:
-        _log.warning("signup provisioning failed reason=%s", type(exc).__name__)
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={
-                "code": "provisioning_failed",
-                "message": "Could not finish account setup. Please try again.",
+                "code": "email_delivery_failed",
+                "message": "Couldn't send the confirmation email right now. Please try again shortly.",
             },
-        ) from exc
+        )
 
-    if body.attribution:
-        try:
-            record_signup_attribution(
-                get_supabase_admin(),
-                user_id=response.user.id,
-                attribution=body.attribution,
-            )
-        except Exception as exc:
-            _log.warning("signup attribution failed reason=%s", type(exc).__name__)
-
+    _record_attempt(admin, email=email, ip=ip, ua=ua, outcome="sent")
     return AuthResponse(
-        access_token=response.session.access_token,
-        refresh_token=response.session.refresh_token,
+        requires_email_confirmation=True,
+        message="Check your email for a confirmation link, then sign in.",
     )
 
 
@@ -155,6 +186,15 @@ def login(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={"code": "invalid_credentials", "message": "Invalid email or password."},
+        )
+
+    if not auth_links.is_email_confirmed(response.user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "email_not_confirmed",
+                "message": "Confirm your email first — we can send you a sign-in link instead.",
+            },
         )
 
     ensure_user_provisioned(
@@ -341,28 +381,10 @@ def magic_link_request(
     """ADR-0006 §10 — rate-limited magic-link send. 3 per hour per IP."""
     admin = get_supabase_admin()
     ip = client_ip_from_scope(request.scope)
+    ua = _safe_user_agent(user_agent)
     email = body.email.lower().strip()
 
-    try:
-        count_resp = admin.rpc(
-            "count_magic_link_attempts_ip",
-            {"p_ip": ip, "p_minutes": _MAGIC_LINK_WINDOW_MINUTES},
-        ).execute()
-        attempts = int(count_resp.data or 0)
-    except Exception as exc:
-        _log.warning("Magic-link rate check failed for ip=%s: %s", ip, exc)
-        attempts = 0
-
-    if attempts >= _MAGIC_LINK_MAX_PER_WINDOW:
-        _record_attempt(admin, email=email, ip=ip, ua=_safe_user_agent(user_agent), outcome="rate_limited")
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail={
-                "code": "rate_limited",
-                "message": "Too many sign-in attempts from this network. Try again in an hour.",
-            },
-            headers={"Retry-After": str(_MAGIC_LINK_WINDOW_MINUTES * 60)},
-        )
+    _enforce_email_send_rate_limit(admin, email=email, ip=ip, ua=ua)
 
     try:
         link = auth_links.mint_login_link(admin, email=email, redirect_to=body.redirect_to)
@@ -372,11 +394,11 @@ def magic_link_request(
             raise RuntimeError("email dispatch returned False")
     except Exception as exc:
         _log.warning("Magic-link send failed for %s: %s", email, exc)
-        _record_attempt(admin, email=email, ip=ip, ua=_safe_user_agent(user_agent), outcome="failed")
+        _record_attempt(admin, email=email, ip=ip, ua=ua, outcome="failed")
         # Always return success-shaped response so attackers can't enumerate.
         return MagicLinkResponse(sent=True, message="If that email is reachable, a sign-in link is on its way.")
 
-    _record_attempt(admin, email=email, ip=ip, ua=_safe_user_agent(user_agent), outcome="sent")
+    _record_attempt(admin, email=email, ip=ip, ua=ua, outcome="sent")
     return MagicLinkResponse(
         sent=True,
         message="Check your inbox — your sign-in link arrives in seconds.",

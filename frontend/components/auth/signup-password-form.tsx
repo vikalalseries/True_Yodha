@@ -14,6 +14,7 @@ import { hasPendingJobSaveClaim } from "@/lib/anon-job-stash"
 import { hasAccountDeletionReturn } from "@/lib/account-deletion-return"
 import { hasRecruiterReturn } from "@/lib/internship-post-stash"
 import { postAuthDestination } from "@/lib/auth/post-auth-destination"
+import { authCallbackUrl } from "@/lib/auth/callback-url"
 import { rememberAuth } from "@/lib/auth/last-auth"
 
 interface Props {
@@ -46,12 +47,15 @@ export function SignupPasswordForm({
     try {
       signupEvents.methodTapped({ method: "password", surface })
       const referrer = getStoredReferral()
+      const redirectTo =
+        typeof window === "undefined" ? null : authCallbackUrl("password", window.location.origin)
       const res = await auth.signup(
         normalizedEmail,
         password,
         null,
         referrer,
         readStoredAttribution(),
+        redirectTo,
       )
 
       if (res.requires_email_confirmation) {

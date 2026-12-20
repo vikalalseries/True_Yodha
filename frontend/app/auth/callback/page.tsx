@@ -6,10 +6,14 @@ import { PostAuthHandoffSkeleton } from "@/components/loading/post-auth-handoff-
 import { AuthRouteSkeleton } from "@/components/loading/auth-route-skeleton"
 import { AuthPageShell } from "@/components/auth/auth-page-shell"
 import { createClient } from "@/lib/supabase"
-import { authCallbackFailure, type AuthCallbackFailure } from "@/lib/auth/callback-flow"
+import {
+  authCallbackFailure,
+  isFirstSignupCallback,
+  type AuthCallbackFailure,
+} from "@/lib/auth/callback-flow"
 import { setSessionTokens } from "@/lib/session"
 import { auth } from "@/lib/api"
-import { signupEvents } from "@/lib/analytics"
+import { signupEvents, type SignupMethod } from "@/lib/analytics"
 import { getStoredReferral } from "@/lib/referral"
 import { hasPendingAnonCvClaim } from "@/lib/anon-cv-claim"
 import { readPendingExtensionConnect } from "@/lib/extension-connect-stash"
@@ -77,7 +81,12 @@ function CallbackInner() {
      * (deps.py `_ensure_profile_provisioned`), so even total failure here only
      * risks a lost referral, never a broken account.
      */
-    function backgroundPostSignin(session: SbSession, provider: string | null, firstSignup: string) {
+    function backgroundPostSignin(
+      session: SbSession,
+      provider: string | null,
+      resolvedMethod: SignupMethod,
+      firstSignup: string,
+    ) {
       const user = session.user
       let linkedinVanity: string | null = null
       let linkedinHeadline: string | null = null
@@ -97,7 +106,6 @@ function CallbackInner() {
         if (typeof claims.email_verified === "boolean") linkedinVerified = claims.email_verified as boolean
       }
 
-      const method = provider === "google" ? "google" : provider?.startsWith("linkedin") ? "linkedin" : "magic_link"
       // Partner SSO completion — present only on the link a partner's user was
       // emailed when their address already had a Myro account. Forwarding is all
       // the frontend does: the backend re-checks the signed-in email against the
@@ -118,9 +126,9 @@ function CallbackInner() {
         })
         .then((result) => {
           clearStoredAttribution()
-          signupEvents.oauthCallbackReturned({ success: "1", provider: provider ?? "magic_link" })
+          signupEvents.oauthCallbackReturned({ success: "1", provider: provider ?? resolvedMethod })
           signupEvents.completed({
-            method,
+            method: resolvedMethod,
             first_signup: firstSignup,
             ref_attributed: result.referral_attributed ? "1" : "0",
             surface: "callback",
@@ -129,7 +137,7 @@ function CallbackInner() {
         .catch(() => {
           signupEvents.oauthCallbackReturned({
             success: "0",
-            provider: provider ?? "magic_link",
+            provider: provider ?? resolvedMethod,
             error_code: "post_signin_failed",
           })
         })
@@ -147,28 +155,34 @@ function CallbackInner() {
         (session.user?.identities?.[0]?.provider as string | undefined) ??
         null
 
+      const callbackMethod = methodFromCallback({
+        provider,
+        via: searchParams.get("via"),
+        marker: searchParams.get(AUTH_METHOD_PARAM),
+      })
+
       setSessionTokens({ accessToken: session.access_token, refreshToken: session.refresh_token })
       // The device remembers the PERSON, not just the method — this callback is
       // the only path that ever sees a name and a face, so it is the only place
       // they can be recorded.
       rememberAuth(
-        methodFromCallback({
-          provider,
-          via: searchParams.get("via"),
-          marker: searchParams.get(AUTH_METHOD_PARAM),
-        }),
+        callbackMethod,
         session.user?.email ?? null,
         identityFromUserMetadata(session.user?.user_metadata),
       )
 
-      // Route the instant auth is in hand. `created_at` lives on the session
-      // user already — no extra getUser() round-trip needed to tell a brand-new
-      // signup from a returning login. Everything else is best-effort and runs
-      // AFTER the redirect (backgroundPostSignin) so the user lands on the
-      // dashboard skeleton in one round-trip instead of three.
-      const createdAt = session.user?.created_at ?? null
-      const firstSignup =
-        createdAt && Math.abs(Date.now() - new Date(createdAt).getTime()) < 60_000 ? "1" : "0"
+      // Route the instant auth is in hand. `created_at` and `email_confirmed_at`
+      // live on the session user already — no extra getUser() round-trip needed
+      // to tell a brand-new signup (OAuth or delayed inbox confirmation) from a
+      // returning login. Everything else is best-effort and runs AFTER the redirect.
+      const firstSignup = isFirstSignupCallback({
+        createdAt: session.user?.created_at ?? null,
+        emailConfirmedAt: session.user?.email_confirmed_at ?? null,
+      })
+        ? "1"
+        : "0"
+      const telemetryMethod: SignupMethod =
+        callbackMethod === "partner" ? "magic_link" : callbackMethod
       // Returning users land on /market (Live = the primary daily surface);
       // brand-new signups still run the first-run onboarding stepper.
       routeOnce(postAuthDestination({
@@ -183,7 +197,7 @@ function CallbackInner() {
         completingPartnerLink: Boolean(searchParams.get("link_partner")),
       }))
 
-      backgroundPostSignin(session, provider, firstSignup)
+      backgroundPostSignin(session, provider, telemetryMethod, firstSignup)
     }
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {

@@ -1,8 +1,10 @@
-"""Magic-link sign-in now mints the link app-side and delivers via Resend.
+"""Magic-link sign-in mints the link app-side and delivers via Resend.
 
-Covers the auth_links mint (create-or-existing + generate_link) and the router
-wiring: success records "sent"; any failure records "failed" but always returns
-the success-shaped, non-enumerable response.
+Covers the auth_links mint (create-unconfirmed-or-existing + generate_link) and
+the router wiring: success records "sent"; any failure records "failed" while
+returning the success-shaped, non-enumerable response.
+
+Uses shared `InMemorySupabase` (ADR-0028) for PostgREST/RPC assertions.
 """
 
 from __future__ import annotations
@@ -10,8 +12,10 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
+from app.config import settings
 from app.routers import auth as auth_router
 from app.services import auth_links
+from tests.supabase_fake import InMemorySupabase
 
 
 # ── auth_links.mint_login_link ──────────────────────────────────────────────
@@ -40,12 +44,14 @@ class _Admin:
         self.auth = SimpleNamespace(admin=api)
 
 
-def test_mint_creates_then_links_for_new_email() -> None:
+def test_mint_creates_unconfirmed_then_links_for_new_email(monkeypatch: Any) -> None:
+    monkeypatch.setattr(settings, "app_base_url", "https://himyro.com")
+    monkeypatch.setattr(settings, "allowed_origins", "https://himyro.com")
     api = _AdminApi(link="https://himyro.com/verify?token=abc")
     link = auth_links.mint_login_link(_Admin(api), email="new@x.com", redirect_to="https://himyro.com/cb")
 
     assert link == "https://himyro.com/verify?token=abc"
-    assert api.created == [{"email": "new@x.com", "email_confirm": True}]
+    assert api.created == [{"email": "new@x.com", "email_confirm": False}]
     assert api.linked[0]["type"] == "magiclink"
     assert api.linked[0]["options"]["redirect_to"] == "https://himyro.com/cb"
 
@@ -99,7 +105,7 @@ def test_a_lost_insert_race_is_named_not_a_bare_500() -> None:
 
 
 def test_mint_after_a_lost_race_still_links() -> None:
-    """A double-clicked "email me a link": the sibling made the account."""
+    """A double-clicked 'email me a link': the sibling made the account."""
     api = _AdminApi(create_exc=_FakeAuthError(
         "Database error creating new user", status=500, code="unexpected_failure",
     ))
@@ -123,22 +129,8 @@ class _FakeAuthError(Exception):
         self.code = code
 
 
-class _RouterAdmin:
-    """Supports the rate-count rpc + the attempts insert the router performs."""
-
-    def __init__(self, attempts: int = 0) -> None:
-        self._attempts = attempts
-        self.recorded: list[dict[str, Any]] = []
-
-    def rpc(self, name: str, params: dict[str, Any]) -> Any:
-        return SimpleNamespace(execute=lambda: SimpleNamespace(data=self._attempts))
-
-    def table(self, name: str) -> Any:
-        def _insert(row: dict[str, Any]) -> Any:
-            self.recorded.append(row)
-            return SimpleNamespace(execute=lambda: SimpleNamespace(data=[row]))
-
-        return SimpleNamespace(insert=_insert)
+def _router_db(attempts: int = 0) -> InMemorySupabase:
+    return InMemorySupabase(rpcs={"count_magic_link_attempts_ip": attempts})
 
 
 def _request() -> Any:
@@ -152,15 +144,15 @@ def _request() -> Any:
     )
 
 
-def _outcomes(admin: _RouterAdmin) -> list[str]:
-    return [r["outcome"] for r in admin.recorded]
+def _outcomes(db: InMemorySupabase) -> list[str]:
+    return [r["outcome"] for r in db.inserted.get("magic_link_attempts", [])]
 
 
 def test_router_success_records_sent(monkeypatch: Any) -> None:
-    admin = _RouterAdmin()
+    db = _router_db()
     sent: dict[str, Any] = {}
 
-    monkeypatch.setattr(auth_router, "get_supabase_admin", lambda: admin)
+    monkeypatch.setattr(auth_router, "get_supabase_admin", lambda: db)
     monkeypatch.setattr(auth_router.auth_links, "mint_login_link", lambda *a, **k: "https://himyro.com/v?t=1")
 
     def _send(*, to: str, subject: str, text: str) -> bool:
@@ -178,12 +170,12 @@ def test_router_success_records_sent(monkeypatch: Any) -> None:
     assert resp.sent is True
     assert sent["to"] == "user@x.com"  # lowercased
     assert "https://himyro.com/v?t=1" in sent["text"]
-    assert _outcomes(admin) == ["sent"]
+    assert _outcomes(db) == ["sent"]
 
 
 def test_router_send_failure_is_failed_but_success_shaped(monkeypatch: Any) -> None:
-    admin = _RouterAdmin()
-    monkeypatch.setattr(auth_router, "get_supabase_admin", lambda: admin)
+    db = _router_db()
+    monkeypatch.setattr(auth_router, "get_supabase_admin", lambda: db)
     monkeypatch.setattr(auth_router.auth_links, "mint_login_link", lambda *a, **k: "https://link")
     monkeypatch.setattr(auth_router.email_service, "send_email", lambda **k: False)
 
@@ -192,12 +184,12 @@ def test_router_send_failure_is_failed_but_success_shaped(monkeypatch: Any) -> N
     )
 
     assert resp.sent is True  # never leak that delivery failed
-    assert _outcomes(admin) == ["failed"]
+    assert _outcomes(db) == ["failed"]
 
 
 def test_router_mint_failure_is_failed_but_success_shaped(monkeypatch: Any) -> None:
-    admin = _RouterAdmin()
-    monkeypatch.setattr(auth_router, "get_supabase_admin", lambda: admin)
+    db = _router_db()
+    monkeypatch.setattr(auth_router, "get_supabase_admin", lambda: db)
 
     def _boom(*a: Any, **k: Any) -> str:
         raise _FakeAuthError("supabase down", 500, "unexpected_failure")
@@ -210,4 +202,4 @@ def test_router_mint_failure_is_failed_but_success_shaped(monkeypatch: Any) -> N
     )
 
     assert resp.sent is True
-    assert _outcomes(admin) == ["failed"]
+    assert _outcomes(db) == ["failed"]

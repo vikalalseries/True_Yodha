@@ -55,6 +55,10 @@ export function SignupForm({ surface, showLoginLink = true, onEmailTaken }: Prop
     () => (origin ? authCallbackUrl("magic_link", origin) : null),
     [origin],
   )
+  const passwordRedirectTo = useMemo(
+    () => (origin ? authCallbackUrl("password", origin) : null),
+    [origin],
+  )
 
   function openOAuth(provider: "google" | "linkedin_oidc") {
     if (agent && provider === "google") return // shouldn't render
@@ -89,7 +93,7 @@ export function SignupForm({ surface, showLoginLink = true, onEmailTaken }: Prop
     return (
       <CheckInboxPanel
         email={pendingEmail}
-        redirectTo={magicRedirectTo}
+        redirectTo={mode === "password" ? passwordRedirectTo : magicRedirectTo}
         onChangeEmail={() => setPendingEmail(null)}
       />
     )

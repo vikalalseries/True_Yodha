@@ -26,6 +26,7 @@ class SignupRequest(BaseModel):
     # auto-attaching, so the frontend echoes the captured ?ref= here.
     myro_ref: str | None = None
     attribution: AcquisitionAttributionRequest | None = None
+    redirect_to: str | None = Field(default=None, max_length=512)
 
 
 class LoginRequest(BaseModel):

@@ -15,10 +15,10 @@ dead-end set, it does not invent certainty.
 
 Enumeration note: signup answers "does this email have an account?" on
 purpose. Supabase's own /signup already returns 422 `user_already_exists`
-to any caller, so the obscurity was never actually held; and per PV1 a Myro
-identity is an email the user chose (throwaway ones are expected and
-supported), not a real-world identity. The recovery beat is worth more than
-obscurity we do not have. Login stays deliberately generic.
+to any caller, so the obscurity was never actually held; and per AUTH1/PV1
+every signed-in account proves inbox ownership before a session exists, so
+routing an existing address straight to Sign In removes a dead end without
+weakening verification. Login stays deliberately generic.
 """
 
 from __future__ import annotations

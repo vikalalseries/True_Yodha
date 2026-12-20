@@ -171,6 +171,7 @@ export const auth = {
     fullName?: string | null,
     myroRef?: string | null,
     attribution?: AcquisitionAttribution | null,
+    redirectTo?: string | null,
   ) =>
     request<AuthResponse>("/auth/signup", {
       method: "POST",
@@ -180,6 +181,7 @@ export const auth = {
         full_name: fullName,
         myro_ref: myroRef ?? null,
         attribution: attribution ?? null,
+        redirect_to: redirectTo ?? null,
       }),
     }),
   login: (email: string, password: string) =>
