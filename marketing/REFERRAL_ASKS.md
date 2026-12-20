@@ -35,31 +35,48 @@ One paragraph, 70 words at most, "I", present tense.
    referral." Then the company, the role and the city.
 3. Why you fit, in one line with one real number from the CV.
 4. The question: "Would you be open to referring me?"
-5. The two attachments (next section).
+5. The apply page. No CV yet (next section).
 
 One line may leave a gap the person wants to close: a detail from their post,
 or something you built that they will ask about. Explain nothing past that
 line.
 
-## Every ask carries two things
+## Message one asks, message two equips
 
-- The company's own apply page: the careers-site job page with the Apply
-  button (a Google Careers `/jobs/results/` page, a `metacareers.com/jobs/`
-  page, the Workday job URL). Never the LinkedIn job page, never a sign-in-only
-  link. Strip `utm_` and `src=` tags.
-- The CV tailored to that role, attached in the same message, named
-  `Shivam_Pathak_CV.pdf`. A company-named file tells the reader it was made for
-  them; a neutral name lets it travel.
+Message one carries only the company's own apply page: the careers-site job
+page with the Apply button (a Google Careers `/jobs/results/` page, a
+`metacareers.com/jobs/` page, the Workday job URL). Never the LinkedIn job
+page, never a sign-in-only link. Strip `utm_` and `src=` tags. No CV yet: the
+one job of message one is a reply, and a yes is a promise the person then
+keeps.
 
-Both rules came from Shivam on 2026-12-12, after a first round went out with a
-LinkedIn job link and no CV. "That is how it should be every time."
+Message two goes within the hour of a yes, by email if they give one, and
+holds everything the referral form needs, so referring takes two minutes:
+
+- The CV tailored to that role, named `Shivam_Pathak_CV.pdf`. A company-named
+  file tells the reader it was made for them; a neutral name lets it travel.
+- The apply link again, and the email address the application sits under.
+- Three lines they can paste into the form's "why refer" box: the current role
+  with one real number, the step before it, and the line from the job
+  description that fits.
+
+Someone who has already offered to refer gets the link and the CV together.
+
+A reminder to someone who has not replied is one line and the link: "just a
+quick reminder: would you be open to referring me for the role below?" Never
+"just checking in" with nothing to ask.
+
+The apply-page rule came from Shivam on 2026-12-12, after a first round went
+out with a LinkedIn job link ("That is how it should be every time"). On
+2026-12-20 he moved the CV to message two, so the first message earns a reply
+before it asks for any effort.
 
 ## Before it goes
 
 - Open their profile today. A connections export goes stale: in December 2026,
   one of five contacts at one company had already left.
 - The tie is a reason, never a count.
-- Apply page linked, tailored CV attached.
+- Apply page linked; the tailored CV waits for the yes.
 - 70 words or fewer, one question.
 - None of the openers OUTREACH.md bans, no "pick your brain", no compliment
   about their career.
