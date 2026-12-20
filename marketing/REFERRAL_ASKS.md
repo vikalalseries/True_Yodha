@@ -56,9 +56,10 @@ holds everything the referral form needs, so referring takes two minutes:
 - The CV tailored to that role, named `Shivam_Pathak_CV.pdf`. A company-named
   file tells the reader it was made for them; a neutral name lets it travel.
 - The apply link again, and the email address the application sits under.
-- Three lines they can paste into the form's "why refer" box: the current role
-  with one real number, the step before it, and the line from the job
-  description that fits.
+- The "why refer" note already written in their voice, sent as a message of
+  its own: how they know him, what he does today with its numbers, and one
+  thing they saw him do. Shape: [SHIVAM_VOICE.md](SHIVAM_VOICE.md), "The note
+  they paste".
 
 Someone who has already offered to refer gets the link and the CV together.
 
@@ -69,7 +70,9 @@ quick reminder: would you be open to referring me for the role below?" Never
 The apply-page rule came from Shivam on 2026-12-12, after a first round went
 out with a LinkedIn job link ("That is how it should be every time"). On
 2026-12-20 he moved the CV to message two, so the first message earns a reply
-before it asks for any effort.
+before it asks for any effort. The same day he showed the note that had
+already won him a referral once. It was written in the referrer's own voice,
+so all they had to do was paste it.
 
 ## Before it goes
 

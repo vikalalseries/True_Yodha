@@ -43,4 +43,48 @@ Hinge-style lines) do not apply here.
    Chrome. When he edits a draft, what the edit taught goes in the offline log, so the
    next draft starts from it.
 
-Logs and the people themselves stay offline in `~/Myro-local/marketing/outreach/`.
+Rules 5 to 7 are for someone who barely knows him. Someone who does gets the
+register below.
+
+## Writing to people he knows
+
+Set 2026-12-20 from two of his chats and his 914 sent LinkedIn messages (median
+nine words). Before a draft, he says how he knows the person; the tier follows
+from that, never from their title.
+
+**Friends and batchmates.**
+- Hinglish in Roman script, mostly lowercase. Several short lines, not one
+  paragraph. Address words: bhai, bro, yaar, and "sir" in jest.
+- Ask about them first ("kya haal chaal", "tu bata"). The ask comes after
+  they reply, or in line two.
+- Warmth is in the texture: doubled words ("badiya badiya", "cool cool", "done
+  done"), stretched letters ("yesss", "thank youuu"), "hahaa" or 😂, 🫶, and
+  ".." where a full stop would sound cold.
+- He thanks and apologises easily and laughs at himself.
+- English that is too polished reads as distance; a friend has said so. Answer
+  in whatever language they wrote in.
+- Drafts have no swearing and nothing quoted from a private chat. He adds the
+  banter himself.
+
+**Seniors and alumni.**
+- First contact is one line: his name plus what they share ("this is Shivam
+  here from <the committee, batch or company>"). The reason goes on the next
+  line.
+- "aap" until they write "bhai", then he follows them.
+- A referral ask is the link first, then one line asking for the referral.
+- If they have not answered in two days, he sends one line asking whether they
+  had a chance to do it.
+- Thanks are short and warm, and he wishes them well back.
+
+**Connections who barely know him.** English, "Hello <first name>", a real
+reason, and rules 5 to 7 above.
+
+**The note they paste.** When someone agrees to refer him, they get the note
+already written in their voice, so referring takes one paste. Shape: "I'm
+referring Shivam for <role>. <How we know each other>." Then what he does today
+and its numbers. Then one thing they saw him do with their own eyes. Then "I'd
+strongly recommend him. Happy to share more." It goes as its own message so
+they can copy it in one tap, and stays under about 1,200 characters.
+
+Logs, examples and the people themselves stay offline in
+`~/Myro-local/marketing/outreach/`.
