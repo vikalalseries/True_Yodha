@@ -406,7 +406,7 @@ export function SettingsModal({ open, onClose, profile, profileLoading = false, 
               </>
             ) : (
               <>
-                <InitialsAvatar name={name || "?"} size={52} />
+                <InitialsAvatar name={name || profile?.email || "?"} size={52} />
                 <div style={{ marginTop: 12, fontSize: "var(--tm-fs-body)", fontWeight: 600, color: "var(--tm-text)", lineHeight: 1.3 }}>
                   {name || "Set your name"}
                 </div>

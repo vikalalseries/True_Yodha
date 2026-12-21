@@ -21,6 +21,7 @@ import { BackgroundWorkStrip } from "@/components/shell/background-work-strip"
 import { useIsAndroidApp } from "@/lib/platform/use-android-app"
 import { FeedbackHub, openFeedbackHub, type FeedbackCategory } from "@/components/feedback"
 import { Skeleton } from "@/components/ui/skeleton"
+import { accountInitials } from "@/lib/account-initials"
 import {
   MobileBottomNav,
   MobileTopBar,
@@ -132,11 +133,10 @@ export function AuthedTopStrip({ model, mountFeedbackHub = false }: AuthedTopStr
               aria-label="Account menu"
               aria-expanded={menuOpen}
             >
-              {fullName
-                ? fullName.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase()
-                : profileLoading
+              {accountInitials(fullName, profile?.email) ??
+                (profileLoading
                   ? <Skeleton style={{ width: "100%", height: "100%", borderRadius: "50%" }} />
-                  : "?"}
+                  : "?")}
             </button>
             {menuOpen && (
               <>

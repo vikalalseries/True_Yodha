@@ -11,6 +11,7 @@ import { useMobileUI } from "./mobile-ui"
 import { useIsAndroidApp } from "@/lib/platform/use-android-app"
 import { formatCount } from "@/lib/format"
 import { prepHref } from "@/lib/prep-href"
+import { Skeleton } from "@/components/ui/skeleton"
 
 /* ══════════════════════════════════════════════════════════════════════════
    ProfileSurface — the handoff Profile tab: Myro Score ring + tier + stats,
@@ -34,6 +35,41 @@ function currentStreak(dates: string[]): number {
   return n
 }
 
+/** Figures that need the bootstrap read show a skeleton until it lands: a 0 here is a claim. */
+export function ProfileScoreCard({ loading, score, tierLabel, toNext, sessions, streak, coins, ringOn }: {
+  loading: boolean
+  score: number
+  tierLabel: string
+  toNext: string | null
+  sessions: number
+  streak: number
+  coins: number
+  ringOn: boolean
+}) {
+  const figure = (n: string | number) =>
+    loading ? <Skeleton style={{ display: "inline-block", width: 18, height: 12, verticalAlign: "middle" }} /> : n
+  return (
+        <div style={{ display: "flex", alignItems: "center", gap: 14, background: "var(--mm-card)", border: "1px solid var(--mm-hair)", borderRadius: 10, padding: 14 }}>
+          <div style={{ position: "relative", width: 64, height: 64, flex: "none" }} role="img" aria-label={loading ? "Myro Score loading" : `Myro Score ${score}`}>
+            <svg width={64} height={64} viewBox="0 0 64 64" aria-hidden="true">
+              <circle cx="32" cy="32" r="27.5" fill="none" stroke="var(--mm-border)" strokeWidth="4" />
+              <circle cx="32" cy="32" r="27.5" fill="none" stroke="var(--mm-accent)" strokeWidth="4" strokeLinecap="round" strokeDasharray={CIRC} strokeDashoffset={ringOn && !loading ? CIRC * (1 - score / 100) : CIRC} transform="rotate(-90 32 32)" style={{ transition: "stroke-dashoffset 900ms cubic-bezier(0.16,1,0.3,1)" }} />
+            </svg>
+            <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: "var(--tm-fs-heading)", fontWeight: 600, color: "var(--mm-text)" }}>{figure(score)}</div>
+          </div>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: "var(--tm-fs-heading)", fontWeight: 600, letterSpacing: "-0.01em" }}>{loading ? <Skeleton style={{ width: 84, height: 16 }} /> : tierLabel}</div>
+            {!loading && toNext != null && <div style={{ fontSize: "var(--tm-fs-caption)", color: "var(--mm-faint)", marginTop: 2 }}>{toNext}</div>}
+            <div style={{ display: "flex", gap: 12, marginTop: 8, fontSize: "var(--tm-fs-caption)", color: "var(--mm-muted)", fontVariantNumeric: "tabular-nums" }}>
+              <span><b style={{ color: "var(--mm-text)" }}>{figure(sessions)}</b> sessions</span>
+              <span><b style={{ color: "var(--mm-text)" }}>{loading ? figure(streak) : `${streak}d`}</b> streak</span>
+              <span><b style={{ color: "var(--mm-text)" }}>{coins}</b> coins</span>
+            </div>
+          </div>
+        </div>
+  )
+}
+
 export function ProfileSurface({ token }: { token: string }) {
   const router = useRouter()
   const { signOut } = useAuth()
@@ -44,6 +80,7 @@ export function ProfileSurface({ token }: { token: string }) {
   useEffect(() => { const t = setTimeout(() => setRingOn(true), 250); return () => clearTimeout(t) }, [])
 
   const data = boot.data
+  const loading = !data && !boot.isError
   const score = data?.score?.total_score ?? 0
   const tier = tierForScore(score)
   const toNext = pointsToNextTier(score)
@@ -86,34 +123,19 @@ export function ProfileSurface({ token }: { token: string }) {
       <div style={{ padding: "10px 16px 18px", display: "flex", flexDirection: "column", gap: 10 }}>
         <h1 style={{ margin: 0, fontSize: "var(--tm-fs-title)", fontWeight: 600, letterSpacing: "-0.03em" }}>Profile</h1>
 
-        {/* score card */}
-        <div style={{ display: "flex", alignItems: "center", gap: 14, background: "var(--mm-card)", border: "1px solid var(--mm-hair)", borderRadius: 10, padding: 14 }}>
-          <div style={{ position: "relative", width: 64, height: 64, flex: "none" }} role="img" aria-label={`Myro Score ${score}`}>
-            <svg width={64} height={64} viewBox="0 0 64 64" aria-hidden="true">
-              <circle cx="32" cy="32" r="27.5" fill="none" stroke="var(--mm-border)" strokeWidth="4" />
-              <circle cx="32" cy="32" r="27.5" fill="none" stroke="var(--mm-accent)" strokeWidth="4" strokeLinecap="round" strokeDasharray={CIRC} strokeDashoffset={ringOn ? CIRC * (1 - score / 100) : CIRC} transform="rotate(-90 32 32)" style={{ transition: "stroke-dashoffset 900ms cubic-bezier(0.16,1,0.3,1)" }} />
-            </svg>
-            <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: "var(--tm-fs-heading)", fontWeight: 600, color: "var(--mm-text)" }}>{score}</div>
-          </div>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: "var(--tm-fs-heading)", fontWeight: 600, letterSpacing: "-0.01em" }}>{tier.label}</div>
-            {toNext != null && <div style={{ fontSize: "var(--tm-fs-caption)", color: "var(--mm-faint)", marginTop: 2 }}>{toNext}</div>}
-            <div style={{ display: "flex", gap: 12, marginTop: 8, fontSize: "var(--tm-fs-caption)", color: "var(--mm-muted)", fontVariantNumeric: "tabular-nums" }}>
-              <span><b style={{ color: "var(--mm-text)" }}>{sessions}</b> sessions</span>
-              <span><b style={{ color: "var(--mm-text)" }}>{streak}d</b> streak</span>
-              <span><b style={{ color: "var(--mm-text)" }}>{coins}</b> coins</span>
-            </div>
-          </div>
-        </div>
+        <ProfileScoreCard
+          loading={loading} score={score} tierLabel={tier.label} toNext={toNext}
+          sessions={sessions} streak={streak} coins={coins} ringOn={ringOn}
+        />
 
         {/* missions */}
         <div style={{ background: "var(--mm-card)", border: "1px solid var(--mm-hair)", borderRadius: 10, padding: 14 }}>
           <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
             <span style={{ fontSize: "var(--tm-fs-body)", fontWeight: 600 }}>Today&apos;s missions</span>
-            <span style={{ fontSize: "var(--tm-fs-caption)", color: "var(--mm-accent)", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{missionsDone}/5</span>
+            <span style={{ fontSize: "var(--tm-fs-caption)", color: "var(--mm-accent)", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{missionsDone}/{missions.length}</span>
           </div>
           <div style={{ height: 4, borderRadius: 10, background: "var(--mm-border)", marginTop: 9, overflow: "hidden" }}>
-            <div style={{ height: "100%", borderRadius: 10, background: "var(--mm-accent)", width: `${(missionsDone / 5) * 100}%`, transition: "width 500ms cubic-bezier(0.16,1,0.3,1)" }} />
+            <div style={{ height: "100%", borderRadius: 10, background: "var(--mm-accent)", width: `${(missionsDone / missions.length) * 100}%`, transition: "width 500ms cubic-bezier(0.16,1,0.3,1)" }} />
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 1, marginTop: 9 }}>
             {missions.map(m => (
