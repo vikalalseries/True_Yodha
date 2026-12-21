@@ -13,7 +13,7 @@ import { FeedCard } from "@/components/jobs/feed-card"
 import { feedDataFromFeedItem } from "@/lib/jobs/card-view"
 import { applyLinkAttrs, cvForRolePath, resolveApplyTarget } from "@/lib/jobs/apply-transport"
 import { listingVenueOf } from "@/lib/jobs/card-logistics"
-import { useAuth } from "@/lib/hooks/use-auth"
+import { loginRedirectTarget, useAuth } from "@/lib/hooks/use-auth"
 import { HOSTED_FOR_YOU_KEY } from "./hosted-band"
 import { YearsAsk } from "./years-ask"
 import "./internships.css"
@@ -57,7 +57,7 @@ export function InternshipApplyForm({ jobId }: { jobId: string }) {
 
   async function submit() {
     if (!token) {
-      router.push(`/login?next=/internships/${encodeURIComponent(jobId)}/apply`)
+      router.push(loginRedirectTarget())
       return
     }
     setError(null)
