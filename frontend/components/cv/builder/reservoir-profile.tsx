@@ -114,14 +114,15 @@ function StoryCard({ story, token, onChanged }: {
             </div>
           )}
           <div className="tm-rsv-story-actions">
-            <button
+            <Button
               type="button"
-              className="tm-rsv-quiet-btn"
-              disabled={archive.isPending}
+              variant="neutral"
+              size="sm"
+              loading={archive.isPending}
               onClick={() => archive.mutate()}
             >
-              Archive
-            </button>
+              {archive.isPending ? "Archiving" : "Archive"}
+            </Button>
           </div>
         </div>
       )}

@@ -18,6 +18,7 @@ import { ReachLog } from "@/components/reach/reach-log"
 import { useRunWait } from "@/lib/hooks/use-run-wait"
 import { purchaseWaitVerdict, runOutcomeUnseen } from "@/lib/run-wait"
 import { useXPStore } from "@/store/xpStore"
+import { Button } from "@/components/ui/button"
 
 
 /** Structural subset — JobMatch satisfies it, and so does an ApplicationResponse
@@ -178,14 +179,16 @@ export function ReachSection({ job, token, active }: { job: ReachJobRef; token: 
           <span className="db-reach-conn-on">✓ {connCount} connections — warm intros on</span>
         ) : (
           <>
-            <button
+            <Button
               type="button"
-              className="db-mini-btn"
-              disabled={upload.isPending}
+              variant="outline"
+              size="sm"
+              className="self-start"
+              loading={upload.isPending}
               onClick={() => fileRef.current?.click()}
             >
-              {upload.isPending ? "Reading…" : "Add connections for warm intros"}
-            </button>
+              {upload.isPending ? "Reading" : "Add connections for warm intros"}
+            </Button>
             <span className="db-reach-conn-note">
               Upload your own LinkedIn connections export — used only to find who you already know here.
             </span>

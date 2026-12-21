@@ -36,7 +36,7 @@ export function FirstSuccessChecklist({ token }: { token: string }) {
           <h2 id="first-setup-title" className="text-sm font-semibold text-[var(--tm-text)]">Get set up</h2>
           <p className="mt-1 text-xs tabular-nums text-[var(--tm-text-muted)]">{completed} of {data.items.length} complete</p>
         </div>
-        <Button type="button" variant="dismiss" size="icon-md" onClick={() => dismiss.mutate()} disabled={dismiss.isPending} aria-label="Dismiss setup checklist">
+        <Button type="button" variant="dismiss" size="icon-md" onClick={() => dismiss.mutate()} loading={dismiss.isPending} aria-label="Dismiss setup checklist">
           <X className="size-4" aria-hidden="true" />
         </Button>
       </div>

@@ -197,9 +197,6 @@
 .tm-mcv-export-actions { grid-template-columns: 1fr; }
 .tm-mcv-history-list { display: flex; max-height: min(56dvh, 440px); flex-direction: column; overflow-y: auto; }
 .tm-mcv-history-list > p { margin: 0; padding: 18px 0; color: var(--tm-text-muted); text-align: center; }
-.tm-mcv-history-list > div { display: flex; min-height: 62px; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--tm-border-soft); }
-.tm-mcv-history-list > div > span { display: flex; flex-direction: column; }
-.tm-mcv-history-list small { margin-top: 2px; color: var(--tm-text-muted); }
 
 @media (max-width: 360px) {
   .tm-mcv-focus-head > span { font-size: 0; }

@@ -116,8 +116,7 @@ export function BriefCard({ token, jobId }: { token: string; jobId: string }) {
       </p>
       <Button
         size="sm"
-        disabled={state.isLoading}
-        loading={writing}
+        loading={writing || state.isLoading}
         onClick={() => buy.mutate()}
       >
         {writing ? "Writing your brief" : "Get the day-of brief"}

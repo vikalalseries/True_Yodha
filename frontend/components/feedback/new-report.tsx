@@ -15,6 +15,7 @@ import {
   type FeedbackSubmissionPayload,
   type ProductArea,
 } from "./feedback-types"
+import { Button } from "@/components/ui/button"
 
 interface Screenshot {
   id: string
@@ -655,33 +656,17 @@ export function NewReport({
               {c.triageHint}
             </span>
           )}
-          <button
+          <Button
             type="button"
-            disabled={!canSubmit || mutation.isPending}
+            disabled={!canSubmit}
+            loading={mutation.isPending}
             onClick={submit}
-            style={{
-              padding: "10px 22px",
-              borderRadius: "var(--tm-radius-sm)",
-              border: "none",
-              background: canSubmit && !mutation.isPending ? c.color : "var(--tm-surface-2)",
-              color: canSubmit && !mutation.isPending ? "var(--tm-interactive-fg)" : "var(--tm-text-faint)",
-              fontSize: "var(--tm-fs-body)",
-              fontWeight: 600,
-              cursor: canSubmit && !mutation.isPending ? "pointer" : "not-allowed",
-              boxShadow: canSubmit && !mutation.isPending ? `0 0 18px ${c.color}66` : "none",
-              transition: "all 160ms",
-              fontFamily: "inherit",
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 8,
-              whiteSpace: "nowrap",
-              flexShrink: 0,
-            }}
+            className="shrink-0"
+            style={canSubmit ? { background: c.color, borderColor: c.color, color: "var(--tm-interactive-fg)", boxShadow: `0 0 18px ${c.color}66` } : undefined}
           >
-            {mutation.isPending ? "Sending…" : c.submitVerb}
-            <span style={{ fontSize: "var(--tm-fs-body)" }}>→</span>
-          </button>
+            {mutation.isPending ? "Sending" : c.submitVerb}
+            {!mutation.isPending && <span aria-hidden="true">→</span>}
+          </Button>
         </div>
       </div>
     </div>

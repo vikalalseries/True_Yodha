@@ -61,7 +61,7 @@ function FactRow({ token, fact }: { token: string; fact: MemoryFact }) {
             onChange={(e) => setDraft(e.target.value)}
           />
           <div className="tm-mem-fact-actions">
-            <Button size="sm" disabled={!draft.trim() || save.isPending} onClick={() => save.mutate()}>Save</Button>
+            <Button size="sm" disabled={!draft.trim()} loading={save.isPending} onClick={() => save.mutate()}>{save.isPending ? "Saving" : "Save"}</Button>
             <Button variant="ghost" size="sm" onClick={() => { setEditing(false); setDraft(fact.text) }}>Cancel</Button>
           </div>
         </div>
@@ -69,14 +69,19 @@ function FactRow({ token, fact }: { token: string; fact: MemoryFact }) {
         <>
           <p className="tm-mem-fact-text">{fact.text}</p>
           <div className="tm-mem-fact-actions">
-            <button type="button" className="tm-mem-link" onClick={() => setEditing(true)}>Edit</button>
-            <button type="button" className="tm-mem-link" disabled={forget.isPending} onClick={() => forget.mutate()}>Forget</button>
+            <Button type="button" variant="inline" className={MEM_LINK} onClick={() => setEditing(true)}>Edit</Button>
+            <Button type="button" variant="inline" className={MEM_LINK} loading={forget.isPending} onClick={() => forget.mutate()}>
+              {forget.isPending ? "Forgetting" : "Forget"}
+            </Button>
           </div>
         </>
       )}
     </li>
   )
 }
+
+/** A quiet underlined text action at caption size. */
+const MEM_LINK = "text-[color:var(--tm-text-muted)] text-[length:var(--tm-fs-caption)] hover:text-[color:var(--tm-text)]"
 
 export function MemoryPanel({ token }: { token: string }) {
   const qc = useQueryClient()
@@ -151,14 +156,15 @@ export function MemoryPanel({ token }: { token: string }) {
             : <span className="tm-mem-store-count">{formatCount(connectionCount)}</span>}
           <span className="tm-mem-store-label">connections</span>
           {connectionCount > 0 && (
-            <button
+            <Button
               type="button"
-              className="tm-mem-link"
-              disabled={forgetConnections.isPending}
+              variant="inline"
+              className={MEM_LINK}
+              loading={forgetConnections.isPending}
               onClick={() => forgetConnections.mutate()}
             >
-              Forget all
-            </button>
+              {forgetConnections.isPending ? "Forgetting" : "Forget all"}
+            </Button>
           )}
         </div>
         <div className="tm-mem-store">
@@ -200,8 +206,8 @@ export function MemoryPanel({ token }: { token: string }) {
             onSubmit={() => { if (text.trim()) add.mutate() }}
             aria-label="Tell Myro something to remember"
           />
-          <Button type="submit" size="sm" disabled={!text.trim() || add.isPending}>
-            Remember
+          <Button type="submit" size="sm" disabled={!text.trim()} loading={add.isPending}>
+            {add.isPending ? "Remembering" : "Remember"}
           </Button>
         </form>
 

@@ -21,6 +21,7 @@ import {
 } from "./growth-snapshot"
 import { GrowthSweeps } from "./growth-sweeps"
 import { GrowthTable } from "./growth-table"
+import { Button } from "@/components/ui/button"
 
 type GrowthTab = "pipeline" | "issues" | "sweeps" | "competitions"
 
@@ -320,13 +321,15 @@ function AccessRequestGate({ token }: { token: string }) {
         ) : (
           <>
             <p>This surface is limited to approved Myro operators. Request access with the email you&apos;re signed in with.</p>
-            <button
+            <Button
               type="button"
+              size="sm"
+              className="mt-2"
               onClick={() => requestMutation.mutate("")}
-              disabled={requestMutation.isPending}
+              loading={requestMutation.isPending}
             >
-              {requestMutation.isPending ? "Requesting…" : "Request access"}
-            </button>
+              {requestMutation.isPending ? "Requesting" : "Request access"}
+            </Button>
             {requestMutation.isError ? (
               <p className="gc-gate-error">
                 {requestMutation.error instanceof Error

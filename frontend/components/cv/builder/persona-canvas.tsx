@@ -93,10 +93,11 @@ function Paragraph({ token, paragraph }: { token: string; paragraph: PersonaPara
         <div className="tm-pc-edit-actions">
           <Button
             size="sm"
-            disabled={!draft.trim() || save.isPending}
+            disabled={!draft.trim()}
+            loading={save.isPending}
             onClick={() => save.mutate()}
           >
-            Save — becomes yours
+            {save.isPending ? "Saving" : "Save — becomes yours"}
           </Button>
           <Button
             variant="ghost"
@@ -176,14 +177,15 @@ export function PersonaCanvas({ token }: { token: string }) {
             <span className="tm-pc-updated">
               Updated {formatRelativeAge(new Date(data.generated_at).getTime())}
               {" · "}
-              <button
+              <Button
                 type="button"
-                className="tm-pc-refresh"
-                disabled={refresh.isPending || refresh.isSuccess}
+                variant="inline"
+                className="text-[color:var(--tm-text-muted)] text-[length:var(--tm-fs-caption)] hover:text-[color:var(--tm-text-primary)]"
+                loading={refresh.isPending || refresh.isSuccess}
                 onClick={() => refresh.mutate()}
               >
-                {refresh.isSuccess ? "Rewriting…" : "Refresh"}
-              </button>
+                {refresh.isPending || refresh.isSuccess ? "Rewriting" : "Refresh"}
+              </Button>
             </span>
           )}
         </div>
