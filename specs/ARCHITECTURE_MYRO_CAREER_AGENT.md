@@ -27,6 +27,8 @@ This spec deepens **Myro Mentor** into one unified, app-wide, bounded-action Car
 | **A3** | **Memory & persistence (no transcript table)** | Keep `MYRO_MENTOR.md` Slice 4's no-transcript rule. **Live chat bubbles** persist across route changes in browser **`sessionStorage`** (keyed by `user_id`) via the App-Shell Mentor provider. **Durable aspirations, constraints, target companies, preferences, and career stories** continue writing automatically via `mentor_learn.learn_from_turn` into **"What Myro knows about you"** (`user_memory` / `PersonaCanvas`) and **"Dump your past"** (`career_stories`), while confirmed search targets write onto `user_profiles` via `targeting_write.apply`. **Zero DB migrations required.** |
 | **A4** | **UI placement (Desktop + 375px Mobile)** | **Desktop:** `[◎ Myro Mentor]` Cast & Stamped `<Button>` (`10px` radius, `<MyroMark />`) in `AuthedTopStrip` (`.tm-topbar-right`, immediately left of `<NotificationBell />` and the account avatar), opening a **400px right slide-over drawer** so `/market`, `/cv`, or `/preparations` stays visible beside it. **375px Mobile:** compact `[◎ Mentor]` pill (≥44px tap target) in `MobileTopBar` right cluster, opening a **full-height responsive sheet** (zero collision with `MobileBottomNav` or `/preparations` Apply dock). **Contextual job trigger:** optional `[◎ Myro Mentor]` pill in Prep Room / Job headers that opens the same drawer pre-bound to `job_id`. |
 | **A5** | **Track-2 unlock gate** | Unlock Track 2 (up to `MAX_TRACKS = 3`) in `job_tracks.can_open_another()` as soon as the user has a **baseline CV** (`has_baseline_cv: bool`), removing the `has_tailored_cv` barrier. Track 2 stays invisible on `/market` until the user explicitly opens one via Mentor or `/market`. |
+| **A6** | **Living CV Catch-Up & Dual-Save** | Mentor actively eliminates stale-CV overwhelm via a 1-question-at-a-time `"catch_up"` guided interview (supporting promotions, new roles, tenure updates, STAR/XYZ bullets, and pasted rough/appraisal notes). Whenever a user confirms a new bullet, role, or project via `POST /mentor/commit` (`edit_master_cv`), the commit seam **automatically saves the raw narrative into "Dump your past" (`career_stories`) AND updates "What Myro knows about you" (`user_memory` / `PersonaCanvas` refresh)** in the same 1-tap commit. |
+| **A7** | **Free deterministic opener (`$0` LLM)** | Opening the Mentor Drawer calls `GET /mentor/opener` (**0 coins, 0 LLM calls**), returning a deterministic CV freshness & gap summary plus up to 3 tailored starter chips. The `ENG8` charge (`50 coins / 10 turns`, or 1 press on a job pass) fires **only when the user taps a starter chip or sends message #1** to `POST /mentor/converse`. |
 
 ### Non-negotiable invariants (never break)
 - **Bounded tool-router, never an open ReAct loop ([ADR-0015](../docs/adr/0015-myro-bounded-tool-router.md)):** One LLM call per user turn returning `{ reply, proposals[] }`. No multi-step autonomous loops, no unbounded tool calls.
@@ -38,7 +40,7 @@ This spec deepens **Myro Mentor** into one unified, app-wide, bounded-action Car
 
 ## 3. Deepened Module Architecture
 
-### 3.1 `mentor.py` — Deep Journey-Aware Conversation Module
+### 3.1 `mentor.py` — Deep Journey-Aware Conversation Module & `$0`-LLM Opener
 **Files:** `backend/app/services/mentor.py`, `backend/app/services/intent_chat_service.py`, `backend/app/routers/mentor.py`
 
 1. **Unified journey context (`mentor.context(db, user_id, turn_text, *, job_id=None)`):**
@@ -46,11 +48,33 @@ This spec deepens **Myro Mentor** into one unified, app-wide, bounded-action Car
    - `user_profiles` (current `target_role_titles`, `target_roles`, `target_locations`, `target_seniority`, `deal_breakers`, `years_experience`, `coin_balance`)
    - `followed_companies` (list of currently followed company names + count)
    - `job_tracks` (`tracks_for(...)` + `can_open_another(...)`)
-   - Active Master CV snapshot (`latest_baseline`: non-PII structure summary — role count, company/title list, missing contact field flags `missing_email`/`missing_phone`/`missing_linkedin`, summary snippet, skills count)
+   - Active Master CV snapshot (`latest_baseline`: non-PII structure summary — role count, company/title/dates list, missing contact field flags `missing_email`/`missing_phone`/`missing_linkedin`, summary snippet, skills count, `created_at`)
+   - **Deterministic CV Freshness & Catch-Up Diagnostic (`mentor.freshness_signals(...)`, `$0` LLM):**
+     - `cv_age_months`: whole months since `latest_baseline.created_at`
+     - `stale_cv`: `cv_age_months >= 3` (90 days)
+     - `current_role_drift`: whether top experience row is marked `Present`/`Current` on a baseline ≥ 3 months old (includes top company + role name for a warm opener)
+     - `missing_contact_fields`: subset of `["email", "phone", "linkedin"]` empty on `latest_baseline`
+     - `unpromoted_stories_count`: count of active `career_stories` ("Dump your past") not yet reflected on `latest_baseline`
+     - `pivot_proof_gap`: true when `target_role_titles` changed after `latest_baseline.created_at` or has low keyword overlap with current Master CV bullets
    - Semantic `user_memory` facts (`k=5`) + `career_stories` (`k=3`)
    - Optional active job summary when `job_id` is passed (`job_title`, `company_name`, `location`, `match_score`, whether a tailored CV exists)
 
-2. **Typed `MentorActionProposal` discriminated union (returned by `POST /mentor/converse`):**
+2. **`GET /mentor/opener` (0 coins, `$0` LLM, fast deterministic read):**
+   Called when the user opens `MentorDrawer` (or to render the subtle 90-day stale-CV dot on `[◎ Myro Mentor]`). Returns:
+   - `headline` (1 calm line grounded in their real state — e.g. *"Your CV is 7 months old (Capgemini). Spend 2 minutes catching up what you shipped recently?"*)
+   - `stale_cv: bool` (drives the subtle dot, dismissible for 30 days in `localStorage`)
+   - `chips[]` (at most 3 tailored, zero-overwhelm starter chips; tapping a chip sends its prompt to `POST /mentor/converse` and starts the `ENG8` 10-turn pass):
+     - `Catch up my CV (2 min)` *(when `stale_cv` or `current_role_drift`)*
+     - `Bridge my CV to {primary_target_role}` *(when `pivot_proof_gap`)*
+     - `Fix missing CV details` *(when `missing_contact_fields` non-empty)*
+     - Fallback / general chips: `Update my target roles & cities`, `Review my followed companies`, `Open a 2nd job search track`
+
+3. **Guided Living-CV Catch-Up mode (`mode="catch_up"` inside `intent_chat_service.py`):**
+   - Asks **at most ONE focused, low-effort question per turn** (never a form or list of questions).
+   - Accepts messy brain-dumps, rough voice-to-text paragraphs, or pasted appraisal self-reviews.
+   - Uses `mentor_grounding` (STAR/XYZ rules) and **strict ADR-0016 no-fabrication**: if a user shares a win without a scale/metric, Mentor asks *one* optional follow-up (*"Roughly what scale or outcome — or say 'skip number' and I'll keep it clean"*) before emitting any metric.
+
+4. **Typed `MentorActionProposal` discriminated union (returned by `POST /mentor/converse`):**
    Keep backward compatibility with `proposed_diff` for `preflight` (`extract=True`), and add `action_proposals: list[MentorActionProposal]` across ALL surfaces (`market`, `cv`, `skills`, `prep`, `job_intent`):
 
    ```ts
@@ -94,27 +118,49 @@ This spec deepens **Myro Mentor** into one unified, app-wide, bounded-action Car
      | {
          id: string
          kind: "edit_master_cv"
-         title: string          // e.g. "Update email & summary on Master CV"
+         title: string          // e.g. "Add recent Capgemini project bullet & update tenure"
          summary: string
          payload: {
            contact?: Partial<{ name: string; title: string; email: string; phone: string; location: string; linkedin: string }>
            summary?: string
            skills_line?: string
+           role_update?: {
+             company: string
+             old_role: string
+             new_role?: string
+             new_dates?: string
+             new_location?: string
+           }
+           add_role?: {
+             company: string
+             role: string
+             dates: string
+             location?: string
+             bullets: string[]
+           }
            bullet_edit?: {
              company: string
              role: string
              old_text?: string   // omit to append a new bullet
              new_text: string
            }
+           /** Raw user context captured during catch-up; when present on bullet/role additions,
+            *  POST /mentor/commit auto-saves a Career Story ("Dump your past") and refreshes
+            *  "What Myro knows about you" (Decision A6). */
+           story_context?: {
+             title: string
+             narrative: string
+             result?: string
+           }
          }
        }
      | {
          id: string
          kind: "ui_action"
-         title: string          // e.g. "Upload updated Master CV" or "Tailor CV for Asian Paints"
+         title: string          // e.g. "Upload updated Master CV", "Drop appraisal notes", or "Tailor CV for Asian Paints"
          summary: string
          payload: {
-           action: "open_replace_cv" | "open_tailor" | "open_prep" | "open_companies"
+           action: "open_replace_cv" | "open_dump_past" | "open_tailor" | "open_prep" | "open_companies"
            job_id?: string | null
            href?: string | null
          }
@@ -137,7 +183,7 @@ One endpoint (`POST /mentor/commit`, token-scoped via `get_principal` + `get_use
 | `update_targets` | `targeting_write.apply(users_repo, user_id, patch)` + enqueue `title_filter` / match refresh where required | `["profile", "market", "tracks"]` |
 | `follow_companies` | `followed_companies.unfollow_company(...)` first (freeing slots before adding!), then `followed_companies.follow_company(...)` for each item — returning exact per-company results + `new_coin_balance` | `["followedCompanies", "market", "coins"]` |
 | `manage_track` | `JobTracksRepository` + `job_tracks` (`can_open_another` re-checked server-side!) + `title_filter.enqueue_draft(...)` | `["tracks", "market"]` |
-| `edit_master_cv` | Load `latest_baseline` → apply surgical patch → validate with `prepare_structured_for_write` (`R-CV1`) → persist new `baseline_upload` row via `CVVersionsRepository` (preserving `SE1` immutability) + enqueue skill/score recompute | `["cvVersions", "cvStructured", "scores"]` |
+| `edit_master_cv` | Load `latest_baseline` → apply surgical patch (`contact`, `summary`, `skills_line`, `role_update`, `add_role`, `bullet_edit`) → validate with `prepare_structured_for_write` (`R-CV1`) → persist new `baseline_upload` row via `CVVersionsRepository` (preserving `SE1` immutability) + enqueue skill/score recompute. **Dual-save (A6):** whenever `story_context` (or a new role/bullet) is committed, also write the raw narrative into `career_stories` ("Dump your past" via `CareerReservoirRepository`) and trigger durable memory / `PersonaCanvas` refresh ("What Myro knows about you") off-path. | `["cvVersions", "cvStructured", "scores", "careerReservoirProfile", "userMemory", "personaCanvas"]` |
 
 Response shape:
 ```json
@@ -154,9 +200,9 @@ Notice why unfollow runs **before** follow in `follow_companies`: if a user swap
 ### 3.3 App-Shell Mentor Drawer (`MentorDrawerProvider` + `MentorDrawer`)
 **Files:**
 - `frontend/lib/mentor/mentor-store.ts` — lightweight client context / Zustand store backed by `sessionStorage` (`myro_mentor_session_v1:<userId>`), holding `{ open, surface, jobId, messages, pendingProposals, committedIds, dismissedIds }` + helpers `openMentor({ surface?, jobId?, seedPrompt? })`, `closeMentor()`, `resetSession()`.
-- `frontend/components/myro/mentor-drawer.tsx` + `mentor-drawer.css` — the single Mentor UI across desktop (400px right slide-over drawer) and 375px mobile (full-height responsive sheet, `100dvh`, safe-area padding, zero bottom-nav overlap).
-- `frontend/components/myro/mentor-proposal-card.tsx` — renders 1-tap **Apply** / **Dismiss** cards for all 5 proposal kinds, inline `Replace Main CV` dropzone (reusing `cv-upload-step.tsx` / upload hook — zero duplicate upload code), and clean Applied / Error states (including `insufficient_coins` recovery CTA).
-- `frontend/components/shell/authed-top-strip.tsx` — add `[◎ Myro Mentor]` `<Button>` in `.tm-topbar-right` immediately left of `<NotificationBell />` (matching Shivam's reference screenshot).
+- `frontend/components/myro/mentor-drawer.tsx` + `mentor-drawer.css` — the single Mentor UI across desktop (400px right slide-over drawer) and 375px mobile (full-height responsive sheet, `100dvh`, safe-area padding, zero bottom-nav overlap). Loads `GET /mentor/opener` for **0 coins** on open, renders the personalized CV-freshness / gap opener + up to 3 starter chips, shows transparent `ENG8` pricing (`50 coins · 10 turns`) before first message, and supports both pasting messy appraisal/project notes and dropping a file (`Replace Main CV` or `Dump your past` via `POST /cv/reservoir/ingest`).
+- `frontend/components/myro/mentor-proposal-card.tsx` — renders 1-tap **Apply** / **Dismiss** cards for all 5 proposal kinds (including role/promotion additions and a subtle `"Also saved to Dump your past & What Myro knows about you"` confirmation line on Master CV commits), inline `Replace Main CV` / `Dump your past` dropzone (reusing `cv-upload-step.tsx` / reservoir upload — zero duplicate upload code), and clean Applied / Error states (including `insufficient_coins` recovery CTA).
+- `frontend/components/shell/authed-top-strip.tsx` — add `[◎ Myro Mentor]` `<Button>` in `.tm-topbar-right` immediately left of `<NotificationBell />` (matching Shivam's reference screenshot), with a subtle dismissible dot when `stale_cv` is true (`>= 90` days).
 - `frontend/mobile/shell.tsx` — add compact `[◎ Mentor]` pill (≥44px target) in `MobileTopBar` right cluster beside `<NotificationBell />`.
 - `frontend/components/preparations/prep-room.tsx` (and job detail header) — add contextual `[◎ Myro Mentor]` button that calls `openMentor({ surface: "prep", jobId })`.
 - `frontend/components/cv/builder/memory-panel.tsx` — **delete on the way past**: replace the buried duplicate `<MyroChat />` block with a clean button opening the unified `MentorDrawer` (and remove unused standalone `<MyroChat />` if no other caller remains!).
@@ -175,10 +221,10 @@ Per [CLAUDE.md](../CLAUDE.md): intern works on short-lived `intern/<topic>` bran
 
 | Slice | Branch | Scope | Tests & Proof Required |
 |---|---|---|---|
-| **MA1** | `intern/mentor-tracks-and-context` | (1) Update `job_tracks.can_open_another` from `has_tailored_cv` → `has_baseline_cv` across router/preflight/tests. (2) Enrich `mentor.context()` with concurrent fail-soft reads of profile, followed companies, tracks, baseline CV summary/gaps, and optional `job_id`. | Backend pytest: `test_job_tracks*.py`, `test_mentor.py` (using `InMemorySupabase` where touching stubs; verify fail-soft when memory/CV missing). |
-| **MA2** | `intern/mentor-proposals-and-commit` | (1) Extend `mentor.converse()` + `intent_chat_service.py` to emit bounded `action_proposals[]` (`update_targets`, `follow_companies`, `manage_track`, `edit_master_cv`, `ui_action`, max 3/turn, server-validated). (2) Add `backend/app/services/mentor_commit.py` + `POST /mentor/commit` delegating to canonical modules (unfollow-before-follow, `targeting_write.apply`, `job_tracks`, `prepare_structured_for_write` Master CV revision). | Backend pytest: full interface tests for all 5 proposal kinds, propose-only invariant (`converse` never writes), commit atomicity/rollback, `ENG8` coin pricing unchanged, `ruff` clean. |
-| **MA3** | `intern/mentor-shell-drawer` | (1) Build `mentor-store.ts` (`sessionStorage`), `MentorDrawer` (400px desktop right drawer + 375px full-height mobile sheet), top-bar `[◎ Myro Mentor]` trigger in `AuthedTopStrip` + `MobileTopBar`, and contextual `[◎ Myro Mentor]` trigger in Prep Room header. (2) Replace buried `MemoryPanel` `<MyroChat />` with drawer trigger (delete dead code). | Frontend unit tests (`mentor-store`, drawer open/close/route persistence) + **desktop (`1280×800`, light + dark) and mobile (`375×812`, light + dark) screenshots** proving zero overflow/nav collision + all 6 gates. |
-| **MA4** | `intern/mentor-proposal-cards-e2e` | (1) Build `MentorProposalCard` for all 5 kinds (before/after preview, 1-tap Apply/Dismiss, inline `Replace Main CV` dropzone, deep-link Tailor/Prep buttons, React Query cache invalidation + coin balance sync). (2) Wire `/market` multi-track visibility once Track 2 is opened via Mentor. | Frontend unit tests for card commit/dismiss/error states + **desktop & 375px live QA walkthrough screenshots** (updating targets, swapping follows, opening Track 2, editing Master CV contact) + all 6 gates + `BACKLOG.md` updated in same commit. |
+| **MA1** | `intern/mentor-tracks-and-context` | (1) Update `job_tracks.can_open_another` from `has_tailored_cv` → `has_baseline_cv` across router/preflight/tests. (2) Enrich `mentor.context()` with concurrent fail-soft reads of profile, followed companies, tracks, baseline CV summary/gaps, deterministic **CV Freshness & Catch-Up Diagnostic** (`cv_age_months`, `stale_cv`, `current_role_drift`, `missing_contact_fields`, `unpromoted_stories_count`, `pivot_proof_gap`), and optional `job_id`. (3) Add `$0`-LLM, 0-coin `GET /mentor/opener` endpoint returning the personalized headline + up to 3 starter chips. | Backend pytest: `test_job_tracks*.py`, `test_mentor.py` (using `InMemorySupabase` where touching stubs; verify fail-soft when memory/CV missing and 0-coin / 0-LLM opener contract). |
+| **MA2** | `intern/mentor-proposals-and-commit` | (1) Extend `mentor.converse()` + `intent_chat_service.py` with `"catch_up"` 1-question-at-a-time guided interview mode (ADR-0016 strict metric honesty, accepts pasted appraisal notes) and bounded `action_proposals[]` (`update_targets`, `follow_companies`, `manage_track`, `edit_master_cv` incl. `role_update`/`add_role`/`bullet_edit`/`story_context`, `ui_action`, max 3/turn, server-validated). (2) Add `backend/app/services/mentor_commit.py` + `POST /mentor/commit` delegating to canonical modules (unfollow-before-follow, `targeting_write.apply`, `job_tracks`, `prepare_structured_for_write` Master CV revision + **A6 dual-save into `career_stories` & `user_memory` / `PersonaCanvas` refresh**). | Backend pytest: full interface tests for all 5 proposal kinds, propose-only invariant (`converse` never writes), dual-save into `career_stories` + memory refresh, commit atomicity/rollback, `ENG8` coin pricing unchanged, `ruff` clean. |
+| **MA3** | `intern/mentor-shell-drawer` | (1) Build `mentor-store.ts` (`sessionStorage`), `MentorDrawer` (400px desktop right drawer + 375px full-height mobile sheet) loading free `GET /mentor/opener` with 3 smart starter chips (charging `ENG8` only on chip tap / message #1), top-bar `[◎ Myro Mentor]` trigger in `AuthedTopStrip` (with 90-day stale-CV dot, dismissible 30d) + `MobileTopBar`, and contextual `[◎ Myro Mentor]` trigger in Prep Room header. (2) Replace buried `MemoryPanel` `<MyroChat />` with drawer trigger (delete dead code). | Frontend unit tests (`mentor-store`, free opener before charge, drawer open/close/route persistence) + **desktop (`1280×800`, light + dark) and mobile (`375×812`, light + dark) screenshots** proving zero overflow/nav collision + all 6 gates. |
+| **MA4** | `intern/mentor-proposal-cards-e2e` | (1) Build `MentorProposalCard` for all 5 kinds (before/after preview, 1-tap Apply/Dismiss, inline `Replace Main CV` & `Dump your past` dropzone/paste flow, deep-link Tailor/Prep buttons, `"Also saved to Dump your past & What Myro knows about you"` badge, React Query cache invalidation across `tracks`, `followedCompanies`, `userProfile`, `cvVersions`, `careerReservoirProfile`, `userMemory`, `personaCanvas`, `marketFeed` + coin balance sync). (2) Wire `/market` multi-track visibility once Track 2 is opened via Mentor. | Frontend unit tests for card commit/dismiss/error states + **desktop & 375px live QA walkthrough screenshots** (Living CV Catch-Up bullet/role add, target updates, follow swaps, Track 2 creation) + all 6 gates + `BACKLOG.md` updated in same commit. |
 
 ---
 

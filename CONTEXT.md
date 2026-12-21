@@ -2090,7 +2090,8 @@ Carve-outs that intentionally keep their old word:
 | **Provider Chain** | Ordered list of LLM endpoints tried in fallback order: OpenRouter, Groq, Gemini, OpenRouter free. | LLM stack, model chain |
 | **God Node** | A function or symbol with very high in-degree, such as `get_supabase_admin`. | god object |
 | **Mentor Action Proposal** | A typed, confirmable user-journey diff emitted by `mentor.converse` (`update_targets`, `follow_companies`, `manage_track`, `edit_master_cv`, `ui_action`) and committed exclusively on user tap via `POST /mentor/commit` (Spec #79, ADR-0015). | agent tool call, auto-edit |
-| **Mentor Drawer** | The single App-Shell Mentor UI opened from the top bar (`AuthedTopStrip` right cluster / `MobileTopBar`) or contextual Job/Prep buttons; session-scoped in `sessionStorage` while durable facts write to `user_memory` (Spec #79). | chat widget, floating bot |
+| **Mentor Drawer** | The single App-Shell Mentor UI opened from the top bar (`AuthedTopStrip` right cluster / `MobileTopBar`) or contextual Job/Prep buttons; opens with a `$0`-LLM `GET /mentor/opener` read (0 coins) and keeps chat session-scoped in `sessionStorage` while durable facts write to `user_memory` (Spec #79). | chat widget, floating bot |
+| **Living CV Catch-Up** | Mentor's 1-question-at-a-time guided interview (triggered on stale CVs ≥ 90 days, pivot proof gaps, or pasted rough/appraisal notes) that turns messy memories into honest STAR/XYZ `edit_master_cv` proposals and dual-saves confirmed additions into `career_stories` ("Dump your past") and `user_memory` / `PersonaCanvas` ("What Myro knows about you") (Spec #79 A6–A7). | resume wizard, auto-rewrite |
 
 ### Relationships
 
