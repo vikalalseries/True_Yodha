@@ -188,10 +188,10 @@ def test_a_provisional_row_can_never_become_an_agent_pick() -> None:
     A row with no verdict must not be editorially recommended — asserted here
     rather than assumed, because the picks band is the surface that would present
     an unscored job as 'apply to this'."""
-    from app.services.matching import agent_picks
+    from app.services.matching import recommendations
 
     provisional = {
         "job_id": "a", "overall_score": None, "summary": None,
         "jobs": {"job_title": "Staff Engineer", "company_name": "Acme"},
     }
-    assert agent_picks.select_agent_picks([provisional]) == []
+    assert recommendations.select_picks([provisional]) == []

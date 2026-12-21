@@ -16,12 +16,11 @@ from app.schemas import (
     RefreshTicketResponse,
     UserSkillDemandResponse,
 )
-from app.schemas.jobs import MatchBrainResult, MatchEval, MatchRetryResponse
-from app.services.listing_description import has_description
+from app.schemas.jobs import MatchBrainResult, MatchRetryResponse
 from app.services import background, jobs_workflow, new_inventory, progress_stream
 from app.services.job_refresh import JobRefresh
 from app.services.concurrent_reads import run_concurrently
-from app.services.matching import admission, match_freshness, on_demand, verdict_currency
+from app.services.matching import match_freshness, on_demand, recommendations
 
 from app.services.job_projection import last_monday, to_job_match
 
@@ -205,88 +204,27 @@ def retry_match_vetting(
     return MatchRetryResponse(accepted=True, match_health=health)
 
 
-def _attach_verdicts(rows: list[dict], brain_evals: dict[str, dict]) -> None:
-    """Attach the cached Matching-Brain badges and the Match Verdict to each
-    pick, in place. The order is the editor's (agent_rank) and is not touched;
-    a pick the brain has not read carries no verdict. No LLM here.
-
-    Until 2026-12-11 this was `list._rank_feed_rows`, whose
-    reorder branch had no caller since /market began ordering by the judge's
-    score (`published_list.order_by_score`).
-    """
-    for row in rows:
-        ev = brain_evals.get(str(row.get("job_id")))
-        if not ev:
-            continue
-        row["overall_score"] = ev.get("overall_score")
-        row["grade"] = ev.get("grade")
-        row["recommendation"] = ev.get("recommendation")
-        row["legitimacy_tier"] = ev.get("legitimacy_tier")
-        row["legitimacy_reason"] = ev.get("legitimacy_reason")
-        row["archetype"] = ev.get("archetype")
-        # Which of the user's searches found this. NULL for the 83% with one.
-        row["track_id"] = ev.get("track_id")
-        row["pick_reason"] = ev.get("pick_reason")
-        # The Match Verdict is derived server-side from the eval (never in the
-        # client): the one "how good / what to do" read every surface shares.
-        me = MatchEval.model_validate(ev)
-        row["match_score"] = me.match_score
-        row["verdict"] = me.verdict
-        row["is_strong"] = me.is_strong
-
-
 @router.get("/agent-picks", response_model=AgentPicksResponse)
 def get_agent_picks(
+    background_tasks: BackgroundTasks,
     principal: Principal = Depends(get_principal),
     repo: JobsRepository = Depends(get_token_jobs_repository),
 ) -> AgentPicksResponse:
-    """The curated "Myro Agent Picks" band — the Career-Ops brain's hand-vetted
-    shortlist that sits ABOVE the algorithm feed (the roles a user is told to
-    actually apply to). Empty for users with no picks → the band never renders.
-    Editorial layer, distinct from `/matches` (the algorithm layer).
+    """The curated "Myro Agent Picks" band — derived live from the user's
+    current Career-Ops evaluations (`user_job_matches`) through the single
+    recommendation seam (`matching/recommendations.live_agent_picks`).
 
-    Rows are shaped like feed cards; the Match Verdict attaches here the same
-    way every card does (`_attach_verdicts`) so a pick paints the ring
-    instead of falling back to an overlap pill. Editorial order (agent_rank)
-    stays; the judge is information, not a second ranking.
+    No separate frozen snapshot table is read, so Picks can never show a stale
+    downgraded role or a conflicting second story.
     """
-    reads = run_concurrently(
-        {
-            "picks": lambda: repo.get_agent_picks(principal.id),
-            "profile": lambda: verdict_currency.list_profile(repo, principal.id),
-        },
-        label="jobs.agent_picks",
-    )
-    rows, profile = reads["picks"], reads["profile"]
-    currency = verdict_currency.for_profile(profile)
-    job_ids = [str(r.get("job_id")) for r in rows if r.get("job_id")]
-    brain_evals = repo.get_cached_match_evals(principal.id, job_ids) if job_ids else {}
-    # A set is cut at regeneration and outlives the profile it was cut for, so the
-    # read asks the list's two questions again: a pick judged for another CV or
-    # direction leaves the band, and so does one the list would not admit now
-    # (a city they stopped looking in); a stale one is re-read in place like its
-    # /market card.
-    kept = []
-    for row in rows:
-        verdict = brain_evals.get(str(row.get("job_id"))) or {}
-        standing = currency.of(verdict)
-        if standing == "foreign" or not admission.admit(profile, row, verdict).admitted:
-            continue
-        row["rereading"] = standing == "stale"
-        row["title_only"] = not has_description(row.get("job_description"))
-        kept.append(row)
-    rows = kept
-    _attach_verdicts(rows, brain_evals)
-    repo.record_recommendation_exposures(
-        principal.id, rows, surface="agent_pick"
+    rows, passed_on = recommendations.live_agent_picks(repo, principal.id)
+    background_tasks.add_task(
+        repo.record_recommendation_exposures, principal.id, rows, surface="agent_pick"
     )
     return AgentPicksResponse(
         picks=[AgentPickItem(**row) for row in rows],
         total=len(rows),
-        # One read by primary key. The band names what it stopped picking; a rule
-        # the user can only infer from what is missing is not a rule they can
-        # argue with.
-        passed_on=repo.passed_on_directions(principal.id),
+        passed_on=passed_on,
     )
 
 

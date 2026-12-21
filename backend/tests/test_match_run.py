@@ -49,12 +49,11 @@ def _wire(monkeypatch, *, picks_raises: bool = False) -> dict[str, Any]:
         calls["compute_kwargs"] = kwargs
         return _OUTCOME
 
-    def _fake_regen(_repo, _user_id, *, scrape_batch=None):
+    def _fake_refresh(_repo, _user_id):
         calls["picks"] += 1
-        calls["scrape_batch"] = scrape_batch
         if picks_raises:
-            raise RuntimeError("picks boom")
-        return 3
+            raise RuntimeError("passed_on boom")
+        return []
 
     class _FakeNotifs:
         def __init__(self, *_a): ...
@@ -62,7 +61,7 @@ def _wire(monkeypatch, *, picks_raises: bool = False) -> dict[str, Any]:
             calls["notify"] += 1
 
     monkeypatch.setattr(match_run.jobs_workflow, "compute_job_matches", _fake_compute)
-    monkeypatch.setattr(match_run.agent_picks, "regenerate_for_user", _fake_regen)
+    monkeypatch.setattr(match_run.passed_on, "refresh_for_user", _fake_refresh)
     monkeypatch.setattr(match_run, "NotificationsRepository", _FakeNotifs)
 
     def _fake_resolve(user_id: str) -> None:
@@ -81,7 +80,6 @@ def test_run_match_computes_regenerates_picks_and_notifies(monkeypatch) -> None:
     assert out is _OUTCOME
     assert calls["compute"] == 1
     assert calls["picks"] == 1
-    assert calls["scrape_batch"] == 20260713
     assert calls["notify"] == 1  # j2 is new (not in before) → notification fires
 
 
@@ -176,7 +174,7 @@ def test_a_run_that_computed_nothing_stamps_nothing(monkeypatch) -> None:
         return MatchComputeOutcome(kind="cache_hit", matches_written=0, batch_week=date(2026, 7, 28))
 
     monkeypatch.setattr(match_run.jobs_workflow, "compute_job_matches", _no_profile_compute)
-    monkeypatch.setattr(match_run.agent_picks, "regenerate_for_user", lambda *a, **k: None)
+    monkeypatch.setattr(match_run.passed_on, "refresh_for_user", lambda *a, **k: [])
     monkeypatch.setattr(match_run.new_inventory, "resolve_for_user", lambda *a, **k: None)
 
     repo = _FakeRepo(before=[], after=[])

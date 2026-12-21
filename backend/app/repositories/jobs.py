@@ -2018,69 +2018,6 @@ class JobsRepository:
             },
         }
 
-    _AGENT_PICK_JOB_COLUMNS = (
-        "job_id, job_title, company_name, job_description, industry, industry_group, "
-        "role_domain, apply_url, location, location_raw, location_city, location_country, "
-        "location_mode, location_quality, locations, location_states, main_skills, "
-        # What Admission's level rule reads. Without them every pick passed it.
-        "min_years_experience, max_years_experience, seniority_level, "
-        f"{HOSTED_COLUMNS}, {CARD_COLUMNS}"
-    )
-
-    def get_agent_picks(self, user_id: str) -> list[dict[str, Any]]:
-        """Career-Ops "Agent Picks" — the curated editorial shortlist that sits
-        ABOVE the algorithm feed (see migration 20260709_agent_job_picks).
-
-        Distinct from the algorithm layer (`user_job_matches`, rewritten on every
-        recompute): these are hand-vetted picks that survive recompute. Rows are
-        shaped exactly like feed rows (via `_feed_shape_row`) so the card renders
-        identically to a normal feed card. A pick whose job has since delisted,
-        been skipped, or already saved is dropped — Skip and Save on a pick
-        use the same feed tables, so the band must honour them too.
-        """
-        pick_rows = (
-            self._db.table("user_agent_job_picks")
-            .select("job_id, agent_rank, tier, comment, direction")
-            .eq("user_id", user_id)
-            .order("agent_rank")
-            .execute()
-            .data
-            or []
-        )
-        if not pick_rows:
-            return []
-        gone = set(self.get_dismissed_job_card_ids(user_id)) | set(
-            self.get_saved_job_ids(user_id)
-        )
-        pick_rows = [r for r in pick_rows if r.get("job_id") not in gone]
-        if not pick_rows:
-            return []
-        job_ids = [r["job_id"] for r in pick_rows]
-        job_rows = (
-            live_only(
-                self._db.table("jobs")
-                .select(self._AGENT_PICK_JOB_COLUMNS)
-                .in_("job_id", job_ids)
-            )
-            .execute()
-            .data
-            or []
-        )
-        jobs_by_id = {r["job_id"]: r for r in job_rows}
-        skill_keys = self.user_skill_keys(user_id)
-        out: list[dict[str, Any]] = []
-        for pr in pick_rows:
-            jr = jobs_by_id.get(pr["job_id"])
-            if not jr:  # delisted since the pick was cut → drop it from the view
-                continue
-            item = self._feed_shape_row(jr, skill_keys, [])
-            item["agent_rank"] = pr.get("agent_rank")
-            item["agent_tier"] = pr.get("tier")
-            item["agent_direction"] = pr.get("direction")
-            item["agent_comment"] = pr.get("comment") or ""
-            out.append(item)
-        return out
-
     def record_recommendation_exposures(
         self,
         user_id: str,
@@ -2135,35 +2072,6 @@ class JobsRepository:
             _log.warning("metric job_exposure.write_failed rows=%d error=%s", len(payload), exc)
             return 0
         return len(payload)
-
-    def replace_agent_picks(
-        self, user_id: str, picks: list[dict[str, Any]], scrape_batch: int | None = None
-    ) -> int:
-        """Cut a fresh Agent Picks set for one user (Backlog #36 N5 auto-gen).
-
-        Picks are a per-scrape recommendation set (migration 20260709), so a new
-        generation REPLACES the prior one wholesale — delete-then-insert, not an
-        upsert-and-orphan. Service-role only (the table has no client write
-        policy). `picks` are already selected + ranked by the agent_picks service;
-        an empty list clears the band. Returns rows written.
-        """
-        self._admin_db.table("user_agent_job_picks").delete().eq("user_id", user_id).execute()
-        if not picks:
-            return 0
-        rows = [
-            {
-                "user_id": user_id,
-                "job_id": str(p["job_id"]),
-                "agent_rank": int(p["agent_rank"]),
-                "tier": p.get("tier"),
-                "direction": p.get("direction"),
-                "comment": p["comment"],
-                "scrape_batch": scrape_batch,
-            }
-            for p in picks
-        ]
-        self._admin_db.table("user_agent_job_picks").insert(rows).execute()
-        return len(rows)
 
     def passed_on_cleared_at(self, user_id: str) -> str | None:
         """When this user last asked to see their passed-on directions again."""
@@ -2876,7 +2784,7 @@ class JobsRepository:
                 "is_recommended, baseline_version_id, target_context_hash, eval_context_hash, "
                 "seniority_compatibility, "
                 "track_id, "
-                "overall_score, grade, recommendation, application_angle, summary, "
+                "overall_score, fit_score, criteria, grade, recommendation, application_angle, summary, "
                 "role_fit, comp_fit, growth_fit, culture_fit, risk_score, strengths, concerns, "
                 "archetype, legitimacy_tier, legitimacy_reason, "
                 "level_strategy, personalization, star_pointers, pick_reason, "
@@ -2917,7 +2825,7 @@ class JobsRepository:
         # BADGE subset because the feed groups by it, and the feed reads the
         # light one.
         "track_id, "
-        "overall_score, grade, recommendation, "
+        "overall_score, fit_score, criteria, grade, recommendation, "
         "archetype, legitimacy_tier, legitimacy_reason, seniority_compatibility, "
         # The skip gates compare this to decide whether a cached verdict is still
         # the answer. Carried on the badge subset (not just `full`) because the
@@ -3240,7 +3148,7 @@ class JobsRepository:
                 "batch_week, computed_at, matched_skills, "
                 "is_recommended, baseline_version_id, target_context_hash, seniority_compatibility, "
                 "track_id, "
-                "overall_score, grade, recommendation, application_angle, summary, "
+                "overall_score, fit_score, criteria, grade, recommendation, application_angle, summary, "
                 "role_fit, comp_fit, growth_fit, culture_fit, risk_score, strengths, concerns, "
                 "archetype, legitimacy_tier, legitimacy_reason, "
                 "level_strategy, personalization, star_pointers, pick_reason, "

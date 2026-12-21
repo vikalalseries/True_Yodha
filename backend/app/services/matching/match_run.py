@@ -21,7 +21,7 @@ from typing import Any, Callable
 from app.repositories.notifications import NotificationsRepository
 from app.services import jobs_workflow, new_inventory
 from app.services.jobs_workflow import MatchComputeOutcome
-from app.services.matching import agent_picks
+from app.services.matching import passed_on
 
 logger = logging.getLogger(__name__)
 
@@ -103,9 +103,12 @@ async def run_match(
 
     if regenerate_picks:
         try:
-            agent_picks.regenerate_for_user(repo, user_id, scrape_batch=scrape_batch)
-        except Exception as exc:  # noqa: BLE001 — picks are a side-effect, never fatal
-            logger.warning("match_run: agent_picks regen failed user=%s: %s", user_id, exc)
+            # Agent Picks are derived live from `user_job_matches` at read time
+            # (`matching/recommendations.live_agent_picks`); this step only
+            # refreshes the user's stamped `passed_on_directions` cache.
+            passed_on.refresh_for_user(repo, user_id)
+        except Exception as exc:  # noqa: BLE001 — passed_on stamp is a side-effect, never fatal
+            logger.warning("match_run: passed_on refresh failed user=%s: %s", user_id, exc)
 
     # The user has now searched the inventory we announced — retire the prompt
     # whether or not it produced matches, on EVERY path (paid refresh included,

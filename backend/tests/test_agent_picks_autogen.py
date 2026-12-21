@@ -1,38 +1,49 @@
-"""Backlog #36 N5 — Agent Picks auto-generation from the fresh match stack."""
+"""Unified Career-Ops recommendations — aspirational ranking and live Agent Picks."""
 
 from __future__ import annotations
 
 from typing import Any
 
-from app.services.matching import agent_picks, fit_bar
+from app.services.matching import fit_bar, recommendations
 
 
 def _row(
     job_id: str,
     *,
     score: float | None,
+    fit_score: int | None = None,
+    criteria: list[dict[str, Any]] | None = None,
     rec: str = "Apply",
     summary: str = "Strong overlap on growth + lifecycle; you'd hit the ground running.",
     overlap: float = 50.0,
     tier: str | None = None,
+    seniority_compatibility: str | None = "compatible",
     active: bool = True,
     listing_confidence: str = "active",
     main_skills: list[str] | None = None,
     pick_reason: str | None = None,
+    company: str | None = None,
+    title: str | None = None,
+    city: str | None = "Bengaluru",
 ) -> dict[str, Any]:
     return {
         "job_id": job_id,
         "overall_score": score,
+        "fit_score": fit_score,
+        "criteria": criteria,
         "recommendation": rec,
         "summary": summary,
         "pick_reason": pick_reason,
         "overlap_score": overlap,
         "legitimacy_tier": tier,
+        "seniority_compatibility": seniority_compatibility,
         "jobs": {
             "is_active": active,
             "listing_confidence": listing_confidence,
-            "job_title": f"Role {job_id}",
-            "company_name": "Acme",
+            "job_title": title or f"Role {job_id}",
+            "company_name": company if company is not None else f"Company {job_id}",
+            "location_city": city,
+            "location_country": "India",
             "main_skills": main_skills,
         },
     }
@@ -41,12 +52,13 @@ def _row(
 def test_selects_only_strong_apply_verdicts() -> None:
     stack = [
         _row("j1", score=4.6),                  # strong + Apply → in
-        _row("j2", score=3.9),                  # below the 4.0 apply bar → out
-        _row("j3", score=4.0, rec="Skip"),      # strong but Skip → out
+        _row("j2", score=3.9),                  # below the 80 lead bar (ungradable) → out
+        _row("j3", score=4.0, rec="Skip"),      # strong score but Skip → out
         _row("j4", score=None),                 # never rated → out
+        _row("j5", score=2.9, rec="Apply"),     # Grade D / 58 Stretch → out
     ]
-    picks = agent_picks.select_agent_picks(stack)
-    assert [p["job_id"] for p in picks] == ["j1"]
+    picks = recommendations.select_picks(stack)
+    assert [p.row["job_id"] for p in picks] == ["j1"]
 
 
 def test_ranks_by_score_and_assigns_tiers() -> None:
@@ -55,46 +67,228 @@ def test_ranks_by_score_and_assigns_tiers() -> None:
         _row("top", score=4.8),
         _row("bull", score=4.3),
     ]
-    picks = agent_picks.select_agent_picks(stack)
-    assert [p["job_id"] for p in picks] == ["top", "bull", "mid"]
-    assert [p["agent_rank"] for p in picks] == [1, 2, 3]
-    assert [p["tier"] for p in picks] == ["bullseye", "bullseye", "strong"]
+    picks = recommendations.select_picks(stack)
+    assert [p.row["job_id"] for p in picks] == ["top", "bull", "mid"]
+    assert [p.agent_rank for p in picks] == [1, 2, 3]
+    assert [p.tier for p in picks] == ["bullseye", "bullseye", "strong"]
 
 
 def test_drops_inactive_jobs() -> None:
-    # Legitimacy is Admission's question now (`test_admission.py`); the parser
-    # stores only high_confidence / caution / suspicious, and Admission bars the
-    # last before the selector sees it.
     stack = [
         _row("good", score=4.5),
-        _row("delisted", score=4.4, active=False),   # job gone → out
+        _row("delisted", score=4.4, active=False),
         _row("uncertain", score=4.8, listing_confidence="uncertain"),
     ]
-    picks = agent_picks.select_agent_picks(stack)
-    assert [p["job_id"] for p in picks] == ["good"]
+    picks = recommendations.select_picks(stack)
+    assert [p.row["job_id"] for p in picks] == ["good"]
 
 
-def test_no_fabrication_drops_pick_without_summary() -> None:
+def test_no_fabrication_and_strict_reader_voice_gate() -> None:
+    """ADR-0024: Picks require clean 2nd-person prose; 3rd-person evaluator text
+    ('the candidate', 'they') is rejected even if the score is high."""
     stack = [
-        _row("has_why", score=4.2),
-        _row("no_why", score=4.7, summary="   "),   # no grounded reason → never invent one
+        _row("has_why", score=4.2, pick_reason="Your GTM track record lines up with this charter."),
+        _row("no_why", score=4.7, summary="   "),
+        _row(
+            "third_person",
+            score=4.9,
+            summary="This role at Google is a strong fit for the candidate's target roles, and they may adapt.",
+        ),
     ]
-    picks = agent_picks.select_agent_picks(stack)
-    assert [p["job_id"] for p in picks] == ["has_why"]
-    assert picks[0]["comment"].strip()  # the quoted "why" is the brain's real summary
+    picks = recommendations.select_picks(stack)
+    assert [p.row["job_id"] for p in picks] == ["has_why"]
+    assert picks[0].narrative == "Your GTM track record lines up with this charter."
 
 
-def test_caps_at_max_picks() -> None:
-    stack = [_row(f"j{i}", score=4.0 + i * 0.01) for i in range(20)]
-    picks = agent_picks.select_agent_picks(stack)
-    assert len(picks) == agent_picks.MAX_PICKS
+def test_incompatible_seniority_or_stretch_verdict_is_never_picked() -> None:
+    """A pick can never contradict its own ring verdict."""
+    stack = [
+        _row("good", score=4.2, seniority_compatibility="compatible"),
+        _row("incompatible", score=4.8, seniority_compatibility="incompatible"),
+    ]
+    picks = recommendations.select_picks(stack)
+    assert [p.row["job_id"] for p in picks] == ["good"]
 
 
-_PROFILE = {"target_role_titles": ["Data Analyst"], "target_seniority": "mid", "target_locations": ["Pune"]}
+def test_one_pick_per_company_and_caps_at_max_picks() -> None:
+    stack = [
+        _row("google-1", score=4.8, company="Google"),
+        _row("google-2", score=4.7, company="Google"),
+        *[_row(f"c{i}", score=4.0 + i * 0.02, company=f"Firm {i}") for i in range(15)],
+    ]
+    picks = recommendations.select_picks(stack)
+    ids = [p.row["job_id"] for p in picks]
+    assert len(picks) == recommendations.MAX_PICKS
+    assert "google-1" in ids
+    assert "google-2" not in ids
+
+
+# ── unified aspirational ranking (v5 direction_fit + v6 criteria) ────────────
+
+SALES = frozenset({"regional sales", "sales process", "market share"})
+
+
+def test_aspiration_outranks_the_score_on_both_picks_and_market_list() -> None:
+    stack = [
+        _row("off", score=4.9, main_skills=["Welding", "Forklift"]),
+        _row("on", score=4.1, main_skills=["Regional Sales", "Sales Process"]),
+    ]
+    picks = recommendations.select_picks(stack, vocabulary=SALES)
+    market = recommendations.kept({}, stack, vocabulary=SALES)
+
+    assert [p.row["job_id"] for p in picks] == ["on", "off"]
+    assert [p.direction for p in picks] == ["on_direction", "off_direction"]
+    assert [r["job_id"] for r in market] == ["on", "off"]
+
+
+def test_v6_role_and_growth_criteria_drive_aspirational_order() -> None:
+    """When v6 criteria exist, `role` determines aspirational direction and
+    `growth` breaks ties between equal fit scores."""
+    stack = [
+        _row(
+            "pivot-high-score",
+            score=4.5,
+            fit_score=90,
+            criteria=[{"key": "role", "score": 25}, {"key": "growth", "score": 0}],
+        ),
+        _row(
+            "target-steady",
+            score=4.1,
+            fit_score=82,
+            criteria=[{"key": "role", "score": 100}, {"key": "growth", "score": 50}],
+        ),
+        _row(
+            "target-direct-growth",
+            score=4.1,
+            fit_score=82,
+            criteria=[{"key": "role", "score": 100}, {"key": "growth", "score": 100}],
+        ),
+    ]
+    picks = recommendations.select_picks(stack)
+    market = recommendations.kept({}, stack)
+
+    expected = ["target-direct-growth", "target-steady", "pivot-high-score"]
+    assert [p.row["job_id"] for p in picks] == expected
+    assert [p.direction for p in picks] == ["on_direction", "on_direction", "off_direction"]
+    assert [r["job_id"] for r in market] == expected
+
+
+def test_an_ungradable_listing_sits_between_on_and_off_direction() -> None:
+    stack = [
+        _row("off", score=4.8, main_skills=["Welding"]),
+        _row("unknown", score=4.2, main_skills=None),
+        _row("on", score=4.0, main_skills=["Regional Sales", "Market Share"]),
+    ]
+    picks = recommendations.select_picks(stack, vocabulary=SALES)
+    assert [p.row["job_id"] for p in picks] == ["on", "unknown", "off"]
+
+
+def test_current_verdicts_always_outrank_stale_verdicts() -> None:
+    stack = [
+        _row("stale-higher", score=4.9),
+        _row("current-lower", score=4.1),
+    ]
+    standings = {"stale-higher": "stale", "current-lower": "current"}
+    picks = recommendations.select_picks(stack, standing_of=lambda r: standings[r["job_id"]])
+    assert [(p.row["job_id"], p.rereading) for p in picks] == [
+        ("current-lower", False),
+        ("stale-higher", True),
+    ]
+
+
+def test_the_apply_bar_is_the_lead_line() -> None:
+    assert fit_bar.LEAD == 80
+    stack = [_row("just_under", score=3.99), _row("at_bar", score=4.0)]
+    assert [p.row["job_id"] for p in recommendations.select_picks(stack)] == ["at_bar"]
+
+
+# ── thin band top-up with on-direction reach ─────────────────────────────────
+
+
+def test_thin_band_tops_up_with_on_direction_reach() -> None:
+    stack = [
+        _row("pick", score=4.4, main_skills=["Regional Sales", "Sales Process"]),
+        _row("reach", score=3.8, main_skills=["Market Share", "Sales Process"]),
+    ]
+    picks = recommendations.select_picks(stack, vocabulary=SALES)
+    assert [p.row["job_id"] for p in picks] == ["pick", "reach"]
+    assert [p.tier for p in picks] == ["bullseye", "reach"]
+    assert [p.direction for p in picks] == ["on_direction", "on_direction"]
+
+
+def test_reach_never_fills_with_off_direction_or_ungradable() -> None:
+    stack = [
+        _row("pick", score=4.4, main_skills=["Regional Sales", "Sales Process"]),
+        _row("off", score=3.9, main_skills=["Welding", "Forklift"]),
+        _row("ungradable", score=3.9, main_skills=None),
+    ]
+    picks = recommendations.select_picks(stack, vocabulary=SALES)
+    assert [p.row["job_id"] for p in picks] == ["pick"]
+
+
+def test_a_band_that_is_not_thin_is_never_padded_and_fill_stops_at_min() -> None:
+    on = ["Regional Sales", "Sales Process"]
+    full_stack = [
+        _row("p1", score=4.6, main_skills=on),
+        _row("p2", score=4.4, main_skills=on),
+        _row("p3", score=4.2, main_skills=on),
+        _row("r1", score=3.9, main_skills=on),
+    ]
+    assert [p.row["job_id"] for p in recommendations.select_picks(full_stack, vocabulary=SALES)] == [
+        "p1", "p2", "p3",
+    ]
+
+    reach_only = [_row(f"r{i}", score=3.9 - i * 0.01, main_skills=on) for i in range(6)]
+    picks = recommendations.select_picks(reach_only, vocabulary=SALES)
+    assert len(picks) == recommendations.MIN_PICKS
+    assert {p.tier for p in picks} == {"reach"}
+
+
+def test_nothing_below_the_credibility_floor_is_ever_shown() -> None:
+    on = ["Regional Sales", "Sales Process"]
+    stack = [_row("weak", score=3.4, main_skills=on)]
+    assert recommendations.select_picks(stack, vocabulary=SALES) == []
+
+
+def test_the_band_prefers_pick_reason_over_summary() -> None:
+    stack = [_row("j1", score=4.5, pick_reason="Your renewals work is most of this JD.")]
+    picks = recommendations.select_picks(stack)
+    assert picks[0].narrative == "Your renewals work is most of this JD."
+
+
+# ── passed-on directions ─────────────────────────────────────────────────────
+
+DATA = frozenset({"pyspark", "data pipelines", "etl"})
+
+
+def test_a_direction_you_rejected_twice_stops_showing_up() -> None:
+    stack = [
+        _row("data", score=4.6, main_skills=["PySpark", "Data Pipelines"]),
+        _row("sales", score=4.1, main_skills=["Regional Sales", "Sales Process"]),
+    ]
+    picks = recommendations.select_picks(stack, vocabulary=SALES, passed_on=[DATA])
+    market = recommendations.kept({}, stack, vocabulary=SALES, passed_on=[DATA])
+    assert [p.row["job_id"] for p in picks] == ["sales"]
+    assert [r["job_id"] for r in market] == ["sales"]
+
+
+def test_your_own_direction_outranks_a_pattern_read_off_your_skips() -> None:
+    stack = [_row("both", score=4.4, main_skills=["Regional Sales", "Sales Process", "PySpark", "ETL"])]
+    picks = recommendations.select_picks(stack, vocabulary=SALES, passed_on=[DATA])
+    assert [p.row["job_id"] for p in picks] == ["both"]
+
+
+# ── live_agent_picks end-to-end derivation (no user_agent_job_picks table) ──
+
+_PROFILE = {
+    "target_role_titles": ["Data Analyst"],
+    "target_seniority": "mid",
+    "target_locations": ["Bengaluru"],
+    "target_location_countries": ["India"],
+}
 
 
 def _judged_for(row: dict[str, Any], profile: dict[str, Any] = _PROFILE) -> dict[str, Any]:
-    """Stamp a match row as judged for `profile` against CV 7, under today's rules."""
     from app.services import onboarding_service
 
     keyed = {**profile, "baseline_version_id": 7}
@@ -105,217 +299,61 @@ def _judged_for(row: dict[str, Any], profile: dict[str, Any] = _PROFILE) -> dict
     }
 
 
-class _FakeRepo:
-    """A repo with no target families: the direction vocabulary comes back empty,
-    so every pick grades `unknown` and the band orders on the brain score alone.
-    Every row it holds is judged for `_PROFILE` unless a test says otherwise."""
-
+class _LiveRepo:
     _db = None
+    client = None
 
-    def __init__(self, stack: list[dict[str, Any]], *, judged: bool = True) -> None:
-        self._stack = [_judged_for(row) for row in stack] if judged else stack
-        self.replaced: dict[str, Any] = {}
+    def __init__(
+        self,
+        stack: list[dict[str, Any]],
+        *,
+        dismissed: list[str] | None = None,
+        saved: list[str] | None = None,
+        passed_on: list[str] | None = None,
+    ) -> None:
+        self._stack = stack
+        self._dismissed = dismissed or []
+        self._saved = saved or []
+        self._passed_on = passed_on or []
 
-    def get_user_profile_targeting(self, _user_id: str) -> dict[str, Any]:
+    def get_list_columns(self, _user_id: str) -> dict[str, Any]:
         return dict(_PROFILE)
 
     def get_latest_baseline_id(self, _user_id: str) -> int:
         return 7
 
-    def get_user_match_stack(self, _user_id: str) -> list[dict[str, Any]]:
+    def get_user_match_stack(self, _user_id: str, *, dismissed: set[str] | None = None) -> list[dict[str, Any]]:
         return self._stack
 
-    def replace_agent_picks(
-        self, user_id: str, picks: list[dict[str, Any]], scrape_batch: int | None = None
-    ) -> int:
-        self.replaced = {"user_id": user_id, "picks": picks, "scrape_batch": scrape_batch}
-        return len(picks)
+    def get_dismissed_job_card_ids(self, _user_id: str) -> list[str]:
+        return list(self._dismissed)
+
+    def get_saved_job_ids(self, _user_id: str) -> list[str]:
+        return list(self._saved)
+
+    def passed_on_directions(self, _user_id: str) -> list[str]:
+        return list(self._passed_on)
+
+    def get_followed_company_names(self, _user_id: str) -> list[str]:
+        return []
 
 
-def test_regenerate_reads_stack_and_replaces_set() -> None:
-    repo = _FakeRepo([_row("j1", score=4.5), _row("j2", score=4.2)])
-    written = agent_picks.regenerate_for_user(repo, "u1", scrape_batch=20260710)
-    assert written == 2
-    assert repo.replaced["user_id"] == "u1"
-    assert repo.replaced["scrape_batch"] == 20260710
-    assert [p["job_id"] for p in repo.replaced["picks"]] == ["j1", "j2"]
-
-
-def test_regenerate_empty_stack_clears_band() -> None:
-    repo = _FakeRepo([])
-    assert agent_picks.regenerate_for_user(repo, "u1") == 0
-    assert repo.replaced["picks"] == []
-
-
-def test_regenerate_never_picks_a_verdict_judged_for_another_direction() -> None:
-    """#55 S2: `foreign` leaves Picks. A stale verdict (same direction, older
-    rules) still can be one; the read marks it re-reading."""
-    left = {**_PROFILE, "target_role_titles": ["Sales Manager"]}
-    stale = {**_judged_for(_row("stale", score=4.4)), "eval_context_hash": "an-older-prompt"}
-    repo = _FakeRepo([], judged=False)
-    repo._stack = [_judged_for(_row("left", score=4.8), left), stale, _judged_for(_row("now", score=4.2))]
-
-    agent_picks.regenerate_for_user(repo, "u1")
-
-    assert [p["job_id"] for p in repo.replaced["picks"]] == ["stale", "now"]
-
-
-# ── the direction gate (ADR-0022 / direction_fit) ────────────────────────────
-
-SALES = frozenset({"regional sales", "sales process", "market share"})
-
-
-def test_aspiration_outranks_the_score() -> None:
+def test_live_agent_picks_derives_from_matches_blanks_agent_comment_and_drops_gone_or_downgraded() -> None:
+    left_profile = {**_PROFILE, "target_role_titles": ["Sales Manager"]}
     stack = [
-        _row("off", score=4.9, main_skills=["Welding", "Forklift"]),
-        _row("on", score=4.1, main_skills=["Regional Sales", "Sales Process"]),
+        _judged_for(_row("keep", score=4.5, pick_reason="Your analytics work fits this team.")),
+        _judged_for(_row("skipped", score=4.6, pick_reason="Your analytics work fits this team.")),
+        _judged_for(_row("saved", score=4.7, pick_reason="Your analytics work fits this team.")),
+        _judged_for(_row("downgraded", score=2.9, rec="Skip", pick_reason="Doesn't match your Data & AI path.")),
+        _judged_for(_row("wrong-city", score=4.6, city="Chennai", pick_reason="Your analytics work fits.")),
+        _judged_for(_row("left-dir", score=4.8, pick_reason="Your sales work fits."), left_profile),
+        {**_judged_for(_row("stale", score=4.8, pick_reason="Your work fits this charter.")), "eval_context_hash": "old"},
     ]
-    picks = agent_picks.select_agent_picks(stack, vocabulary=SALES)
-    assert [p["job_id"] for p in picks] == ["on", "off"]
-    assert [p["direction"] for p in picks] == ["on_direction", "off_direction"]
+    repo = _LiveRepo(stack, dismissed=["skipped"], saved=["saved"], passed_on=["Engineering & Data"])
 
+    cards, passed_names = recommendations.live_agent_picks(repo, "u1")
 
-def test_an_ungradable_listing_sits_between_on_and_off_direction() -> None:
-    stack = [
-        _row("off", score=4.8, main_skills=["Welding"]),
-        _row("unknown", score=4.2, main_skills=None),
-        _row("on", score=4.0, main_skills=["Regional Sales", "Market Share"]),
-    ]
-    picks = agent_picks.select_agent_picks(stack, vocabulary=SALES)
-    assert [p["job_id"] for p in picks] == ["on", "unknown", "off"]
-
-
-def test_no_quota_off_direction_fills_the_band_when_nothing_on_direction_qualifies() -> None:
-    stack = [_row(f"j{i}", score=4.5, main_skills=["Welding"]) for i in range(3)]
-    picks = agent_picks.select_agent_picks(stack, vocabulary=SALES)
-    assert len(picks) == 3
-    assert {p["direction"] for p in picks} == {"off_direction"}
-
-
-def test_without_a_direction_every_pick_is_unknown_and_the_score_orders() -> None:
-    stack = [_row("low", score=4.1), _row("high", score=4.9)]
-    picks = agent_picks.select_agent_picks(stack, vocabulary=frozenset())
-    assert [p["job_id"] for p in picks] == ["high", "low"]
-    assert {p["direction"] for p in picks} == {"unknown"}
-
-
-def test_the_apply_bar_is_the_lead_line() -> None:
-    # A suspicious posting never reaches the selector: Admission bars it
-    # (`test_admission.py`), and the selector reads only an admitted stack.
-    assert fit_bar.LEAD == 80
-    stack = [_row("just_under", score=3.99), _row("at_bar", score=4.0)]
-    assert [p["job_id"] for p in agent_picks.select_agent_picks(stack)] == ["at_bar"]
-
-
-# ── a thin band is topped up with on-direction reach ─────────────────────────
-
-def test_thin_band_tops_up_with_on_direction_reach() -> None:
-    stack = [
-        _row("pick", score=4.4, main_skills=["Regional Sales", "Sales Process"]),
-        _row("reach", score=3.8, main_skills=["Market Share", "Sales Process"]),
-    ]
-    picks = agent_picks.select_agent_picks(stack, vocabulary=SALES)
-    assert [p["job_id"] for p in picks] == ["pick", "reach"]
-    assert [p["tier"] for p in picks] == ["bullseye", "reach"]
-    assert [p["direction"] for p in picks] == ["on_direction", "on_direction"]
-
-
-def test_reach_never_fills_with_a_role_off_your_direction() -> None:
-    stack = [
-        _row("pick", score=4.4, main_skills=["Regional Sales", "Sales Process"]),
-        _row("off", score=3.9, main_skills=["Welding", "Forklift"]),
-    ]
-    picks = agent_picks.select_agent_picks(stack, vocabulary=SALES)
-    assert [p["job_id"] for p in picks] == ["pick"]
-
-
-def test_reach_never_fills_with_a_role_we_could_not_grade() -> None:
-    stack = [
-        _row("pick", score=4.4, main_skills=["Regional Sales", "Sales Process"]),
-        _row("ungradable", score=3.9, main_skills=None),
-    ]
-    assert [p["job_id"] for p in agent_picks.select_agent_picks(stack, vocabulary=SALES)] == ["pick"]
-
-
-def test_without_a_direction_nothing_can_fill() -> None:
-    stack = [_row("pick", score=4.4), _row("under", score=3.9)]
-    assert [p["job_id"] for p in agent_picks.select_agent_picks(stack)] == ["pick"]
-
-
-def test_a_band_that_is_not_thin_is_never_padded() -> None:
-    on = ["Regional Sales", "Sales Process"]
-    stack = [
-        _row("p1", score=4.6, main_skills=on),
-        _row("p2", score=4.4, main_skills=on),
-        _row("p3", score=4.2, main_skills=on),
-        _row("r1", score=3.9, main_skills=on),
-    ]
-    picks = agent_picks.select_agent_picks(stack, vocabulary=SALES)
-    assert [p["job_id"] for p in picks] == ["p1", "p2", "p3"]
-
-
-def test_fill_stops_at_min_picks() -> None:
-    on = ["Regional Sales", "Sales Process"]
-    stack = [_row(f"r{i}", score=3.9 - i * 0.01, main_skills=on) for i in range(6)]
-    picks = agent_picks.select_agent_picks(stack, vocabulary=SALES)
-    assert len(picks) == agent_picks.MIN_PICKS
-    assert {p["tier"] for p in picks} == {"reach"}
-
-
-def test_a_reach_fill_still_needs_a_grounded_reason() -> None:
-    on = ["Regional Sales", "Sales Process"]
-    stack = [
-        _row("pick", score=4.4, main_skills=on),
-        _row("no_why", score=3.9, main_skills=on, summary="  "),
-    ]
-    assert [p["job_id"] for p in agent_picks.select_agent_picks(stack, vocabulary=SALES)] == ["pick"]
-
-
-def test_nothing_below_the_credibility_floor_is_ever_shown() -> None:
-    on = ["Regional Sales", "Sales Process"]
-    stack = [_row("weak", score=3.4, main_skills=on)]
-    assert agent_picks.select_agent_picks(stack, vocabulary=SALES) == []
-
-
-def test_the_band_quotes_the_line_written_to_the_reader() -> None:
-    stack = [_row("j1", score=4.5, pick_reason="Your renewals work is most of this JD.")]
-    assert agent_picks.select_agent_picks(stack)[0]["comment"] == "Your renewals work is most of this JD."
-
-
-def test_a_row_rated_before_the_v2_prompt_keeps_its_old_line() -> None:
-    stack = [_row("j1", score=4.5, summary="Solid overlap on lifecycle work.")]
-    assert agent_picks.select_agent_picks(stack)[0]["comment"] == "Solid overlap on lifecycle work."
-
-
-# ── what you said no to, twice ───────────────────────────────────────────────
-
-DATA = frozenset({"pyspark", "data pipelines", "etl"})
-
-
-def test_a_direction_you_rejected_twice_stops_showing_up() -> None:
-    stack = [
-        _row("data", score=4.6, main_skills=["PySpark", "Data Pipelines"]),
-        _row("sales", score=4.1, main_skills=["Regional Sales", "Sales Process"]),
-    ]
-    picks = agent_picks.select_agent_picks(stack, vocabulary=SALES, passed_on=[DATA])
-    assert [p["job_id"] for p in picks] == ["sales"]
-
-
-def test_your_own_direction_outranks_a_pattern_read_off_your_skips() -> None:
-    # A job that fits both your target and something you skipped twice stays: the
-    # direction you chose is a statement, the skips are an inference.
-    stack = [_row("both", score=4.4, main_skills=["Regional Sales", "Sales Process", "PySpark", "ETL"])]
-    picks = agent_picks.select_agent_picks(stack, vocabulary=SALES, passed_on=[DATA])
-    assert [p["job_id"] for p in picks] == ["both"]
-
-
-def test_a_reach_fill_cannot_smuggle_back_a_rejected_direction() -> None:
-    stack = [_row("data", score=3.9, main_skills=["PySpark", "Data Pipelines"])]
-    assert agent_picks.select_agent_picks(stack, vocabulary=DATA, passed_on=[DATA]) != []
-    # ...but when it is not the user's own direction, it is gone at every score.
-    assert agent_picks.select_agent_picks(stack, vocabulary=SALES, passed_on=[DATA]) == []
-
-
-def test_with_nothing_passed_on_the_band_is_unchanged() -> None:
-    stack = [_row("data", score=4.6, main_skills=["PySpark", "Data Pipelines"])]
-    assert [p["job_id"] for p in agent_picks.select_agent_picks(stack, vocabulary=SALES)] == ["data"]
+    assert [(c["job_id"], c["rereading"]) for c in cards] == [("keep", False), ("stale", True)]
+    assert all(c["agent_comment"] == "" for c in cards)
+    assert cards[0]["pick_reason"] == "Your analytics work fits this team."
+    assert passed_names == ["Engineering & Data"]

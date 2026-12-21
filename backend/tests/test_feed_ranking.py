@@ -1,65 +1,96 @@
-"""The Match Verdict attached to a pick — routers/jobs/match.py:_attach_verdicts.
+"""Card projection seam — job_projection.to_feed_card / to_agent_pick_card.
 
-A pick keeps the editor's order; the brain's verdict rides on it as information.
-Until 2026-12-11 this was `list._rank_feed_rows`, whose reorder branch (brain-read
-cards first, by verdict, grouped by search) had no caller once /market began
-ordering by the judge's score. Its tests went with it.
+Replaces the deleted router-level `_attach_verdicts` mutation: one projection
+hydrates a `user_job_matches` (+ embedded `jobs`) row with Match Verdict,
+ADR-0024 reader-voice narrative, pay band, and title-only status.
 """
 from __future__ import annotations
 
-from app.routers.jobs.match import _attach_verdicts
+from typing import Any
+
+from app.repositories.jobs import JobsRepository
+from app.services.job_projection import to_agent_pick_card, to_feed_card
 
 
-def _row(job_id: str) -> dict:
-    return {"job_id": job_id, "job_title": f"Role {job_id}", "matched_skill_count": 1}
-
-
-def _ev(overall: float, *, overlap: float = 70.0, rec: str = "Apply", sen: str = "compatible") -> dict:
-    return {"overall_score": overall, "overlap_score": overlap, "recommendation": rec,
-            "grade": "A", "seniority_compatibility": sen, "legitimacy_tier": "high_confidence",
-            "archetype": "builder"}
-
-
-def test_the_order_is_kept_and_the_verdicts_are_shown() -> None:
-    rows = [_row("b"), _row("a"), _row("c")]
-    evals = {"a": _ev(4.5), "c": _ev(3.6), "b": _ev(3.1)}
-    _attach_verdicts(rows, evals)
-    assert [r["job_id"] for r in rows] == ["b", "a", "c"]
-    # The badge is information; withholding it would be a second wrong answer.
-    assert rows[1]["verdict"] == "strong"
-    assert rows[1]["match_score"] == 90
-
-
-def test_no_evals_leaves_the_rows_untouched() -> None:
-    rows = [_row("a"), _row("b")]
-    _attach_verdicts(rows, {})
-    assert rows == [_row("a"), _row("b")]
-
-
-def test_the_pick_carries_pick_reason_from_the_badge_read() -> None:
-    from app.repositories.jobs import JobsRepository
-
-    assert "pick_reason" in JobsRepository._MATCH_EVAL_BADGE_COLS
-    rows = [_row("a"), _row("b")]
-    evals = {
-        "a": _ev(4.0) | {"pick_reason": " You already ran this billing rewrite. "},
-        "b": _ev(3.2) | {"pick_reason": None, "summary": "internal note"},
+def _row(
+    job_id: str,
+    *,
+    overall: float | None = 4.2,
+    fit_score: int | None = None,
+    overlap: float = 70.0,
+    rec: str = "Apply",
+    sen: str = "compatible",
+    pick_reason: str | None = None,
+    summary: str | None = None,
+    description: str | None = "Full role description " * 30,
+    track_id: int | None = None,
+) -> dict[str, Any]:
+    return {
+        "job_id": job_id,
+        "overall_score": overall,
+        "fit_score": fit_score,
+        "overlap_score": overlap,
+        "recommendation": rec,
+        "grade": "A",
+        "seniority_compatibility": sen,
+        "legitimacy_tier": "high_confidence",
+        "archetype": "builder",
+        "pick_reason": pick_reason,
+        "summary": summary,
+        "track_id": track_id,
+        "matched_skills": ["Python"],
+        "jobs": {
+            "job_title": f"Role {job_id}",
+            "company_name": "Acme",
+            "job_description": description,
+            "main_skills": ["Python", "SQL"],
+            "is_active": True,
+            "listing_confidence": "active",
+        },
     }
-    _attach_verdicts(rows, evals)
-    by_id = {r["job_id"]: r for r in rows}
-    assert by_id["a"]["pick_reason"] == " You already ran this billing rewrite. "
-    assert by_id["b"]["pick_reason"] is None
 
 
-def test_the_pick_carries_which_search_found_it() -> None:
-    rows = [_row("a")]
-    _attach_verdicts(rows, {"a": _ev(4.0) | {"track_id": 7}})
-    assert rows[0]["track_id"] == 7
+def test_to_feed_card_projects_match_verdict_and_v6_fit_score() -> None:
+    v5 = to_feed_card(_row("a", overall=4.5))
+    assert v5["verdict"] == "strong"
+    assert v5["match_score"] == 90
+    assert v5["is_strong"] is True
+
+    v6 = to_feed_card(_row("b", overall=4.0, fit_score=87))
+    assert v6["match_score"] == 87
+    assert v6["verdict"] == "strong"
 
 
-def test_a_pick_says_when_the_company_published_only_a_title() -> None:
-    """The picks route sets it beside `rereading`; the card draws "Title only"."""
-    from pathlib import Path
+def test_to_feed_card_enforces_reader_voice_on_pick_reason() -> None:
+    assert "pick_reason" in JobsRepository._MATCH_EVAL_BADGE_COLS
+    assert "fit_score" in JobsRepository._MATCH_EVAL_BADGE_COLS
+    assert "criteria" in JobsRepository._MATCH_EVAL_BADGE_COLS
 
-    src = (Path(__file__).parents[1] / "app/routers/jobs/match.py").read_text()
-    assert 'row["title_only"] = not has_description(row.get("job_description"))' in src
+    clean = to_feed_card(_row("a", pick_reason=" You already ran this billing rewrite. "))
+    dirty = to_feed_card(
+        _row("b", pick_reason=None, summary="This role is strong for the candidate and they fit.")
+    )
+    assert clean["pick_reason"] == "You already ran this billing rewrite."
+    assert dirty["pick_reason"] is None
+
+
+def test_to_agent_pick_card_blanks_agent_comment_and_carries_track_and_title_only() -> None:
+    card = to_agent_pick_card(
+        _row(
+            "a",
+            pick_reason="Your pipeline work directly fits.",
+            description="No JD provided.",
+            track_id=7,
+        ),
+        rank=1,
+        tier="strong",
+        direction="on_direction",
+    )
+    assert card["agent_rank"] == 1
+    assert card["agent_tier"] == "strong"
+    assert card["agent_direction"] == "on_direction"
+    assert card["agent_comment"] == ""
+    assert card["pick_reason"] == "Your pipeline work directly fits."
+    assert card["track_id"] == 7
+    assert card["title_only"] is True
+    assert card["on_direction"] is True

@@ -53,9 +53,12 @@ def _src(rel: str) -> str:
 #     chosen jobs has one order, so there is no toggle to be the other half of.
 DECLARED_ORDERINGS = {
     "match_verdict": (
-        "MatchEval.match_score — THE fit answer. Brain-spined, overlap-gated, "
-        "derived server-side in to_job_match and attached to every card; /market "
-        "orders by the judge's overall_score (published_list.order_by_score)."
+        "MatchEval.match_score + recommendations.rank_matches — THE single "
+        "aspirational fit order shared by `/market` (`published_list`) and "
+        "live Agent Picks (`recommendations.live_agent_picks`): current "
+        "verdicts before stale, aspirational direction (v6 role criterion or "
+        "direction_fit), Fit Bar score (v6 fit_score first, else v5 "
+        "overall_score), v6 growth criterion, and skill overlap."
     ),
     "retrieval_score": (
         "candidates_for_user's score — must-have-weighted skill overlap + freshness "
@@ -69,13 +72,17 @@ DECLARED_ORDERINGS = {
 
 
 def test_agent_picks_attach_the_same_verdict_the_list_does() -> None:
-    """A pick is a note on a card, not a second body. Attaching MatchEval here
-    by hand (or skipping the attach) is how the band hid the judge while the
-    algorithm tail showed Stretch 56."""
-    src = _src("app/routers/jobs/match.py")
-    assert "get_cached_match_evals" in src
-    assert "_attach_verdicts(rows, brain_evals)" in src
-    assert "MatchEval.model_validate(ev)" in src
+    """Agent Picks are derived live from `user_job_matches` through the same
+    recommendation & MatchEval seam as `/market` — never from the retired
+    `user_agent_job_picks` copy and never via router-level dict mutation."""
+    router_src = _src("app/routers/jobs/match.py")
+    assert "recommendations.live_agent_picks" in router_src
+    assert "_attach_verdicts" not in router_src
+    assert "user_agent_job_picks" not in router_src
+    assert "user_agent_job_picks" not in _src("app/repositories/jobs.py")
+
+    proj_src = _src("app/services/job_projection.py")
+    assert "MatchEval.model_validate(row)" in proj_src
 
 
 def test_no_router_reorders_the_list() -> None:

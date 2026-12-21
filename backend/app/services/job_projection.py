@@ -58,6 +58,7 @@ def to_job_match(row: dict, batch_week: date) -> JobMatchResponse:
     # the single read seam, instead of each field being re-guessed via .get().
     # MatchEval is tolerant (extra ignored), so it never narrows the read.
     ev = MatchEval.model_validate(row)
+    narrative = ev.reader_narrative
     jd_snippet, jd_truncated = _jd_snippet(job.get("job_description"))
     when = listing_time(job, now=datetime.now(timezone.utc))
     return JobMatchResponse(
@@ -79,7 +80,7 @@ def to_job_match(row: dict, batch_week: date) -> JobMatchResponse:
         verdict=ev.verdict,
         is_strong=ev.is_strong,
         llm_rank=ev.llm_rank,
-        llm_explanation=ev.llm_explanation,
+        llm_explanation=narrative,
         batch_week=_row_batch_week(row, batch_week),
         source_url=job.get("apply_url"),
         matched_skills=ev.matched_skills,
@@ -96,10 +97,12 @@ def to_job_match(row: dict, batch_week: date) -> JobMatchResponse:
         **when.card(),
         is_active=bool(job.get("is_active", True)),
         overall_score=ev.overall_score,
+        fit_score=ev.fit_score,
         grade=ev.grade,
         recommendation=ev.recommendation,
         application_angle=ev.application_angle,
-        summary=ev.summary,
+        summary=narrative,
+        pick_reason=narrative,
         role_fit=ev.role_fit,
         comp_fit=ev.comp_fit,
         growth_fit=ev.growth_fit,
@@ -181,6 +184,109 @@ def to_application(
         max_years_experience=job.get("max_years_experience"),
         **hosted_fields(job),
     )
+
+
+def to_feed_card(
+    row: dict[str, Any],
+    floor: float | None = None,
+    *,
+    rereading: bool = False,
+    followed: frozenset[str] = frozenset(),
+    on_direction: bool = False,
+) -> dict[str, Any]:
+    """Single card projection for a `user_job_matches` (+ embedded `jobs`) row.
+
+    Shared by `/jobs/feed` (`published_list.assemble`) and `/jobs/agent-picks`
+    (`recommendations.live_agent_picks`) so both surfaces read the exact same
+    Match Verdict, reader-voice narrative, pay band, title-only flag, and
+    listing-time fields — never a second dict-stitcher in a router.
+    """
+    from app.services.deal_breakers import below_floor
+
+    job = row.get("jobs") or {}
+    me = MatchEval.model_validate(row)
+    raw_skills = job.get("main_skills") or []
+    skills = [str(s) for s in raw_skills if isinstance(s, str) and s.strip()]
+    matched = [str(s) for s in (row.get("matched_skills") or []) if s]
+    return {
+        "job_id": str(row.get("job_id") or ""),
+        "job_title": job.get("job_title") or "Untitled role",
+        "company_name": job.get("company_name"),
+        "job_description": None,
+        "location": job.get("location"),
+        "location_city": job.get("location_city"),
+        "location_country": job.get("location_country"),
+        "location_mode": job.get("location_mode"),
+        "location_quality": job.get("location_quality"),
+        "locations": list(job.get("locations") or []),
+        "role_family": job.get("role_family"),
+        "seniority_level": job.get("seniority_level"),
+        "min_years_experience": job.get("min_years_experience"),
+        "max_years_experience": job.get("max_years_experience"),
+        "industry": job.get("industry"),
+        "source_url": job.get("apply_url"),
+        **listing_time(job, now=datetime.now(timezone.utc)).card(),
+        "is_active": bool(job.get("is_active", True)),
+        "skills": skills[:8],
+        "matched_skills": matched,
+        "matched_skill_count": len(matched),
+        "overall_score": row.get("overall_score"),
+        "grade": row.get("grade"),
+        "recommendation": row.get("recommendation"),
+        "legitimacy_tier": row.get("legitimacy_tier"),
+        "legitimacy_reason": row.get("legitimacy_reason"),
+        "archetype": row.get("archetype"),
+        "pick_reason": me.reader_narrative,
+        "match_score": me.match_score,
+        "verdict": me.verdict,
+        "is_strong": me.is_strong,
+        "track_id": row.get("track_id"),
+        "ctc_low_lpa": me.ctc_low_lpa,
+        "ctc_high_lpa": me.ctc_high_lpa,
+        "ctc_basis": me.ctc_basis,
+        "pay_below_floor": below_floor(floor, me.ctc_high_lpa),
+        "rereading": rereading,
+        "on_direction": on_direction,
+        # Deterministic feed rows omit `job_description` over the wire
+        # (`_FEED_COLUMNS`) and mark `_description_omitted_on_feed` so we don't
+        # mislabel them title-only.
+        "title_only": (
+            False
+            if job.get("_description_omitted_on_feed")
+            else not has_description(job.get("job_description"))
+        ),
+        "followed_company": (job.get("company_name") or "").strip() in followed,
+        **hosted_fields(job),
+    }
+
+
+def to_agent_pick_card(
+    row: dict[str, Any],
+    *,
+    rank: int,
+    tier: str,
+    direction: str,
+    floor: float | None = None,
+    rereading: bool = False,
+    followed: frozenset[str] = frozenset(),
+) -> dict[str, Any]:
+    """Project one selected pick row onto the `AgentPickItem` shape.
+
+    `agent_comment` is intentionally blank: the card's single reader-facing
+    story lives in `pick_reason` / `Why you fit`, never a second top essay.
+    """
+    card = to_feed_card(
+        row,
+        floor=floor,
+        rereading=rereading,
+        followed=followed,
+        on_direction=(direction == "on_direction"),
+    )
+    card["agent_rank"] = rank
+    card["agent_tier"] = tier
+    card["agent_direction"] = direction
+    card["agent_comment"] = ""
+    return card
 
 
 def cv_badge_from_row(row: dict[str, Any] | None) -> CVBadge | None:

@@ -203,6 +203,45 @@ def test_verdict_reaches_the_response_through_the_single_reader() -> None:
     assert match.is_strong is True
 
 
+def test_match_eval_reads_v6_fit_score_and_enforces_reader_voice_narrative() -> None:
+    """v6 fit_score leads over overall_score, and reader_narrative drops any
+    3rd-person evaluator summary ('the candidate', 'they') per ADR-0024."""
+    ev_v6 = _eval(
+        overall_score=3.8,
+        fit_score=84,
+        criteria=[{"key": "role", "score": 100}, {"key": "growth", "score": 75}],
+        pick_reason="Your GTM track record matches this charter.",
+        summary="This role fits the candidate's target roles.",
+    )
+    assert ev_v6.match_score == 84
+    assert ev_v6.criterion_score("role") == 100
+    assert ev_v6.criterion_score("growth") == 75
+    assert ev_v6.reader_narrative == "Your GTM track record matches this charter."
+
+    ev_dirty = _eval(
+        pick_reason=None,
+        summary="This role at Google is a strong fit for the candidate, and they adapt well.",
+    )
+    assert ev_dirty.reader_narrative is None
+
+    projected = to_job_match(
+        {
+            "id": 9,
+            "job_id": "j-dirty",
+            "overlap_score": 70,
+            "overall_score": 4.2,
+            "recommendation": "Apply",
+            "seniority_compatibility": "compatible",
+            "summary": "The candidate has relevant skills and they should apply.",
+            "pick_reason": None,
+            "jobs": {"job_title": "Account Manager", "company_name": "Google"},
+        },
+        date(2026, 12, 21),
+    )
+    assert projected.summary is None
+    assert projected.pick_reason is None
+
+
 # ── JD snippet bound (payload weight, ARCHITECTURE_READ_PATH.md S4-followup) ──
 #
 # job_description averaged 3,734 chars and was 59.8% of the /jobs/matches

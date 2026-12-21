@@ -40,10 +40,16 @@ _BRAIN_FIELDS = (
 
 def _brain_result(src: dict[str, Any], *, cached: bool) -> dict[str, Any]:
     """The display subset, with strengths/concerns coerced to lists (a cached DB
-    row may store them NULL) so the response model never chokes on None."""
+    row may store them NULL) and reader narrative gated through MatchEval so no
+    3rd-person evaluator summary leaks onto any surface (ADR-0024)."""
+    from app.schemas.jobs import MatchEval
+
     out = {k: src.get(k) for k in _BRAIN_FIELDS}
     out["strengths"] = list(out.get("strengths") or [])
     out["concerns"] = list(out.get("concerns") or [])
+    narrative = MatchEval.model_validate(out).reader_narrative
+    out["summary"] = narrative
+    out["pick_reason"] = narrative
     out["cached"] = cached
     return out
 

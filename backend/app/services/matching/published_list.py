@@ -8,14 +8,12 @@ for.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from typing import Any
 
-from app.services.internships import hosted_fields
-from app.services.listing_time import verdict as listing_time
-from app.services.matching import fit_bar
+from app.services.job_projection import to_feed_card as _card
+from app.services.matching import fit_bar, recommendations
 
-WORTH = frozenset({"Apply", "Negotiate"})
+WORTH = recommendations.WORTH
 # A full list: what the drain reads until (List Reading, ADR-0027) and what
 # decides which sentence the notice leads with. Never a pad and never a display
 # cap — every card that clears is shown, and Read more raises the reading target.
@@ -25,53 +23,30 @@ WORTH = frozenset({"Apply", "Negotiate"})
 LIST_FULL = 15
 
 
-def worth_showing(overall: Any, recommendation: Any) -> bool:
-    if not fit_bar.qualified(overall):
-        return False
-    rec = str(recommendation or "").strip()
-    return not rec or rec in WORTH
+def worth_showing(overall: Any, recommendation: Any = None) -> bool:
+    return recommendations.worth_showing(overall, recommendation)
 
 
-def order_by_score(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return sorted(
-        rows,
-        key=lambda row: (-float(row["overall_score"]), str(row.get("job_id") or "")),
-    )
+def order_by_score(
+    rows: list[dict[str, Any]],
+    *,
+    vocabulary: frozenset[str] = frozenset(),
+    passed_on: tuple[frozenset[str], ...] = (),
+) -> list[dict[str, Any]]:
+    return recommendations.rank_matches(rows, vocabulary=vocabulary, passed_on=passed_on)
 
 
-def kept(profile: dict[str, Any], rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The rows this list shows: worth showing by the verdict, then only if the
-    listing is still open and still fits where and at what level this person
-    looks now (Admission), best first, each role once."""
-    from app.services.matching import admission
-
-    return _once(order_by_score(admission.admitted(profile, [
-        row for row in rows
-        if worth_showing(row.get("overall_score"), row.get("recommendation"))
-    ])))
-
-
-def _once(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """One card per role at a company in a place, the best-scored copy.
-
-    The Pile reads each role once (`title_scan`, #75), but verdicts stored on
-    copies before that stay: two identical listings at one company in one city
-    with two requisition ids."""
-    seen: set[tuple[str, str, str]] = set()
-    out: list[dict[str, Any]] = []
-    for row in rows:
-        job = row.get("jobs") or {}
-        key = tuple(
-            " ".join(str(job.get(field) or "").casefold().split())
-            for field in ("company_name", "job_title", "location_city")
-        )
-        if key[1]:
-            # A card with no title cannot be said to repeat another.
-            if key in seen:
-                continue
-            seen.add(key)
-        out.append(row)
-    return out
+def kept(
+    profile: dict[str, Any],
+    rows: list[dict[str, Any]],
+    *,
+    vocabulary: frozenset[str] = frozenset(),
+    passed_on: tuple[frozenset[str], ...] = (),
+) -> list[dict[str, Any]]:
+    """The rows this list shows: worth showing by the verdict, admitted for
+    this person's live targeting (`Admission`), ranked in unified aspirational
+    order (`recommendations`), and deduplicated per role."""
+    return recommendations.kept(profile, rows, vocabulary=vocabulary, passed_on=passed_on)
 
 
 def cleared_current(repo: Any, user_id: str, profile: dict[str, Any]) -> int:
@@ -198,12 +173,16 @@ def assemble(repo: Any, user_id: str) -> tuple[list[dict[str, Any]], dict[str, A
 
     stack = [
         row for row in (repo.get_user_match_stack(user_id) or [])
-        if row.get("overall_score") is not None
+        if fit_bar.fit(row) is not None
     ]
+    target_families = list(profile.get("target_roles") or [])
+    passed_names = repo.passed_on_directions(user_id) if hasattr(repo, "passed_on_directions") else []
+    vocabulary, passed_vocabs = recommendations.load_direction_context(repo, target_families, passed_names)
+
     current = [row for row in stack if currency.of(row) == "current"]
     stale = [row for row in stack if currency.of(row) == "stale"]
-    current_kept = kept(profile, current)
-    rereading = kept(profile, stale)
+    current_kept = kept(profile, current, vocabulary=vocabulary, passed_on=passed_vocabs)
+    rereading = kept(profile, stale, vocabulary=vocabulary, passed_on=passed_vocabs)
 
     judged = {str(row.get("job_id")) for row in current}
     all_stack_ids = {str(row.get("job_id")) for row in stack if row.get("job_id")}
@@ -234,7 +213,7 @@ def assemble(repo: Any, user_id: str) -> tuple[list[dict[str, Any]], dict[str, A
             row for row in stack
             if verdict_currency.same_direction_replaced_cv(profile, row)
         ]
-        prev_kept = kept(profile, previous)
+        prev_kept = kept(profile, previous, vocabulary=vocabulary, passed_on=passed_vocabs)
         if prev_kept:
             source = previous
             shown = prev_kept
@@ -244,7 +223,7 @@ def assemble(repo: Any, user_id: str) -> tuple[list[dict[str, Any]], dict[str, A
     visible = shown + rereading
     skipped = [
         row for row in source + stale
-        if not worth_showing(row.get("overall_score"), row.get("recommendation"))
+        if not worth_showing(row)
     ]
     out_of_coins = has_unjudged_pile and not judgment_meter.can_judge(user_id)
     reading = actively_reading and not out_of_coins
@@ -269,8 +248,23 @@ def assemble(repo: Any, user_id: str) -> tuple[list[dict[str, Any]], dict[str, A
     followed_companies = the_pile.companies
     if not followed_companies and hasattr(repo, "get_followed_company_names"):
         followed_companies = frozenset(repo.get_followed_company_names(user_id))
-    vetted_cards = [_card(row, floor, followed=followed_companies) for row in shown] + [
-        _card(row, floor, rereading=True, followed=followed_companies) for row in rereading
+    vetted_cards = [
+        _card(
+            row,
+            floor,
+            followed=followed_companies,
+            on_direction=(recommendations.aspirational_grade(row, vocabulary)[0] == "on_direction"),
+        )
+        for row in shown
+    ] + [
+        _card(
+            row,
+            floor,
+            rereading=True,
+            followed=followed_companies,
+            on_direction=(recommendations.aspirational_grade(row, vocabulary)[0] == "on_direction"),
+        )
+        for row in rereading
     ]
     ranked_count = len(vetted_cards)
 
@@ -300,67 +294,4 @@ def assemble(repo: Any, user_id: str) -> tuple[list[dict[str, Any]], dict[str, A
         "cause": cause,
         "skills": skills,
         "cv_replaced": cv_replaced,
-    }
-
-
-def _card(
-    row: dict[str, Any], floor: float | None = None, *, rereading: bool = False,
-    followed: frozenset[str] = frozenset(),
-) -> dict[str, Any]:
-    from app.schemas.jobs import MatchEval
-    from app.services.deal_breakers import below_floor
-    from app.services.listing_description import has_description
-
-    job = row.get("jobs") or {}
-    me = MatchEval.model_validate(row)
-    raw_skills = job.get("main_skills") or []
-    skills = [str(s) for s in raw_skills if isinstance(s, str) and s.strip()]
-    matched = [str(s) for s in (row.get("matched_skills") or []) if s]
-    return {
-        "job_id": str(row.get("job_id") or ""),
-        "job_title": job.get("job_title") or "Untitled role",
-        "company_name": job.get("company_name"),
-        "job_description": None,
-        "location": job.get("location"),
-        "location_city": job.get("location_city"),
-        "location_country": job.get("location_country"),
-        "location_mode": job.get("location_mode"),
-        "location_quality": job.get("location_quality"),
-        "locations": list(job.get("locations") or []),
-        "role_family": job.get("role_family"),
-        "seniority_level": job.get("seniority_level"),
-        "min_years_experience": job.get("min_years_experience"),
-        "max_years_experience": job.get("max_years_experience"),
-        "industry": job.get("industry"),
-        "source_url": job.get("apply_url"),
-        **listing_time(job, now=datetime.now(timezone.utc)).card(),
-        "is_active": bool(job.get("is_active", True)),
-        "skills": skills[:8],
-        "matched_skills": matched,
-        "matched_skill_count": len(matched),
-        "overall_score": row.get("overall_score"),
-        "grade": row.get("grade"),
-        "recommendation": row.get("recommendation"),
-        "legitimacy_tier": row.get("legitimacy_tier"),
-        "legitimacy_reason": row.get("legitimacy_reason"),
-        "archetype": row.get("archetype"),
-        "match_score": me.match_score,
-        "verdict": me.verdict,
-        "is_strong": me.is_strong,
-        "track_id": row.get("track_id"),
-        "ctc_low_lpa": me.ctc_low_lpa,
-        "ctc_high_lpa": me.ctc_high_lpa,
-        "ctc_basis": me.ctc_basis,
-        "pay_below_floor": below_floor(floor, me.ctc_high_lpa),
-        "rereading": rereading,
-        # The company published only a title, so the verdict was read off it.
-        # Deterministic feed rows omit `job_description` over the wire (`_FEED_COLUMNS`)
-        # and mark `_description_omitted_on_feed` so we don't mislabel them title-only.
-        "title_only": (
-            False
-            if job.get("_description_omitted_on_feed")
-            else not has_description(job.get("job_description"))
-        ),
-        "followed_company": (job.get("company_name") or "").strip() in followed,
-        **hosted_fields(job),
     }

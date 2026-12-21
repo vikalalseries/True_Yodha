@@ -173,3 +173,33 @@ def is_passed_on(job_skills: Sequence[str] | None, vocabularies: Sequence[frozen
     one would hide roles nobody rejected.
     """
     return any(direction_fit.grade(job_skills, vocab).is_on_direction for vocab in vocabularies)
+
+
+def vocabularies_for_families(
+    core_by_family: Mapping[str, Sequence[str]],
+    families: Sequence[str],
+) -> tuple[frozenset[str], ...]:
+    """Build per-direction vocabularies for a list of stored passed-on family
+    names using an already-fetched `core_skills` map."""
+    out: list[frozenset[str]] = []
+    for name in sorted({str(f).strip() for f in families if str(f).strip()}):
+        core = core_by_family.get(name)
+        if not core:
+            continue
+        vocab = direction_fit.vocabulary({name: core}, [name])
+        if vocab:
+            out.append(vocab)
+    return tuple(out)
+
+
+def refresh_for_user(repo: Any, user_id: str) -> list[str]:
+    """Recompute and stamp `user_profiles.passed_on_directions` on background
+    runs (`Match Run`) so HTTP read paths only pay one PK lookup."""
+    from app.services.matching import targeting
+
+    families = list(targeting.for_ranking(repo, user_id).ranking_profile().get("target_roles") or [])
+    rejected = for_user(repo, user_id, target_families=families)
+    names = sorted(rejected.families)
+    if hasattr(repo, "set_passed_on_directions"):
+        repo.set_passed_on_directions(user_id, names)
+    return names

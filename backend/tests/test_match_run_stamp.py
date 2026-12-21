@@ -42,7 +42,7 @@ def _run(monkeypatch: pytest.MonkeyPatch, outcome: MatchComputeOutcome, repo: _R
         return outcome
 
     monkeypatch.setattr(jobs_workflow, "compute_job_matches", _compute)
-    monkeypatch.setattr(match_run.agent_picks, "regenerate_for_user", lambda *_a, **_k: None)
+    monkeypatch.setattr(match_run.passed_on, "refresh_for_user", lambda *_a, **_k: [])
     monkeypatch.setattr(match_run.new_inventory, "resolve_for_user", lambda *_a, **_k: None)
     asyncio.run(
         match_run.run_match(

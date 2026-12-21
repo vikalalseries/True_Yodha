@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.services import reader_voice
 from app.services.matching import fit_bar
 
 # Single source of type truth for the matcher's seniority verdict. Declared once
@@ -99,6 +100,8 @@ class MatchEval(BaseModel):
     target_context_hash: str | None = None
     seniority_compatibility: SeniorityCompat | None = None
     overall_score: float | None = None
+    fit_score: int | None = None
+    criteria: list[dict[str, Any]] | None = None
     grade: str | None = None
     recommendation: str | None = None
     application_angle: str | None = None
@@ -126,17 +129,28 @@ class MatchEval(BaseModel):
     ctc_basis: CtcBasis | None = None
 
     # ── Match Verdict ─────────────────────────────────────────────────────────
-    # The whole "how good is this, what should they do" decision, behind three
-    # tiny reads. Callers (to_job_match, ordering, every frontend surface via the
-    # response) never re-derive it — this is the single place the fusion lives.
+    # The whole "how good is this, what should they do" decision, behind tiny
+    # reads. Callers (to_job_match, to_feed_card, recommendations, every
+    # frontend surface via the response) never re-derive it — this is the
+    # single place the fusion lives.
+    def _score_row(self) -> dict[str, Any]:
+        return {"fit_score": self.fit_score, "overall_score": self.overall_score}
+
+    @property
+    def fit_value(self) -> int | None:
+        """Whole-number judged fit (0–100), reading v6 `fit_score` first and
+        falling back to stored `overall_score` through `fit_bar`."""
+        return fit_bar.fit(self._score_row())
+
     @property
     def match_score(self) -> int:
-        """The ONE fit number, 0–100. The brain's holistic overall_score (0–5) is
-        the spine — so a job with high raw skill overlap but a weak brain eval
-        reads *low*, fixing the old '82% shouts but it's a bad match'. Before the
-        brain runs (overall_score is None) the number is overlap-only, provisional
-        (verdict == 'checking'), and upgrades in place when the brain lands."""
-        judged = fit_bar.fit(self.overall_score)
+        """The ONE fit number, 0–100. The brain's holistic score (`fit_score`
+        on v6, `overall_score` on v5) is the spine — so a job with high raw
+        skill overlap but a weak brain eval reads *low*, fixing the old '82%
+        shouts but it's a bad match'. Before the brain runs the number is
+        overlap-only, provisional (verdict == 'checking'), and upgrades in
+        place when the brain lands."""
+        judged = self.fit_value
         if judged is None:
             return round(max(0.0, min(100.0, self.overlap_score)))
         return judged
@@ -152,18 +166,19 @@ class MatchEval(BaseModel):
         (whose warmed picks persist is_recommended=False so they don't flood the
         dashboard) could never show a genuine strong match. The four floors below
         keep 'strong' rare on their own."""
-        if self.overall_score is None:
+        score_row = self._score_row()
+        if fit_bar.fit(score_row) is None:
             return "checking"
         rec = (self.recommendation or "").strip().lower()
         if (
-            fit_bar.qualified(self.overall_score)
+            fit_bar.qualified(score_row)
             and rec in _STRONG_RECOMMENDATIONS
             and self.seniority_compatibility == "compatible"
             and self.overlap_score >= _VERDICT_STRONG_OVERLAP_FLOOR
         ):
             return "strong"
         if (
-            fit_bar.at_least(self.overall_score, fit_bar.WORTH_IT)
+            fit_bar.at_least(score_row, fit_bar.WORTH_IT)
             and self.seniority_compatibility != "incompatible"
         ):
             return "worth_it"
@@ -174,6 +189,31 @@ class MatchEval(BaseModel):
         """Replaces the frontend `isCredibleRecommendation` filter — the one
         boolean a surface reads to ask 'is this a headline-worthy match?'."""
         return self.verdict == "strong"
+
+    @property
+    def reader_narrative(self) -> str | None:
+        """The ONE reader-facing explanation of why this role fits (ADR-0024).
+
+        Prefers `pick_reason` (written TO the reader in second person). Falls
+        back to `summary` ONLY when `summary` itself passes `reader_voice` —
+        never leaking 3rd-person evaluator prose ('the candidate', 'they') onto
+        any user-facing card or drawer.
+        """
+        for raw in (self.pick_reason, self.summary):
+            text = (raw or "").strip()
+            if text and reader_voice.is_clean(text):
+                return text
+        return None
+
+    def criterion_score(self, key: str) -> int | None:
+        """Read a v6 criterion's 0–100 score (`role`, `must_haves`, `level`,
+        `growth`) when present on `criteria`."""
+        for item in self.criteria or []:
+            if isinstance(item, dict) and item.get("key") == key:
+                val = item.get("score")
+                if isinstance(val, (int, float)) and not isinstance(val, bool):
+                    return max(0, min(100, round(float(val))))
+        return None
 
 
 class JobMatchResponse(BaseModel):
@@ -228,12 +268,14 @@ class JobMatchResponse(BaseModel):
     last_seen_at: str | None
     is_stale: bool
     is_active: bool = True
-    # Matching Brain (Career Ops 5-axis eval) — null until the LLM stage runs
+    # Matching Brain (Career Ops eval) — null until the LLM stage runs
     overall_score: float | None = None  # 0.0–5.0
+    fit_score: int | None = None        # 0–100 (v6 criteria score, null on v5 rows)
     grade: str | None = None            # A+|A|A-|B+|B|B-|C+|C|C-|D|F
     recommendation: str | None = None   # Apply|Negotiate|Skip
     application_angle: str | None = None
-    summary: str | None = None
+    summary: str | None = None          # reader_voice-clean narrative (mirrors pick_reason)
+    pick_reason: str | None = None      # the ONE reader-facing why-you-fit narrative (ADR-0024)
     role_fit: float | None = None       # 0.0–5.0
     comp_fit: float | None = None
     growth_fit: float | None = None
@@ -907,18 +949,18 @@ class JobFeedResponse(BaseModel):
 
 
 class AgentPickItem(JobFeedItem):
-    """One card in the "Myro Agent Picks" band — a normal feed card plus the
-    Career-Ops brain's rank + why-it-fits note (migration 20260709). The editorial
-    layer: hand-vetted and walled off from the algorithm feed below."""
+    """One card in the "Myro Agent Picks" band — derived live from the user's
+    current Career-Ops evaluations (`user_job_matches`) through the single
+    recommendation seam (`matching/recommendations.py`).
+
+    `agent_comment` stays blank so a pick never paints a second competing essay
+    above the card's single `Why you fit` narrative (`pick_reason`)."""
 
     agent_rank: int
     agent_tier: str | None = None  # 'bullseye' | 'strong' | 'reach'
-    agent_comment: str = ""        # the brain's why-it-fits, shown on the card
-    #: How this pick graded against the user's direction when the set was cut
-    #: (`matching/direction_fit`): on_direction | off_direction | unknown. NULL on
-    #: rows cut before 20260916, which read as unknown — the honest answer for a
-    #: pick nobody graded, and the reason the card shows no tag rather than a
-    #: wrong one.
+    agent_comment: str = ""        # blanked to prevent duplicate Pick vs Why-you-fit stories
+    #: How this pick graded against the user's aspirational direction
+    #: (`matching/recommendations`): on_direction | off_direction | unknown.
     agent_direction: str | None = None
 
 
