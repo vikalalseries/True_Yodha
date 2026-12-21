@@ -11,15 +11,16 @@ import type { OpenJobCv } from "../lib/cv/open-document"
 import { MobileTailorMentor } from "../components/cv/mobile/mobile-tailor-mentor"
 import { tailorLabel } from "../lib/cv/tailor-order"
 
-const cv = {
+const cv: CVStructured = {
   contact: { name: "Asha", title: "PM", email: "asha@example.com", phone: "", location: "", linkedin: "" },
   summary: "Product manager",
   skills_line: "SQL",
   education: [],
+  achievements: [],
   experience: [{ company: "Acme", role: "PM", dates: "2023 – Present", location: "", bullets: ["Shipped onboarding"] }],
   projects: [],
   certs: [],
-} as unknown as CVStructured
+}
 
 const job: OpenJobCv = {
   jobId: "job-1",

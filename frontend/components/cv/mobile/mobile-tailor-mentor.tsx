@@ -9,12 +9,18 @@
  * opens, so a phone and a desktop never disagree about the next step.
  */
 import { useMemo } from "react"
+import dynamic from "next/dynamic"
 import { useQueryClient } from "@tanstack/react-query"
 import type { CVStructured, CVVersion, UserProfile } from "@/lib/api"
-import { GapSession } from "@/components/cv/builder/gap-session"
-import { TailorWeave } from "@/components/cv/builder/tailor-weave"
 import "@/components/cv/builder/tailor-weave.css"
 import { usePlaygroundModel } from "@/components/cv/builder/use-playground-model"
+
+const GapSession = dynamic(() =>
+  import("@/components/cv/builder/gap-session").then((m) => m.GapSession),
+)
+const TailorWeave = dynamic(() =>
+  import("@/components/cv/builder/tailor-weave").then((m) => m.TailorWeave),
+)
 import { useTailorLanding } from "@/components/cv/builder/use-tailor-landing"
 import { Button } from "@/components/ui/button"
 import { MyroMark } from "@/components/myro-mark"

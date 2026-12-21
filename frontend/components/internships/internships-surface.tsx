@@ -12,13 +12,16 @@ import "./internships.css"
 
 export function InternshipsSurface() {
   // Passive read: /internships is public, and useAuth would bounce a logged-out
-  // visitor to /login. The token only personalises the feed when there is one.
-  const { token } = useSession()
+  // visitor to /login. Wait for session bootstrap (`ready`) so signed-in visitors
+  // get their personalised #73 (2) ranking instead of caching an anonymous read.
+  const { token, ready } = useSession()
   const { data, isLoading, isError } = useQuery({
     queryKey: dataKeys.internships("all"),
     queryFn: () => jobs.internships({ token: token ?? undefined }),
+    enabled: ready,
     staleTime: 60_000,
   })
+  const loading = !ready || isLoading
   const listings = data?.jobs ?? []
 
   return (
@@ -33,9 +36,9 @@ export function InternshipsSurface() {
           Open in Jobs
         </Link>
       </div>
-      {isLoading ? <p className="intern-empty">Loading internships</p> : null}
+      {loading ? <p className="intern-empty">Loading internships</p> : null}
       {isError ? <p className="intern-error">Could not load internships</p> : null}
-      {!isLoading && listings.length === 0 ? (
+      {!loading && listings.length === 0 ? (
         <p className="intern-empty">No live internships yet.</p>
       ) : (
         <div className="intern-list">

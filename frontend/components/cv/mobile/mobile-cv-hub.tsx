@@ -19,12 +19,16 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { formatRelativeAge } from "@/lib/format"
+import dynamic from "next/dynamic"
 import { MobileDocumentPreview } from "./mobile-document-preview"
 import { MobileMainEditor } from "./mobile-main-editor"
 import { MobileCVHistory } from "./mobile-cv-history"
-import { MobileTailorMentor } from "./mobile-tailor-mentor"
 import type { OpenJobCv } from "@/lib/cv/open-document"
 import { previewContact, type MobileCVSection, withContact } from "./mobile-cv-model"
+
+const MobileTailorMentor = dynamic(() =>
+  import("./mobile-tailor-mentor").then((m) => m.MobileTailorMentor),
+)
 
 interface Props {
   token: string
