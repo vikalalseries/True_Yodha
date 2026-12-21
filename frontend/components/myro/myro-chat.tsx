@@ -12,6 +12,34 @@ import {
   type MentorSurface,
 } from "@/lib/api"
 import { SayPad } from "@/components/myro/say-pad"
+import { Button } from "@/components/ui/button"
+
+/**
+ * Send. Empty is a rule about the text, so it disables; a running send is not,
+ * so it stays pressable and says so with the dots in place of the arrow (an
+ * icon button has no label for the dots to sit beside). A second press while it
+ * runs is refused by the Button, and `submit` guards it too.
+ */
+export function ChatSendButton({ hasText, pending, onSend }: {
+  hasText: boolean
+  pending: boolean
+  onSend: () => void
+}) {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="icon-md"
+      aria-label="Send"
+      className="min-h-11 min-w-11"
+      loading={pending}
+      disabled={!hasText}
+      onClick={onSend}
+    >
+      {pending ? null : <Send aria-hidden="true" />}
+    </Button>
+  )
+}
 
 /**
  * Talking to Myro. One component, whichever screen you are on.
@@ -123,15 +151,7 @@ export function MyroChat({
           aria-label={heading}
           className="rounded-md border border-[var(--tm-border-soft)] bg-transparent text-sm text-[var(--tm-text)]"
         />
-        <button
-          type="button"
-          onClick={submit}
-          disabled={!input.trim() || send.isPending}
-          aria-label="Send"
-          className="tm-control-focus inline-flex min-h-10 min-w-10 items-center justify-center rounded-md border border-[var(--tm-border-soft)] disabled:opacity-40"
-        >
-          <Send size={15} />
-        </button>
+        <ChatSendButton hasText={!!input.trim()} pending={send.isPending} onSend={submit} />
       </div>
       {send.isError && (
         <p role="alert" className="mt-2 text-sm text-[var(--tm-danger)]">
