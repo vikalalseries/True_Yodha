@@ -140,14 +140,12 @@
 
 .hp-momentum {
   display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .hp-bar {
-  flex: 1 1 180px;
-  min-width: 120px;
+  width: 100%;
   height: 6px;
   background: var(--tm-surface-3);
   position: relative;
