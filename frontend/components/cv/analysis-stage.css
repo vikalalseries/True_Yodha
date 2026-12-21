@@ -219,7 +219,7 @@
   cursor: pointer;
   transition: background-color 150ms var(--tm-ease, cubic-bezier(0.2, 0.8, 0.2, 1));
 }
-.cva-retry:hover { background: var(--tm-surface-hover); }
+.cva-retry:hover { background: var(--tm-int-bg-hover); }
 
 @media (prefers-reduced-motion: reduce) {
   /* Kill the sweep and the halo; the rail fill, the marker weights and the live

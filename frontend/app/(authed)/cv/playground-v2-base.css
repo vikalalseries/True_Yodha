@@ -305,7 +305,7 @@
 }
 .cvb-prov-lvl { font: 600 var(--tm-fs-caption) var(--tm-font-mono); color: var(--tm-text-faint); font-style: normal; }
 .cvb-prov-chip.is-focus {
-  border-color: var(--tm-interactive); box-shadow: 0 0 0 2px var(--tm-int-bg);
+  border-color: var(--tm-interactive); box-shadow: 0 0 0 2px var(--tm-int-bg-wash);
 }
 
 /* Proof tiers. Only the unproven ones are tinted — a proven skill is the

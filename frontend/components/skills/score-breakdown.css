@@ -4,7 +4,7 @@
   margin-top: 14px;
   padding: 16px 18px;
   border: 1px solid var(--tm-border-soft);
-  border-radius: var(--tm-radius-md);
+  border-radius: var(--tm-radius-card);
   background: var(--tm-surface);
   animation: sb-unfold 240ms var(--tm-ease);
 }

@@ -7,11 +7,7 @@
    ──────────────────────────────────────────────────────────────────────── */
 
 .es-page {
-  /* Fallbacks for tokens not present in design-tokens.css.
-     --tm-radius-md is referenced by the commit/intel/cohort cards but the
-     global scale only defines sm/(base)/lg/xl — define it here (custom props
-     inherit to descendants) so those cards stop rendering with 0 radius. */
-  --tm-radius-md:    0.875rem; /* 14px — between --tm-radius (12) and -lg (16) */
+  /* Fallbacks for tokens not present in design-tokens.css. */
   --es-info:         var(--tm-info);
   --es-shadow-lg:    var(--tm-shadow-2);
   --es-shadow-sm:    var(--tm-shadow-1);
@@ -148,7 +144,7 @@
 .es-commit-card {
   background: var(--tm-surface);
   border: 1px solid var(--tm-border-soft);
-  border-radius: var(--tm-radius-md);
+  border-radius: var(--tm-radius-card);
   padding: 22px 24px; margin-bottom: 26px;
   position: relative; overflow: hidden;
 }
@@ -202,7 +198,7 @@
 .es-intel-card {
   background: var(--tm-surface);
   border: 1px solid var(--tm-border-soft);
-  border-radius: var(--tm-radius-md);
+  border-radius: var(--tm-radius-card);
   padding: 18px 20px; margin-bottom: 22px;
   position: relative; overflow: hidden;
 }
@@ -235,7 +231,7 @@
 .es-cohort-card {
   background: var(--tm-surface);
   border: 1px solid var(--tm-border-soft);
-  border-radius: var(--tm-radius-md);
+  border-radius: var(--tm-radius-card);
   padding: 20px 22px; margin-bottom: 22px;
 }
 .es-cohort-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14px; flex-wrap: wrap; gap: 8px; }
