@@ -72,8 +72,8 @@ export function usePlaygroundModel(
 
   const job: Partial<JobPathResponse> = jobPathQuery.data ?? {}
   const application = applicationsQuery.data?.find(a => a.job_id === jobId) ?? null
-  const company = resolvePlaygroundCompany(job.company, undefined)
-  const jobTitle = resolvePlaygroundTitle(job.job_title, jobPathQuery.isLoading)
+  const company = resolvePlaygroundCompany(job.company, application?.company)
+  const jobTitle = resolvePlaygroundTitle(job.job_title, jobPathQuery.isLoading, application?.title)
   // A job posted with only a title is tailored against what the company most
   // likely asks, read from the role's described postings (#74). The drawer
   // shows that text and says where it came from. Prefer jobPathQuery's direct

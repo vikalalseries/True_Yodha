@@ -93,10 +93,18 @@ export function resolvePlaygroundCompany(
   return displayCompany(jobCompany) || displayCompany(gapCompany)
 }
 
-/** Nothing while the job loads; "Untitled role" only for a job that has no title. */
-export function resolvePlaygroundTitle(jobTitle: string | null | undefined, loading: boolean): string {
+/**
+ * Nothing while the job loads. A job Myro has since delisted has no row to read,
+ * but the saved application kept its title, so that names it; "Untitled role" is
+ * only for a job with no title anywhere.
+ */
+export function resolvePlaygroundTitle(
+  jobTitle: string | null | undefined,
+  loading: boolean,
+  savedTitle?: string | null,
+): string {
   if (loading) return ""
-  return jobTitle?.trim() || "Untitled role"
+  return jobTitle?.trim() || savedTitle?.trim() || "Untitled role"
 }
 
 export function formatKeywordChipLabel(label: string): string {
