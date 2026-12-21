@@ -4,7 +4,7 @@ import type { ReactNode } from "react"
 import Link from "next/link"
 import { useQuery } from "@tanstack/react-query"
 import { Radar, Building2, ArrowRight } from "lucide-react"
-import { jobs as jobsApi } from "@/lib/api"
+import { jobs as jobsApi, type JobProvenance } from "@/lib/api"
 import { dataKeys } from "@/lib/domain-data"
 import { formatCount } from "@/lib/format"
 import { ExtensionPromo } from "@/components/extension/extension-promo"
@@ -77,22 +77,38 @@ export function ProvenanceCard({ token, enabled = true }: { token: string; enabl
     )
   }
 
+  return (
+    <PeekCard icon={<Radar size={15} />} title="Where these jobs come from">
+      <ProvenanceBody data={data} />
+      <ExtensionPromo />
+    </PeekCard>
+  )
+}
+
+/**
+ * The numbers. `total` is every listing Myro holds, live or not, so it is only
+ * ever captioned "Listings tracked". "Verified live" is claimed only once enough
+ * listings were opened inside the window to defend it (100); below that the
+ * handful is hidden rather than printed beside the pool, where it reads as "13
+ * of 79,183 are alive".
+ */
+export function ProvenanceBody({ data }: { data: JobProvenance }) {
   const { total, agent, community, verified_live: verifiedLive, mine } = data
   const showRecentVerified = verifiedLive >= 100
   const verifiedPct = Math.min((verifiedLive / total) * 100, 100)
   const agentPct = (agent / total) * 100
 
   return (
-    <PeekCard icon={<Radar size={15} />} title="Where these jobs come from">
+    <>
       <div className="mc-prov-hero">
         <span className="mc-prov-num">{formatCount(showRecentVerified ? verifiedLive : total)}</span>
         <span className="mc-prov-cap">
-          {showRecentVerified ? `Verified live · ${data.verified_window_days}d` : "Live tracked openings"}
+          {showRecentVerified ? `Verified live · ${data.verified_window_days}d` : "Listings tracked"}
         </span>
       </div>
 
       {/* Checked vs unchecked. Hide the micro-bar when only a handful were re-checked
-          in the 7d window so the full live tracked pool doesn't read as empty. */}
+          in the 7d window so the tracked pool doesn't read as empty. */}
       {showRecentVerified ? (
         <>
           <div className="mc-prov-bar" role="img" aria-label={`${verifiedLive} of ${total} listings verified live in the last ${data.verified_window_days} days`}>
@@ -123,9 +139,7 @@ export function ProvenanceCard({ token, enabled = true }: { token: string; enabl
           You added <b>{formatCount(mine)}</b>
         </p>
       ) : null}
-
-      <ExtensionPromo />
-    </PeekCard>
+    </>
   )
 }
 
