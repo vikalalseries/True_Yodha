@@ -10,13 +10,18 @@ import type { GapSkill } from "@/lib/api"
 
 interface CommandRailProps {
   greeting: string
-  name: string
+  /** null for an account with no name: the greeting stands alone. */
+  name: string | null
   dateLine: string
   activeTargets: number
   score: number
   domainScores: Record<string, number>
   gapSkills: GapSkill[]
   moves: NextBestStep[]
+}
+
+export function RailGreeting({ greeting, name }: { greeting: string; name: string | null }) {
+  return <span className="mc-rail-hi">{greeting}{name && <>, <strong>{name}</strong></>}</span>
 }
 
 /**
@@ -43,7 +48,7 @@ export function CommandRail({
   return (
     <div className="mc-rail cmd-rail">
       <div className="mc-rail-meta">
-        <span className="mc-rail-hi">{greeting}, <strong>{name}</strong></span>
+        <RailGreeting greeting={greeting} name={name} />
         <span className="mc-rail-sub">{dateLine} <span className="sep">·</span> {targets}</span>
       </div>
 

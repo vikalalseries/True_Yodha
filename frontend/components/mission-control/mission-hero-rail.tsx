@@ -30,6 +30,7 @@ import { useViewport } from "@/mobile"
 import { useFeedScope } from "@/lib/hooks/use-feed-scope"
 import { jobFeedQueryKey } from "@/components/market/job-feed-query-key"
 import { useLaneYields } from "@/store/matchRunStore"
+import { firstNameOf } from "@/lib/account-initials"
 
 
 /** The "you" rail of One Home: desktop = the pinned left rail, phone = one line
@@ -100,7 +101,7 @@ export function MissionHeroRail({ token, onSettled }: { token: string | null; on
   // ── Derivations (faithful to the former /home hero)
   const apps = useMemo(() => applications ?? [], [applications])
 
-  const firstName = profile?.full_name?.split(" ")[0] ?? "there"
+  const firstName = firstNameOf(profile?.full_name)
   const dayStr = useMemo(
     () => formatDate(new Date(), "weekday"),
     [],
