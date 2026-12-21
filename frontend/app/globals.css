@@ -895,10 +895,16 @@ html[data-work-strip="open"] {
 
   /* Every other input is a strip you have to hit: the newsletter subscribe
      field measured 19px tall and the /companies search 21px, because the
-     padding lives on a wrapper that does not focus them. */
-  input:not([type="checkbox"]):not([type="radio"]),
-  select,
-  textarea {
+     padding lives on a wrapper that does not focus them.
+
+     A floor, so it carries no specificity: written bare, the two :not()s made
+     it beat any single-class rule, and every `.tm-input` (44px) and every other
+     classed input measured 24px on a phone, /reach's three included. */
+  :where(
+    input:not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea
+  ) {
     min-height: 24px;
   }
 
