@@ -38,7 +38,7 @@ import zipfile
 from difflib import get_close_matches
 from functools import lru_cache
 
-from app.services.cv_contact import parse_contact
+from app.services.cv_contact import despace_letters, is_section_heading, parse_contact
 # Re-exported: `cv_parser.normalize_structured` / `.has_content` are the names the
 # rest of the codebase already reaches for. The definitions live in a leaf module
 # so the repository layer can import the contract without importing the parser.
@@ -109,16 +109,239 @@ def _is_plausible_professional_text(text: str) -> bool:
 
 # ── Text extraction ───────────────────────────────────────────────────────────
 
+# Layout-aware multi-column PDF extraction constants.
+_GUTTER_MIN_RATIO = 0.22
+_GUTTER_MAX_RATIO = 0.72
+_GUTTER_TOL_PT = 4.0
+_ROW_MERGE_Y_PT = 3.5
+_MIN_COL_LINES = 3
+_MIN_COL_CHARS = 60
+_MIN_COL_WIDTH_RATIO = 0.14
+_MIN_COL_Y_OVERLAP = 0.30
+_DATE_OR_STUB_RE = re.compile(
+    r"(?i)^(?:"
+    r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z'.]*[\s,-]*\d{2,4}"
+    r"(?:\s*[-–—to]+\s*(?:present|current|now|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z'.]*[\s,-]*\d{2,4}))?"
+    r"|\d{4}\s*[-–—]\s*(?:\d{2,4}|present|current|now)"
+    r"|\d{1,2}\s*(?:months?|yrs?|years?)"
+    r"|\d+(?:\.\d+)?\s*(?:%|cgpa|gpa|/10|/4)"
+    r")$"
+)
+
+
+def _normalize_extracted_lines(text: str) -> str:
+    """Rejoin letter-spaced display headings (`W O R K  E X P E R I E N C E`)
+    while preserving layout blank lines and normal prose verbatim."""
+    out: list[str] = []
+    for raw in text.splitlines():
+        if not raw.strip():
+            out.append("")
+            continue
+        despaced = despace_letters(raw.strip())
+        out.append(despaced if despaced != raw.strip() else raw.rstrip())
+    return "\n".join(out).strip()
+
+
+def _is_substantive_column_line(text: str) -> bool:
+    """True when a line looks like genuine column content (prose, skills,
+    bullets, headings) rather than a right-aligned date/grade stub on a
+    single-column CV."""
+    cleaned = despace_letters(text.strip())
+    if not cleaned:
+        return False
+    if is_section_heading(cleaned):
+        return True
+    if _DATE_OR_STUB_RE.match(cleaned):
+        return False
+    return len(cleaned) > 22 or len(cleaned.split()) >= 4
+
+
+def _merge_zone_lines(
+    items: list[tuple[float, float, float, float, str, float]],
+) -> list[str]:
+    """Sort lines inside one zone top-to-bottom, joining fragments on the same
+    visual row (within `_ROW_MERGE_Y_PT`) left-to-right."""
+    if not items:
+        return []
+    ordered = sorted(items, key=lambda it: (round(it[1], 1), it[0]))
+    rows: list[list[tuple[float, float, float, float, str, float]]] = []
+    for item in ordered:
+        if rows and abs(item[1] - rows[-1][0][1]) <= _ROW_MERGE_Y_PT:
+            rows[-1].append(item)
+        else:
+            rows.append([item])
+    rendered: list[str] = []
+    for row in rows:
+        row.sort(key=lambda it: it[0])
+        joined = "  ".join(part[4].strip() for part in row if part[4].strip())
+        if joined:
+            rendered.append(joined)
+    return rendered
+
+
+def _linearize_page_lines(
+    items: list[tuple[float, float, float, float, str, float]],
+    page_width: float,
+) -> str | None:
+    """Detect a genuine 2-column PDF page and linearize it in reading order:
+    full-width top banner → primary column → secondary column → full-width footer.
+
+    Returns `None` when the page is single-column (including single-column CVs
+    with right-aligned dates/locations), so the caller keeps PyMuPDF's native
+    `sort=True` reading order with zero regression risk.
+    """
+    if page_width <= 0 or len(items) < _MIN_COL_LINES * 2:
+        return None
+
+    min_g = page_width * _GUTTER_MIN_RATIO
+    max_g = page_width * _GUTTER_MAX_RATIO
+
+    # Candidate vertical gutters: every actual right-edge + a 2% grid inside [min_g, max_g].
+    candidates: set[float] = {
+        round(min_g + (max_g - min_g) * step / 25.0, 1) for step in range(26)
+    }
+    for x0, _y0, x1, _y1, _txt, _sz in items:
+        if min_g <= x1 + 2.0 <= max_g:
+            candidates.add(round(x1 + 2.0, 1))
+        if min_g <= x0 - 2.0 <= max_g:
+            candidates.add(round(x0 - 2.0, 1))
+
+    best_score = -1.0
+    best_split: tuple[
+        list[tuple[float, float, float, float, str, float]],
+        list[tuple[float, float, float, float, str, float]],
+        list[tuple[float, float, float, float, str, float]],
+        list[tuple[float, float, float, float, str, float]],
+    ] | None = None
+
+    for g in sorted(candidates):
+        left = [it for it in items if it[2] <= g + _GUTTER_TOL_PT]
+        right = [it for it in items if it[0] >= g - _GUTTER_TOL_PT and it[2] > g + _GUTTER_TOL_PT]
+        crossing = [it for it in items if it[0] < g - _GUTTER_TOL_PT and it[2] > g + _GUTTER_TOL_PT]
+
+        if len(left) < _MIN_COL_LINES or len(right) < _MIN_COL_LINES:
+            continue
+
+        left_y0 = min(it[1] for it in left)
+        left_y1 = max(it[3] for it in left)
+        right_y0 = min(it[1] for it in right)
+        right_y1 = max(it[3] for it in right)
+        overlap_y0 = max(left_y0, right_y0)
+        overlap_y1 = min(left_y1, right_y1)
+        min_height = min(left_y1 - left_y0, right_y1 - right_y0)
+        if min_height <= 0 or (overlap_y1 - overlap_y0) / min_height < _MIN_COL_Y_OVERLAP:
+            continue
+
+        col_y0 = min(left_y0, right_y0)
+        col_y1 = max(left_y1, right_y1)
+        top_band = [it for it in crossing if it[3] <= col_y0 + 12.0]
+        bottom_band = [it for it in crossing if it[1] >= col_y1 - 12.0 and it not in top_band]
+        mid_crossing = [it for it in crossing if it not in top_band and it not in bottom_band]
+
+        # A genuine 2-column body does not have full-width lines woven through its middle.
+        if len(mid_crossing) > 1 or (len(mid_crossing) / max(len(left) + len(right), 1)) > 0.08:
+            continue
+
+        left_width = max(it[2] for it in left) - min(it[0] for it in left)
+        right_width = max(it[2] for it in right) - min(it[0] for it in right)
+        if left_width < page_width * _MIN_COL_WIDTH_RATIO or right_width < page_width * _MIN_COL_WIDTH_RATIO:
+            continue
+
+        left_chars = sum(len(it[4].strip()) for it in left)
+        right_chars = sum(len(it[4].strip()) for it in right)
+        if left_chars < _MIN_COL_CHARS or right_chars < _MIN_COL_CHARS:
+            continue
+
+        # Anti-date-stub guard: right-aligned dates/locations on a 1-column CV
+        # never carry section headings or substantive multi-word prose.
+        right_has_heading = any(is_section_heading(it[4]) for it in right)
+        right_substantive = sum(1 for it in right if _is_substantive_column_line(it[4]))
+        if not right_has_heading and (right_substantive / len(right)) < 0.35:
+            continue
+        left_has_heading = any(is_section_heading(it[4]) for it in left)
+        left_substantive = sum(1 for it in left if _is_substantive_column_line(it[4]))
+        if not left_has_heading and (left_substantive / len(left)) < 0.35:
+            continue
+
+        # Prefer gutters with zero mid-body crossings and balanced substantive coverage.
+        score = (
+            min(left_chars, right_chars)
+            + (200.0 if left_has_heading and right_has_heading else 0.0)
+            - (len(mid_crossing) * 500.0)
+        )
+        if score > best_score:
+            best_score = score
+            # Any single stray mid-crossing item (e.g. a decorative divider) stays with its vertical band.
+            best_split = (top_band, left, right, bottom_band + mid_crossing)
+
+    if best_split is None:
+        return None
+
+    top_band, left_col, right_col, bottom_band = best_split
+    left_ordered = sorted(left_col, key=lambda it: (it[1], it[0]))
+    right_ordered = sorted(right_col, key=lambda it: (it[1], it[0]))
+
+    # When there is no full-width header banner and the left sidebar starts with
+    # a section heading (e.g. CONTACT / SKILLS) while the right main column opens
+    # with the candidate's larger-font Name, read the name-bearing column first
+    # so `parse_contact` and the LLM both see the identity header at line 0.
+    first_col, second_col = left_col, right_col
+    if not top_band and left_ordered and right_ordered:
+        left_top = left_ordered[0]
+        right_top = right_ordered[0]
+        right_leads_with_name = (
+            is_section_heading(left_top[4])
+            and not is_section_heading(right_top[4])
+        ) or (
+            right_top[5] >= left_top[5] * 1.25
+            and not is_section_heading(right_top[4])
+        )
+        if right_leads_with_name:
+            first_col, second_col = right_col, left_col
+
+    sections = [
+        "\n".join(_merge_zone_lines(zone))
+        for zone in (top_band, first_col, second_col, bottom_band)
+        if zone
+    ]
+    return "\n\n".join(sec for sec in sections if sec.strip())
+
+
+def _extract_page_text_pdf(page: object) -> str:
+    """Extract one PyMuPDF page with automatic 2-column de-interleaving."""
+    page_dict = page.get_text("dict")  # type: ignore[attr-defined]
+    items: list[tuple[float, float, float, float, str, float]] = []
+    for block in page_dict.get("blocks", []):
+        if block.get("type") != 0:
+            continue
+        for line in block.get("lines", []):
+            spans = line.get("spans") or []
+            text = "".join(str(s.get("text") or "") for s in spans).strip()
+            if not text:
+                continue
+            bbox = line.get("bbox") or block.get("bbox")
+            if not bbox or len(bbox) < 4:
+                continue
+            max_size = max((float(s.get("size") or 0.0) for s in spans), default=0.0)
+            items.append((float(bbox[0]), float(bbox[1]), float(bbox[2]), float(bbox[3]), text, max_size))
+
+    page_width = float(getattr(getattr(page, "rect", None), "width", 0.0) or 0.0)
+    two_col = _linearize_page_lines(items, page_width)
+    if two_col is not None:
+        return _normalize_extracted_lines(two_col)
+    return _normalize_extracted_lines(page.get_text("text", sort=True))  # type: ignore[attr-defined]
+
+
 def _extract_text_pdf(file_bytes: bytes) -> str:
-    """The PDF's text layer (pymupdf). A PDF that does not open has none."""
+    """The PDF's text layer (pymupdf), layout-aware for both 1- and 2-column CVs."""
     import fitz  # pymupdf
 
     try:
         with fitz.open(stream=file_bytes, filetype="pdf") as doc:
-            pages = [page.get_text("text", sort=True) for page in doc]
+            pages = [_extract_page_text_pdf(page) for page in doc]
     except fitz.FileDataError:  # damaged or truncated in transit
         return ""
-    return "\n\n".join(pages).strip()
+    return "\n\n".join(p for p in pages if p).strip()
 
 
 def _extract_text_plain(file_bytes: bytes) -> str:
@@ -128,13 +351,90 @@ def _extract_text_plain(file_bytes: bytes) -> str:
     return file_bytes.decode("utf-8-sig").strip()
 
 
+def _extract_docx_table(table: object) -> list[str]:
+    """Extract a Word table without duplicating merged cells.
+
+    2-column (or 3-column) page-layout tables (multi-line cells or CV section
+    headings inside columns) are read column-by-column so sidebar and main
+    content never interleave. Standard data tables (e.g. academic grade rows)
+    stay row-by-row.
+    """
+    rows_cells: list[list[tuple[int, str]]] = []
+    max_cols = 0
+    for row in getattr(table, "rows", []):
+        row_items: list[tuple[int, str]] = []
+        seen_row_tcs: set[int] = set()
+        for cell in row.cells:
+            tc_id = id(cell._tc)
+            if tc_id in seen_row_tcs:
+                continue
+            seen_row_tcs.add(tc_id)
+            text = "\n".join(p.text.strip() for p in cell.paragraphs if p.text.strip())
+            row_items.append((tc_id, text))
+        max_cols = max(max_cols, len(row_items))
+        rows_cells.append(row_items)
+
+    if not rows_cells:
+        return []
+
+    is_layout_table = False
+    if 2 <= max_cols <= 3:
+        multiline_or_heading = 0
+        non_empty_cells = 0
+        seen_tcs: set[int] = set()
+        for row_items in rows_cells:
+            for tc_id, text in row_items:
+                if tc_id in seen_tcs or not text:
+                    continue
+                seen_tcs.add(tc_id)
+                non_empty_cells += 1
+                lines = [ln for ln in text.splitlines() if ln.strip()]
+                if len(lines) >= 3 or any(is_section_heading(ln) for ln in lines):
+                    multiline_or_heading += 1
+        is_layout_table = non_empty_cells >= 2 and multiline_or_heading >= 2
+
+    out: list[str] = []
+    seen_emitted: set[int] = set()
+    if is_layout_table:
+        for col_idx in range(max_cols):
+            for row_items in rows_cells:
+                if col_idx >= len(row_items):
+                    continue
+                tc_id, text = row_items[col_idx]
+                if tc_id in seen_emitted or not text:
+                    continue
+                seen_emitted.add(tc_id)
+                out.append(text)
+    else:
+        for row_items in rows_cells:
+            row_parts: list[str] = []
+            for tc_id, text in row_items:
+                if tc_id in seen_emitted or not text:
+                    continue
+                seen_emitted.add(tc_id)
+                row_parts.append(text)
+            if row_parts:
+                out.append(" | ".join(row_parts))
+    return out
+
+
+def _extract_docx_container(container: object) -> list[str]:
+    """Unique non-empty text lines from a Word header or footer container."""
+    parts: list[str] = []
+    for p in getattr(container, "paragraphs", []):
+        if p.text.strip():
+            parts.append(p.text.strip())
+    for table in getattr(container, "tables", []):
+        parts.extend(_extract_docx_table(table))
+    return parts
+
+
 def _extract_text_office(file_bytes: bytes) -> str:
     """Text of an Office package. The bytes decide what it is, not the name.
 
-    A Word package reads paragraphs + tables (python-docx). A PowerPoint package
-    reads its slides: a one-slide CV built in PowerPoint and renamed .docx 500'd
-    the upload on 2026-10-30. Anything else (a spreadsheet) is empty text, which
-    callers already treat as unreadable.
+    A Word package reads headers, body paragraphs, layout-aware tables (column-
+    by-column for 2-column resume tables, row-by-row for grade tables), and
+    footers. A PowerPoint package reads its slides. Anything else is empty text.
     """
     from docx import Document  # lazy import
 
@@ -148,13 +448,26 @@ def _extract_text_office(file_bytes: bytes) -> str:
         doc = Document(io.BytesIO(file_bytes))
     except ValueError:  # python-docx: not a Word package (PackageNotFoundError, or another main part)
         return ""
-    parts: list[str] = [p.text for p in doc.paragraphs if p.text.strip()]
+
+    header_parts: list[str] = []
+    footer_parts: list[str] = []
+    seen_hf: set[str] = set()
+    for section in getattr(doc, "sections", []):
+        for line in _extract_docx_container(getattr(section, "header", None)):
+            if line not in seen_hf:
+                seen_hf.add(line)
+                header_parts.append(line)
+        for line in _extract_docx_container(getattr(section, "footer", None)):
+            if line not in seen_hf:
+                seen_hf.add(line)
+                footer_parts.append(line)
+
+    body_parts: list[str] = [p.text.strip() for p in doc.paragraphs if p.text.strip()]
     for table in doc.tables:
-        for row in table.rows:
-            for cell in row.cells:
-                if cell.text.strip():
-                    parts.append(cell.text.strip())
-    return "\n".join(parts).strip()
+        body_parts.extend(_extract_docx_table(table))
+
+    parts = [*header_parts, *body_parts, *footer_parts]
+    return _normalize_extracted_lines("\n".join(parts))
 
 
 _DECK_MAIN_PART = "ppt/presentation.xml"

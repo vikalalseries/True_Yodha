@@ -29,16 +29,23 @@ import re
 _SECTION_WORDS = {
     "experience", "work experience", "professional experience", "employment",
     "employment history", "work history", "career history",
-    "education", "academic background", "qualifications",
+    "education", "academic background", "academic profile", "qualifications",
     "skills", "technical skills", "core skills", "key skills", "competencies",
+    "core competencies",
     "projects", "personal projects", "academic projects",
     "certifications", "certificates", "licenses",
-    "summary", "professional summary", "profile", "objective", "about",
-    "achievements", "awards", "honors", "honours", "publications",
+    "summary", "professional summary", "career summary", "executive summary",
+    "profile", "professional profile", "objective", "career objective", "about",
+    "achievements", "key achievements", "awards", "awards and achievements",
+    "honors", "honours", "publications", "positions of responsibility",
+    "extra curricular activities", "extracurricular activities",
+    "contact", "contact details", "contact info", "contact information",
+    "personal details", "personal information",
     "interests", "hobbies", "languages", "references", "volunteering",
 }
 
 _MAX_HEADER_LINES = 12  # a header longer than this is not a header
+_MAX_FOOTER_LINES = 8   # Indian B-school / Word templates often place contact in the footer
 
 _EMAIL = re.compile(r"(?i)(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+(?![\w.-])")
 _LINKEDIN = re.compile(r"(?i)\b(?:https?://)?(?:[\w-]+\.)?linkedin\.com/[^\s|·•,]+")
@@ -47,6 +54,8 @@ _URL = re.compile(r"(?i)\bhttps?://[^\s|·•,]+|\b(?:www\.)[^\s|·•,]+")
 # matches dates and metric triples, which is exactly the bug this replaces.
 PHONE_CANDIDATE = re.compile(r"(?<!\w)(\+?\(?\d[\d\s().-]{6,17}\d)(?!\w)")
 _DMY_DATE = re.compile(r"^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}$")
+_YMD_DATE = re.compile(r"^(?:19|20)\d{2}[-/.]\d{1,2}[-/.]\d{1,2}$")
+_DEMOGRAPHIC_LINE = re.compile(r"(?i)^(?:female|male|gender|dob|date of birth|d\.?o\.?b\.?)\b")
 _YEARISH = re.compile(r"\b(?:19|20)\d{2}\b")
 _DELIMITERS = re.compile(r"\s*[|·•‧∙]\s*|\s+[–—]\s+")
 # Starts with a letter and holds no digits. Unicode-aware, so "José Álvarez" and
@@ -62,25 +71,27 @@ _LOCATION_SHAPE = re.compile(r"^[^\d]{2,40}$")
 def looks_like_phone(token: str) -> bool:
     """True only for a real phone-shaped token.
 
-    Rejects the two false positives that made the previous loose pattern eat CV
-    content: `dd-mm-yyyy` dates and space-separated metric triples
-    (`250 500 1200`). A phone has 7–15 digits and is not a date.
+    Rejects dates (`dd-mm-yyyy`, `yyyy-mm-dd`, and letter-spaced DOBs like
+    `1 9 9 7 - 0 1 - 27`) and space-separated metric triples (`250 500 1200`).
+    A phone has 7–15 digits and is not a date.
     """
     tok = token.strip()
-    if _DMY_DATE.match(tok):
+    compact = re.sub(r"\s+", "", tok)
+    if _DMY_DATE.match(compact) or _YMD_DATE.match(compact):
         return False
-    if len(_YEARISH.findall(tok)) >= 2:
+    if len(_YEARISH.findall(tok)) >= 2 or len(_YEARISH.findall(compact)) >= 2:
         return False
     digits = re.sub(r"\D", "", tok)
     if not 7 <= len(digits) <= 15:
         return False
-    # A bare digit run of exactly a year, or several years in a row, is a date.
-    return not (len(digits) == 8 and _YEARISH.search(tok) and "-" in tok)
+    # A bare digit run of exactly 8 digits containing a 4-digit year and a
+    # date separator is a DOB/date, never a phone number.
+    return not (len(digits) == 8 and _YEARISH.search(compact) and any(sep in compact for sep in ("-", "/", ".")))
 
 
 # A phone written unambiguously: country code, parenthesised area code, or
 # punctuated groups. Metrics are written with spaces, never with these.
-_PHONE_LABEL = re.compile(r"(?i)(?:phone|tel|telephone|mob|mobile|cell|contact|whatsapp)\W{0,3}$")
+_PHONE_LABEL = re.compile(r"(?i)(?:phone|tel|telephone|mob|mobile|cell|contact|whatsapp|\bm|\bp)\W{0,3}$")
 
 
 def is_unambiguous_phone(token: str, preceding: str = "") -> bool:
@@ -121,10 +132,17 @@ def find_phone(text: str, *, strict: bool = False) -> str:
 
 def is_section_heading(line: str) -> bool:
     """True when `line` reads as a CV section heading rather than content."""
-    stripped = line.strip().strip(":").strip()
-    if not stripped or len(stripped) > 40:
+    stripped = despace_letters(line).strip().strip(":").strip()
+    if not stripped or len(stripped) > 48:
         return False
-    return re.sub(r"[^a-z ]", "", stripped.lower()).strip() in _SECTION_WORDS
+    cleaned = re.sub(r"\s+", " ", re.sub(r"[^a-z ]", " ", stripped.lower())).strip()
+    return cleaned in _SECTION_WORDS
+
+
+def footer_lines(text: str, max_lines: int = _MAX_FOOTER_LINES) -> list[str]:
+    """Trailing non-empty lines of the CV (where B-school/Word templates often place contact info)."""
+    non_empty = [raw.strip() for raw in (text or "").splitlines() if raw.strip()]
+    return non_empty[-max_lines:] if non_empty else []
 
 
 def header_lines(text: str) -> list[str]:
@@ -173,12 +191,19 @@ def _name_candidate(segment: str) -> str:
 def despace_letters(line: str) -> str:
     """Rejoin a letter-spaced heading: `S H R U T I  P A T H A K` → `SHRUTI PATHAK`.
 
-    PDF extraction reproduces tracked-out display type one character per token.
-    Real prod data: a CV whose name was set this way parsed as 12 "words", was
-    rejected as a name, and the scan fell through to a tagline fragment.
+    PDF extraction reproduces tracked-out display type one character per token
+    (and occasionally pairs two glyphs like `F EM A L E` or `W O R K  E X P E R I E N C E - 1`).
+    Only rejoins when ≥70% of tokens are single characters (at least 4 single
+    letters) and no alphabetic token exceeds 2 chars, so ordinary prose is untouched.
     """
     tokens = line.split()
-    if len(tokens) < 4 or not all(len(t) == 1 for t in tokens):
+    if len(tokens) < 4:
+        return line
+    if not all(len(t) <= 2 or not t.isalpha() for t in tokens):
+        return line
+    single_alpha = sum(1 for t in tokens if len(t) == 1 and t.isalpha())
+    single_any = sum(1 for t in tokens if len(t) == 1)
+    if single_alpha < 4 or (single_any / len(tokens)) < 0.70:
         return line
     # Two or more spaces separate words; single spaces separate letters.
     return " ".join("".join(word.split()) for word in re.split(r"\s{2,}", line.strip()))
@@ -193,21 +218,47 @@ def _looks_like_location(segment: str) -> bool:
 def parse_contact(raw_text: str) -> dict[str, str]:
     """Extract the contact block from raw CV text.
 
+    Header lines are scanned first. When email, LinkedIn, or phone are absent
+    from the top header (e.g. IIM/B-school footers or 2-column sidebars), falls
+    back to footer lines and then strict full-document scanning so contact
+    identity is never silently dropped while body metrics stay safe.
+
     Returns every key always; a field we cannot read verbatim is "". Callers
     fall back to the profile name — which only works because this never returns
     a placeholder.
     """
     empty = {"name": "", "title": "", "email": "", "phone": "", "location": "", "linkedin": ""}
-    lines = header_lines(raw_text or "")
-    if not lines:
-        return empty
+    text = raw_text or ""
+    lines = header_lines(text)
 
     window = "\n".join(lines)
-    email_match = _EMAIL.search(window)
-    linkedin_match = _LINKEDIN.search(window)
+    email_match = _EMAIL.search(window) if window else None
+    linkedin_match = _LINKEDIN.search(window) if window else None
     email = email_match.group(0) if email_match else ""
     linkedin = linkedin_match.group(0) if linkedin_match else ""
-    phone = find_phone(window)
+    phone = find_phone(window) if window else ""
+
+    # Footer & sidebar fallback for direct identifiers missing from the top header.
+    if not (email and linkedin and phone):
+        footer_window = "\n".join(footer_lines(text))
+        for fallback_window in (footer_window, text):
+            if not fallback_window:
+                continue
+            if not email:
+                m = _EMAIL.search(fallback_window)
+                if m:
+                    email = m.group(0)
+            if not linkedin:
+                m = _LINKEDIN.search(fallback_window)
+                if m:
+                    linkedin = m.group(0)
+            if not phone:
+                phone = find_phone(fallback_window, strict=True)
+            if email and linkedin and phone:
+                break
+
+    if not lines:
+        return {**empty, "email": email, "phone": phone, "linkedin": linkedin}
 
     # The name sits on the first header line, alone or ahead of the contact
     # details. Splitting *every* header line on delimiters and taking the first
@@ -223,7 +274,7 @@ def parse_contact(raw_text: str) -> dict[str, str]:
         candidates = _segments(line)[:1] if index == 0 else [line]
         for segment in candidates:
             candidate = _name_candidate(despace_letters(segment))
-            if candidate:
+            if candidate and not _DEMOGRAPHIC_LINE.match(candidate):
                 name, name_line_index = candidate, index
                 break
         if name:
@@ -234,23 +285,33 @@ def parse_contact(raw_text: str) -> dict[str, str]:
     location = ""
     for line in lines:
         for segment in _segments(line):
-            if segment != name and not has_direct_identifier(segment) and _looks_like_location(segment):
+            cleaned_seg = despace_letters(segment)
+            if (
+                segment != name
+                and cleaned_seg != name
+                and not _DEMOGRAPHIC_LINE.match(cleaned_seg)
+                and not has_direct_identifier(segment)
+                and _looks_like_location(segment)
+            ):
                 location = segment
                 break
         if location:
             break
 
     # The line under the name is the headline/current role, unless it is the
-    # location we just read.
+    # location, a demographic/DOB line, or an identifier we just read.
     title = ""
     if 0 <= name_line_index < len(lines) - 1:
         nxt = lines[name_line_index + 1]
         segments = _segments(nxt)
         first = segments[0] if segments else ""
+        cleaned_first = despace_letters(first)
         if (
             first
             and first != location
             and not _looks_like_location(first)
+            and not _DEMOGRAPHIC_LINE.match(cleaned_first)
+            and not _YMD_DATE.search(re.sub(r"\s+", "", cleaned_first))
             and not has_direct_identifier(nxt)
             and len(first) <= 80
             and not is_section_heading(first)

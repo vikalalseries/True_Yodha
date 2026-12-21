@@ -20,6 +20,7 @@ import re
 from typing import Any
 
 from app.services.cv_contact import (
+    despace_letters,
     has_direct_identifier,
     header_lines,
     PHONE_CANDIDATE,
@@ -161,8 +162,17 @@ def sanitize_cv_text_for_ai(text: str, *, ledger: dict[str, str] | None = None) 
         if seen < header_len and line:
             seen += 1
             # An identifier line carries nothing the extractor needs. The name
-            # line goes too — it is read locally, never sent.
-            if has_direct_identifier(line) or (name and line.startswith(name) and len(line) <= len(name) + 2):
+            # line goes too — it is read locally, never sent. Compare despaced
+            # text too so tracked-out names (`S H R U T I  P A T H A K`) never leak.
+            despaced = despace_letters(line)
+            is_name_line = bool(
+                name
+                and (
+                    (line.startswith(name) and len(line) <= len(name) + 2)
+                    or (despaced.startswith(name) and len(despaced) <= len(name) + 2)
+                )
+            )
+            if has_direct_identifier(line) or is_name_line:
                 continue
         kept.append(raw)
     return redact_personal_data_text("\n".join(kept), ledger=ledger)

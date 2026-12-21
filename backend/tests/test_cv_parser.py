@@ -625,3 +625,170 @@ def test_a_real_docx_still_yields_its_paragraphs() -> None:
 def test_an_unknown_file_type_is_still_refused() -> None:
     with pytest.raises(ValueError, match="Unsupported file_type"):
         cv_parser.extract_raw_text(b"x", "rtf")
+
+
+# ── Layout-aware 2-column PDF & DOCX extraction ───────────────────────────────
+
+
+def _build_pdf(draw_fn) -> bytes:
+    import fitz
+
+    doc = fitz.open()
+    page = doc.new_page(width=595, height=842)  # A4
+    draw_fn(page)
+    data = doc.tobytes()
+    doc.close()
+    return data
+
+
+def test_two_column_pdf_with_top_banner_does_not_interleave_columns() -> None:
+    """Canva / Novoresume layout: full-width Name banner, left sidebar (Skills +
+    Contact), right main column (Experience). Previously `sort=True` scrambled
+    left sidebar lines right into the middle of experience bullets."""
+
+    def draw(page) -> None:
+        # Full-width top banner spanning across the gutter
+        page.insert_text((40, 50), "PRIYA SHARMA  |  SUPPLY CHAIN & OPERATIONS LEADER  |  MUMBAI, INDIA", fontsize=14)
+        # Left sidebar (x=40..190)
+        left_lines = [
+            "CONTACT",
+            "priya.sharma@example.com",
+            "+91 98201-55443",
+            "linkedin.com/in/priya-sharma",
+            "SKILLS",
+            "Demand Planning & S&OP",
+            "Inventory Optimization",
+            "SQL, PowerBI, Advanced Excel",
+            "EDUCATION",
+            "MBA Operations, SPJIMR Mumbai",
+        ]
+        for idx, line in enumerate(left_lines):
+            page.insert_text((40, 120 + idx * 24), line, fontsize=10)
+
+        # Right main column (x=230..555) overlapping vertically with left sidebar
+        right_lines = [
+            "WORK EXPERIENCE",
+            "Senior Supply Planning Manager, Consumer Goods Co",
+            "Owned national demand forecasting across 180 SKUs and 22 depots.",
+            "Cut stockouts by 31% and reduced dark-store replenishment lead time by 18%.",
+            "Operations Program Manager, Quick Commerce Ltd",
+            "Launched 14 Mumbai dark stores ahead of schedule with 98.4% OTIF fill rate.",
+            "Built automated daily SLA tracking dashboards in SQL and PowerBI.",
+        ]
+        for idx, line in enumerate(right_lines):
+            page.insert_text((230, 120 + idx * 24), line, fontsize=10)
+
+    text = cv_parser.extract_raw_text(_build_pdf(draw), "pdf")
+    # Every left-sidebar item must appear as one coherent block BEFORE right-column experience
+    assert text.index("MBA Operations, SPJIMR Mumbai") < text.index("WORK EXPERIENCE")
+    assert text.index("WORK EXPERIENCE") < text.index("Owned national demand forecasting")
+    assert text.index("Owned national demand forecasting") < text.index("Launched 14 Mumbai dark stores")
+
+    contact = cv_parser.parse_contact(text)
+    assert contact["name"] == "PRIYA SHARMA"
+    assert contact["email"] == "priya.sharma@example.com"
+    assert contact["phone"] == "+91 98201-55443"
+    assert contact["linkedin"] == "linkedin.com/in/priya-sharma"
+
+
+def test_two_column_pdf_with_left_sidebar_and_right_name_leads_with_name() -> None:
+    """Left narrow sidebar opens with CONTACT/SKILLS while right wide column
+    opens with the candidate's larger-font Name and Experience."""
+
+    def draw(page) -> None:
+        left_lines = [
+            "CONTACT",
+            "rohan.mehta@example.com",
+            "+91 9988776655",
+            "SKILLS",
+            "Supply Chain Analytics",
+            "Procurement & Vendor Ops",
+            "Tableau, Python, SQL",
+        ]
+        for idx, line in enumerate(left_lines):
+            page.insert_text((36, 70 + idx * 24), line, fontsize=10)
+
+        page.insert_text((225, 70), "ROHAN MEHTA", fontsize=20)
+        page.insert_text((225, 96), "Operations & Strategy Manager", fontsize=11)
+        right_lines = [
+            "EXPERIENCE",
+            "Manager - Logistics Planning, Retail Corp",
+            "Optimized middle-mile fleet routing across 12 regional distribution hubs.",
+            "Reduced freight cost per unit by 14% while improving next-day delivery SLA.",
+            "Analyst - Supply Operations, Consulting Firm",
+            "Designed inventory safety-stock model for FMCG client across 40 warehouses.",
+        ]
+        for idx, line in enumerate(right_lines):
+            page.insert_text((225, 130 + idx * 24), line, fontsize=10)
+
+    text = cv_parser.extract_raw_text(_build_pdf(draw), "pdf")
+    # Right column (name-bearing) should come before the left sidebar so line 0 is the name
+    assert text.splitlines()[0].strip() == "ROHAN MEHTA"
+    assert text.index("Designed inventory safety-stock model") < text.index("CONTACT")
+
+    contact = cv_parser.parse_contact(text)
+    assert contact["name"] == "ROHAN MEHTA"
+    assert contact["title"] == "Operations & Strategy Manager"
+    assert contact["email"] == "rohan.mehta@example.com"
+    assert contact["phone"] == "+91 9988776655"
+
+
+def test_single_column_pdf_with_right_aligned_dates_stays_single_column() -> None:
+    """Harvard / IIM 1-column CVs right-align dates next to company titles.
+    Layout detection MUST NOT split those dates into a separate second column."""
+
+    def draw(page) -> None:
+        page.insert_text((40, 50), "ANANYA RAO", fontsize=16)
+        page.insert_text((40, 72), "ananya.rao@example.com | +91 9811122233 | Mumbai, India", fontsize=10)
+        page.insert_text((40, 110), "EXPERIENCE", fontsize=12)
+        page.insert_text((40, 135), "Capgemini Technology Services - Manager", fontsize=10)
+        page.insert_text((455, 135), "Jul 2024 - Present", fontsize=10)
+        page.insert_text((40, 155), "Led end-to-end growth strategy across four cross-functional teams in Europe and India.", fontsize=10)
+        page.insert_text((40, 185), "Larsen & Toubro Technology Services - Systems Engineer", fontsize=10)
+        page.insert_text((455, 185), "Jun 2019 - Apr 2022", fontsize=10)
+        page.insert_text((40, 205), "Delivered embedded automotive projects for three Fortune 500 OEM accounts.", fontsize=10)
+        page.insert_text((40, 240), "EDUCATION", fontsize=12)
+        page.insert_text((40, 265), "Indian Institute of Management Kozhikode - MBA", fontsize=10)
+        page.insert_text((455, 265), "2022 - 2024", fontsize=10)
+
+    text = cv_parser.extract_raw_text(_build_pdf(draw), "pdf")
+    # Dates must remain next to their corresponding role/degree, not moved to the end
+    assert text.index("Capgemini Technology Services") < text.index("Jul 2024 - Present") < text.index("Larsen & Toubro")
+    assert text.index("Larsen & Toubro") < text.index("Jun 2019 - Apr 2022") < text.index("EDUCATION")
+
+
+def test_docx_extracts_header_footer_and_two_column_layout_table() -> None:
+    """Word CVs often keep contact info in document headers/footers and lay out
+    the body in a 2-column borderless table."""
+    import io
+
+    from docx import Document
+
+    doc = Document()
+    doc.sections[0].header.paragraphs[0].text = "MEERA NAIR"
+    doc.sections[0].footer.paragraphs[0].text = "Email: meera.nair@example.com | Phone: +91 9845012345"
+
+    table = doc.add_table(rows=1, cols=2)
+    left_cell = table.cell(0, 0)
+    left_cell.text = "SKILLS\nDemand Planning\nInventory Control\nSQL & PowerBI"
+    right_cell = table.cell(0, 1)
+    right_cell.text = (
+        "EXPERIENCE\n"
+        "Supply Chain Lead, FMCG Co\n"
+        "Improved forecast accuracy by 19% across 6 regions.\n"
+        "Reduced warehousing cost by 12%."
+    )
+
+    buf = io.BytesIO()
+    doc.save(buf)
+
+    text = cv_parser.extract_raw_text(buf.getvalue(), "docx")
+    assert "MEERA NAIR" in text
+    assert "meera.nair@example.com" in text
+    assert text.index("SQL & PowerBI") < text.index("EXPERIENCE")
+
+    contact = cv_parser.parse_contact(text)
+    assert contact["name"] == "MEERA NAIR"
+    assert contact["email"] == "meera.nair@example.com"
+    assert contact["phone"] == "+91 9845012345"
+

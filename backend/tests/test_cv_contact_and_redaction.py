@@ -184,3 +184,79 @@ def test_without_a_ledger_tokens_stay_fixed():
 
 def test_a_token_the_ledger_does_not_hold_is_left_for_the_gate():
     assert restore_redactions("see [REDACTED_EMAIL_9]", {}) == "see [REDACTED_EMAIL_9]"
+
+
+# ── Footer contacts, spaced DOBs, and 2-column sidebar contacts ───────────────
+
+def test_spaced_dob_is_rejected_and_footer_contacts_are_extracted():
+    """Indian B-school 1-page templates put DOB near the top and email/phone/
+    LinkedIn in the bottom footer. Previously DOB landed in `phone` and the
+    real footer contact details were dropped."""
+    iim_cv = (
+        "NAMITHA  SURESH\n"
+        "F EM A L E  , 1 9 9 7 - 0 1 - 27\n"
+        "MBA, Batch 22-24\n"
+        "\n"
+        "W O R K  E X P E R I E N C E - 1\n"
+        "Capgemini Technology Services\n"
+        "Manager - General Management\n"
+        "Led a unified ABM strategy across 10+ global markets.\n"
+        "\n"
+        "A C A D E M I C  P R O F I L E\n"
+        "MBA, Indian Institute of Management Kozhikode, 2022-24\n"
+        "\n"
+        "Email: namithas26@iimklive.com\n"
+        "https://in.linkedin.com/in/namithasuresh0\n"
+        "Phone: +91 8197305617\n"
+    )
+    contact = parse_contact(iim_cv)
+    assert contact["name"] == "NAMITHA SURESH"
+    assert contact["email"] == "namithas26@iimklive.com"
+    assert contact["phone"] == "+91 8197305617"
+    assert contact["linkedin"] == "https://in.linkedin.com/in/namithasuresh0"
+    assert contact["title"] == ""
+
+    assert not looks_like_phone("1 9 9 7 - 0 1 - 27")
+    assert not looks_like_phone("1997-01-27")
+
+    sent = sanitize_cv_text_for_ai(iim_cv)
+    assert "namithas26@iimklive.com" not in sent
+    assert "8197305617" not in sent
+    assert "namithasuresh0" not in sent
+    assert "Capgemini Technology Services" in sent
+
+
+def test_letter_spaced_name_never_leaks_on_outbound_redaction():
+    cv = (
+        "S H R U T I  P A T H A K\n"
+        "Strategy Lead\n"
+        "shruti@x.com\n\n"
+        "EXPERIENCE\nAnalyst, Acme"
+    )
+    sent = sanitize_cv_text_for_ai(cv)
+    assert "S H R U T I" not in sent
+    assert "SHRUTI PATHAK" not in sent
+    assert "Strategy Lead" in sent
+
+
+def test_sidebar_contact_mid_document_is_found_without_eating_metrics():
+    two_col_linearized = (
+        "JANE DOE\n"
+        "Supply Chain Manager\n\n"
+        "EXPERIENCE\n"
+        "Operations Lead, Acme Corp\n"
+        "Managed 250 500 1200 daily shipments across 14 hubs.\n\n"
+        "CONTACT\n"
+        "jane.doe@example.com\n"
+        "Mobile: +91 9820112233\n"
+        "linkedin.com/in/jane-doe-scm\n\n"
+        "SKILLS\n"
+        "Demand Planning, S&OP, SQL\n"
+    )
+    contact = parse_contact(two_col_linearized)
+    assert contact["name"] == "JANE DOE"
+    assert contact["title"] == "Supply Chain Manager"
+    assert contact["email"] == "jane.doe@example.com"
+    assert contact["phone"] == "+91 9820112233"
+    assert contact["linkedin"] == "linkedin.com/in/jane-doe-scm"
+
