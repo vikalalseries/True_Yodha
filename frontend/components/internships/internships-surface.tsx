@@ -7,11 +7,13 @@ import { dataKeys } from "@/lib/domain-data"
 import { FeedCard } from "@/components/jobs/feed-card"
 import { feedDataFromFeedItem } from "@/lib/jobs/card-view"
 import { applyLinkAttrs, cvForRolePath, resolveApplyTarget } from "@/lib/jobs/apply-transport"
-import { useAuth } from "@/lib/hooks/use-auth"
+import { useSession } from "@/lib/hooks/use-auth"
 import "./internships.css"
 
 export function InternshipsSurface() {
-  const { token } = useAuth()
+  // Passive read: /internships is public, and useAuth would bounce a logged-out
+  // visitor to /login. The token only personalises the feed when there is one.
+  const { token } = useSession()
   const { data, isLoading, isError } = useQuery({
     queryKey: dataKeys.internships("all"),
     queryFn: () => jobs.internships({ token: token ?? undefined }),
