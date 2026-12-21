@@ -22,6 +22,13 @@ export interface OpenJobCv {
   sectionOrder: string[]
   footerMarkHidden: boolean
   save: (cv: CVStructured) => Promise<void>
+  /** Tailor with Mentor: show or hide CV lines on this job's document. */
+  setItemsHidden: (iids: string[], hide: boolean) => void
+  /** Tailor with Mentor wrote a version: open it. */
+  onTailored: (versionId: number) => void
+  /** `?mentor=1` / `?gaps=1`: a link asked for Mentor to open on arrival. */
+  mentorRequested: boolean
+  gapsRequested: { focus: string | null } | null
 }
 
 export async function writeOpenDocument(

@@ -89,6 +89,7 @@
   mask-image: linear-gradient(to bottom, #000 78%, transparent 100%);
 }
 
+.tm-mcv-tailor { width: 100%; margin-top: 12px; }
 .tm-mcv-hub-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
