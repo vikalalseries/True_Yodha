@@ -665,7 +665,7 @@ export function NewReport({
             style={canSubmit ? { background: c.color, borderColor: c.color, color: "var(--tm-interactive-fg)", boxShadow: `0 0 18px ${c.color}66` } : undefined}
           >
             {mutation.isPending ? "Sending" : c.submitVerb}
-            <span aria-hidden="true">→</span>
+            {!mutation.isPending && <span aria-hidden="true">→</span>}
           </Button>
         </div>
       </div>
