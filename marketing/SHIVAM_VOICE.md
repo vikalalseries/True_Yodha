@@ -83,9 +83,9 @@ reason, and rules 5 to 7 above.
 already written in their voice, so referring takes one paste. It says only what
 the CV cannot, and the numbers stay in the CV (Shivam, 2026-12-21). Shape: "I'm
 referring Shivam for <role>. <How we know each other>." A shared history is
-written as "we", two people who worked toward the same goal: "We worked together
-in the Manfest-Varchasva operations team", never "I worked in his team" or "he
-was my senior" (Shivam, 2026-12-21). Then why this move, in
+written as "we", two people who worked toward the same goal: "He was my senior,
+and we ran the fest's treasury and operations together", never "I worked in his
+team" (Shivam, 2026-12-21). Seniority can stay as a fact; the work is shared. Then why this move, in
 his words. Then the one thing that sets him apart, as a judgement, not a list.
 Then one thing they saw him do with their own eyes, which he confirms before it
 goes. Then "I'd strongly recommend him. Happy to share more." It goes as its own
