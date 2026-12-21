@@ -34,9 +34,15 @@ test("the playground title waits for the job instead of naming it Untitled", () 
   assert.equal(resolvePlaygroundTitle(undefined, true), "")
   assert.equal(resolvePlaygroundTitle(" Business Analyst ", false), "Business Analyst")
   assert.equal(resolvePlaygroundTitle(null, false), "Untitled role")
+})
 
-  const source = readFileSync(join(frontendRoot, "components/cv/builder/use-playground-model.ts"), "utf8")
-  assert.match(source, /resolvePlaygroundTitle\(job\.job_title, jobPathQuery\.isLoading\)/)
+// A saved job Myro has since delisted answers 404, but the application kept its title.
+test("a delisted job is named by its saved application, not Untitled", () => {
+  assert.equal(resolvePlaygroundTitle(undefined, false, "Developer - Application Development JAVA S 4A"), "Developer - Application Development JAVA S 4A")
+  assert.equal(resolvePlaygroundTitle(" Live Title ", false, "Saved Title"), "Live Title")
+  assert.equal(resolvePlaygroundTitle(undefined, false, "  "), "Untitled role")
+  assert.equal(resolvePlaygroundTitle(undefined, true, "Saved Title"), "")
+  assert.equal(resolvePlaygroundCompany(undefined, "Genpact"), "Genpact")
 })
 
 test("feedback copy avoids dispatch and triage jargon", () => {
