@@ -57,9 +57,9 @@ holds everything the referral form needs, so referring takes two minutes:
   file tells the reader it was made for them; a neutral name lets it travel.
 - The apply link again, and the email address the application sits under.
 - The "why refer" note already written in their voice, sent as a message of
-  its own: how they know him, what he does today with its numbers, and one
-  thing they saw him do. Shape: [SHIVAM_VOICE.md](SHIVAM_VOICE.md), "The note
-  they paste".
+  its own. It carries only what the CV cannot: how they know him, why this
+  move, and one thing they saw him do. Shape: [SHIVAM_VOICE.md](SHIVAM_VOICE.md),
+  "The note they paste".
 
 Someone who has already offered to refer gets the link and the CV together.
 
