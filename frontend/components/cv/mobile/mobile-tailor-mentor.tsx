@@ -48,6 +48,7 @@ export function MobileTailorMentor({ token, cv, profile, allVersions, job }: {
     closableGaps: gapCount,
     mentorRequested: job.mentorRequested,
     gapsRequested: job.gapsRequested,
+    autoOpen: false,
   })
 
   // The tailored CV is a cv_versions row for this job; until that read settles

@@ -6,6 +6,11 @@
 
 ---
 
+## 2026-12-21 — Closed: `L2` Find the Job (`/market`) & Visual-Check Backlog Holds Retired
+
+- **Visual-check holds retired (Shivam, 2026-12-21):** removed all pending desktop/375px screenshot-proof holds from `BACKLOG.md` (`L1`, `L2`, `L3`, `L4`, `L5`); Shivam tests the live platform directly and reports feedback.
+- **`L2` Find the Job (`/market`) closed:** above-the-fold first card (`#364`, 301px desktop / 386px phone), `Saved` 375px 2×2 buttons, `VirtualFeed` height, `FD3` cache invalidation, `#75` Title Filter, `#363` replaced-CV `/market` handoff, `$0`-LLM 3-tier deterministic arrival feed (`ADR-0027` amended 2026-12-14), shell-wide `BackgroundWorkStrip` + `<PreflightGate>`, `#73 (2)` internship pile personalization (`#368`), provenance `"Listings tracked"` (`#384`), public `/internships` passive session (`#385`), and post-auth return to internship role (`#386` + `internship-role-return.ts`) all live on `main`.
+
 ## 2026-12-18 — Parked: Google Play Store Launch (`G1` / `#61 S8–S9`)
 
 Shivam paused the Google Play Store launch before paying the $25 registration fee: no Play Store spend until Myro generates revenue first. Everything already built stays intact at ₹0 carrying cost so Play Store launch can resume in minutes once revenue lands:

@@ -49,6 +49,9 @@ export function useTailorLanding(opts: {
   /** `?gaps=1[&focus=…]`: a Preparation room's step 1 asked for the gaps
    *  session itself (ONE_PREP P6) — the same session, a second door. */
   gapsRequested?: { focus: string | null } | null
+  /** Auto-open Mentor once on first visit to an untailored job (desktop default).
+   *  Phones pass false so Tailor with Mentor stays strictly tap-to-open. */
+  autoOpen?: boolean
 }) {
   const weaveGet = useQuery({
     queryKey: ["cv-weave", opts.jobId],
@@ -86,12 +89,13 @@ export function useTailorLanding(opts: {
     setRecoordinate(false)
     setOverlay("gaps")
   }, [gapsFocus, scoreKnown])
+  const allowAutoOpen = opts.autoOpen ?? true
   useEffect(() => {
     // A gaps link owns the landing, even while it waits for the score.
     if (mentorOpened.current || !ready || gapsFocus !== undefined) return
     // A link asked for Mentor, or this job's CV was never tailored and this
     // person has not been shown it here yet (tailor-order autoOpens).
-    const auto = !opts.mentorRequested && autoOpens(facts, seenAuto(opts.jobId))
+    const auto = allowAutoOpen && !opts.mentorRequested && autoOpens(facts, seenAuto(opts.jobId))
     if (!opts.mentorRequested && !auto) return
     mentorOpened.current = true
     if (auto) markAuto(opts.jobId)
@@ -101,7 +105,7 @@ export function useTailorLanding(opts: {
     const next = opts.mentorRequested ? "weave" : overlayFor(step)
     if (next) emitLoopStep(opts.token, "mentor_opened", opts.jobId, auto ? "auto" : "link")
     setOverlay(next)
-  }, [opts.mentorRequested, ready, gapsFocus, step, facts, opts.token, opts.jobId])
+  }, [allowAutoOpen, opts.mentorRequested, ready, gapsFocus, step, facts, opts.token, opts.jobId])
 
   const weaveOpens = weaveGet.isSuccess && !(facts.proposal === "current" && facts.acceptComplete)
   const tailored = Boolean(weaveGet.isSuccess && facts.proposal === "current" && facts.acceptComplete)

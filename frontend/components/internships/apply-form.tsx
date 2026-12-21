@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -13,15 +13,21 @@ import { FeedCard } from "@/components/jobs/feed-card"
 import { feedDataFromFeedItem } from "@/lib/jobs/card-view"
 import { applyLinkAttrs, cvForRolePath, resolveApplyTarget } from "@/lib/jobs/apply-transport"
 import { listingVenueOf } from "@/lib/jobs/card-logistics"
-import { loginRedirectTarget, useAuth } from "@/lib/hooks/use-auth"
+import { loginRedirectTarget, useSession } from "@/lib/hooks/use-auth"
+import { clearInternshipRoleReturn, stashInternshipRoleReturn } from "@/lib/internship-role-return"
 import { HOSTED_FOR_YOU_KEY } from "./hosted-band"
 import { YearsAsk } from "./years-ask"
 import "./internships.css"
 
 export function InternshipApplyForm({ jobId }: { jobId: string }) {
-  const { token } = useAuth()
+  // Passive session read so a signed-out visitor can see the role before signing
+  // in; pressing Apply carries this role through auth via internship-role-return.
+  const { token } = useSession()
   const router = useRouter()
   const queryClient = useQueryClient()
+  useEffect(() => {
+    if (token) clearInternshipRoleReturn()
+  }, [token])
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const [sentAt, setSentAt] = useState<string | null>(null)
@@ -57,6 +63,7 @@ export function InternshipApplyForm({ jobId }: { jobId: string }) {
 
   async function submit() {
     if (!token) {
+      stashInternshipRoleReturn({ kind: "apply", jobId })
       router.push(loginRedirectTarget())
       return
     }

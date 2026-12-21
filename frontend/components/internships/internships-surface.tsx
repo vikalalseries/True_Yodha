@@ -8,6 +8,7 @@ import { FeedCard } from "@/components/jobs/feed-card"
 import { feedDataFromFeedItem } from "@/lib/jobs/card-view"
 import { applyLinkAttrs, cvForRolePath, resolveApplyTarget } from "@/lib/jobs/apply-transport"
 import { useSession } from "@/lib/hooks/use-auth"
+import { stashInternshipRoleReturn } from "@/lib/internship-role-return"
 import "./internships.css"
 
 export function InternshipsSurface() {
@@ -57,11 +58,26 @@ export function InternshipsSurface() {
                 variant="row"
                 actions={target.kind === "hosted" ? (
                   <span className="intern-actions" style={{ margin: 0 }}>
-                    <a href={cvForRolePath(job.job_id)} className="intern-submit" style={{ display: "inline-flex", alignItems: "center", padding: "0 14px", textDecoration: "none" }}>
+                    <a
+                      href={cvForRolePath(job.job_id)}
+                      className="intern-submit"
+                      style={{ display: "inline-flex", alignItems: "center", padding: "0 14px", textDecoration: "none" }}
+                      onClick={() => {
+                        if (!token) stashInternshipRoleReturn({ kind: "cv", jobId: job.job_id })
+                      }}
+                    >
                       CV for this role
                     </a>
                     {attrs.href ? (
-                      <a {...attrs} className="intern-secondary">{target.actionLabel}</a>
+                      <a
+                        {...attrs}
+                        className="intern-secondary"
+                        onClick={() => {
+                          if (!token) stashInternshipRoleReturn({ kind: "apply", jobId: job.job_id })
+                        }}
+                      >
+                        {target.actionLabel}
+                      </a>
                     ) : null}
                   </span>
                 ) : attrs.href && target.actionLabel ? (

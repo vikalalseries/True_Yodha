@@ -20,6 +20,7 @@ import { readPendingExtensionConnect } from "@/lib/extension-connect-stash"
 import { hasPendingJobSaveClaim } from "@/lib/anon-job-stash"
 import { hasAccountDeletionReturn } from "@/lib/account-deletion-return"
 import { hasRecruiterReturn } from "@/lib/internship-post-stash"
+import { readInternshipRoleReturn } from "@/lib/internship-role-return"
 import { postAuthDestination } from "@/lib/auth/post-auth-destination"
 import { identityFromUserMetadata, methodFromCallback, rememberAuth } from "@/lib/auth/last-auth"
 import { AUTH_METHOD_PARAM } from "@/lib/auth/callback-url"
@@ -191,6 +192,7 @@ function CallbackInner() {
         hasPendingJobSave: hasPendingJobSaveClaim(),
         recruiterReturning: hasRecruiterReturn(),
         accountDeletionReturn: hasAccountDeletionReturn(),
+        internshipRoleReturn: readInternshipRoleReturn(),
         pendingExtensionConnect: readPendingExtensionConnect(),
         // Present on the connect screen's Google return and on the emailed
         // fallback. Both are a consent completion, not a daily return.

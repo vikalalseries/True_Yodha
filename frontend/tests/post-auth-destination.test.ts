@@ -10,6 +10,7 @@ const base = {
   recruiterReturning: false,
   accountDeletionReturn: false,
   applyPackReturn: false,
+  internshipRoleReturn: null,
   pendingExtensionConnect: null,
   completingPartnerLink: false,
 }
@@ -104,6 +105,7 @@ test("the destination is decided by carried intent alone", () => {
     "firstSignup",
     "hasPendingAnonCv",
     "hasPendingJobSave",
+    "internshipRoleReturn",
     "pendingExtensionConnect",
     "recruiterReturning",
   ])
@@ -139,6 +141,33 @@ test("a visitor signing up from /apply-pack returns straight to /apply-pack", ()
   assert.equal(postAuthDestination({ ...base, applyPackReturn: true }), "/apply-pack")
   assert.equal(
     postAuthDestination({ ...base, firstSignup: true, applyPackReturn: true }),
+    "/apply-pack",
+  )
+})
+
+test("a signed-out visitor applying or tailoring for an internship returns to that role", () => {
+  assert.equal(
+    postAuthDestination({ ...base, internshipRoleReturn: { kind: "apply", jobId: "intern-42" } }),
+    "/internships/intern-42/apply",
+  )
+  assert.equal(
+    postAuthDestination({
+      ...base,
+      firstSignup: true,
+      internshipRoleReturn: { kind: "apply", jobId: "intern-42" },
+    }),
+    "/internships/intern-42/apply",
+  )
+  assert.equal(
+    postAuthDestination({ ...base, internshipRoleReturn: { kind: "cv", jobId: "intern-42" } }),
+    "/cv?jobId=intern-42",
+  )
+  assert.equal(
+    postAuthDestination({
+      ...base,
+      internshipRoleReturn: { kind: "apply", jobId: "intern-42" },
+      applyPackReturn: true,
+    }),
     "/apply-pack",
   )
 })

@@ -10,6 +10,7 @@ import { CvStructuredRecovery } from "@/components/cv/cv-structured-recovery"
 import { DownloadCVButton } from "@/components/cv/download-cv-button"
 import { tokenizedUserMessage, type CVUploadPhase } from "@/lib/cv-upload-state"
 import { claimPendingAnonCv, hasPendingAnonCvClaim } from "@/lib/anon-cv-claim"
+import { clearInternshipRoleReturn } from "@/lib/internship-role-return"
 import { CVBaselineSkeleton } from "@/components/loading/route-loading/skeleton-mirrors/cv-baseline-skeleton"
 import { CVRouteSkeleton } from "@/components/loading/route-loading/skeleton-mirrors/cv-route-skeleton"
 import { CVWorkstationSkeleton } from "@/components/loading/route-loading/skeleton-mirrors/cv-workstation-skeleton"
@@ -155,6 +156,10 @@ function CVPage() {
     if (legacyView === "active" || legacyFilter === "closed") router.replace("/preparations")
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [legacyView, legacyFilter])
+
+  useEffect(() => {
+    if (ready && token && jobId) clearInternshipRoleReturn()
+  }, [ready, token, jobId])
 
   function navigate(href: string) { router.push(href) }
   function openJob(id: string) { navigate(`/cv?jobId=${encodeURIComponent(id)}`) }

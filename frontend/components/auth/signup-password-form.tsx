@@ -13,6 +13,7 @@ import { readPendingExtensionConnect } from "@/lib/extension-connect-stash"
 import { hasPendingJobSaveClaim } from "@/lib/anon-job-stash"
 import { hasAccountDeletionReturn } from "@/lib/account-deletion-return"
 import { hasRecruiterReturn } from "@/lib/internship-post-stash"
+import { readInternshipRoleReturn } from "@/lib/internship-role-return"
 import { postAuthDestination } from "@/lib/auth/post-auth-destination"
 import { authCallbackUrl } from "@/lib/auth/callback-url"
 import { rememberAuth } from "@/lib/auth/last-auth"
@@ -83,6 +84,7 @@ export function SignupPasswordForm({
         hasPendingJobSave: hasPendingJobSaveClaim(),
         recruiterReturning: hasRecruiterReturn(),
         accountDeletionReturn: hasAccountDeletionReturn(),
+        internshipRoleReturn: readInternshipRoleReturn(),
         pendingExtensionConnect: readPendingExtensionConnect(),
         completingPartnerLink: false,
       }))

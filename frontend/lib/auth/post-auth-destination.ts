@@ -1,4 +1,9 @@
 import { hasApplyPackReturn } from "@/lib/apply-pack-return"
+import {
+  internshipRoleReturnPath,
+  readInternshipRoleReturn,
+  type InternshipRoleReturn,
+} from "@/lib/internship-role-return"
 
 interface PostAuthDestinationInput {
   firstSignup: boolean
@@ -24,6 +29,11 @@ interface PostAuthDestinationInput {
    * 3-month CV support. Return them right to /apply-pack.
    */
   applyPackReturn?: boolean
+  /**
+   * A signed-out visitor clicked "Apply here" or "CV for this role" on an
+   * internship listing. Return them straight to that role after sign-in.
+   */
+  internshipRoleReturn?: InternshipRoleReturn | null
   /**
    * The Chrome extension opened the connect handshake while logged out
    * (Exception 0). Already validated against EXTENSION_REDIRECT_RE by the
@@ -59,6 +69,7 @@ export function postAuthDestination({
   recruiterReturning,
   accountDeletionReturn,
   applyPackReturn = hasApplyPackReturn(),
+  internshipRoleReturn = readInternshipRoleReturn(),
   pendingExtensionConnect,
   completingPartnerLink,
 }: PostAuthDestinationInput): string {
@@ -83,6 +94,8 @@ export function postAuthDestination({
   if (accountDeletionReturn) return "/terms#delete-account"
   // Cold visitor coming from /apply-pack (LinkedIn Services CV writing door).
   if (applyPackReturn) return "/apply-pack"
+  // Signed-out visitor who clicked Apply or CV for this role on an internship.
+  if (internshipRoleReturn) return internshipRoleReturnPath(internshipRoleReturn)
   // Partner consent just closed. The account often already exists and has
   // never uploaded; /onboarding is the one rule that keeps them on the upload
   // and sends a finished journey on to /market. Checked before firstSignup

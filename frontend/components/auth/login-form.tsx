@@ -18,6 +18,7 @@ import { hasPendingJobSaveClaim } from "@/lib/anon-job-stash"
 import { hasAccountDeletionReturn } from "@/lib/account-deletion-return"
 import { hasApplyPackReturn } from "@/lib/apply-pack-return"
 import { hasRecruiterReturn } from "@/lib/internship-post-stash"
+import { readInternshipRoleReturn } from "@/lib/internship-role-return"
 import { postAuthDestination } from "@/lib/auth/post-auth-destination"
 import {
   forgetDeviceAuth,
@@ -157,6 +158,7 @@ export function LoginForm({ surface, showSignupLink = true, initialEmail }: Prop
         recruiterReturning: hasRecruiterReturn(),
         accountDeletionReturn: hasAccountDeletionReturn(),
         applyPackReturn: hasApplyPackReturn(),
+        internshipRoleReturn: readInternshipRoleReturn(),
         pendingExtensionConnect: readPendingExtensionConnect(),
         completingPartnerLink: false,
       }))
