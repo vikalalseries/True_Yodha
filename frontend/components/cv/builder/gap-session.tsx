@@ -30,6 +30,7 @@ import { FullJdPanel, InlineWordDiff, JdProofBlock } from "./word-diff-view"
 import { extractClientExcerpts, hasVisibleChange } from "@/lib/cv/word-diff"
 import { gapCardMatches } from "@/lib/cv/gap-focus"
 import { prepHref } from "@/lib/prep-href"
+import { ApiError } from "@/lib/api-error"
 import type { AsksProved } from "./match-score"
 
 /** One line a surfacing rewrote: the CV bullet before, and Mentor's version. */
@@ -88,6 +89,20 @@ const SURFACE_STEPS = [
   "Checking every number and client survives",
 ]
 
+export interface GapLoadFailure {
+  message: string
+  /** False when asking again cannot change the answer (the job is gone). */
+  retryable: boolean
+}
+
+/** A saved job Myro has since delisted answers 404 for ever: say so, offer no retry. */
+export function gapLoadFailure(err: unknown): GapLoadFailure {
+  if (err instanceof ApiError && err.status === 404) {
+    return { message: "This job is no longer listed, so there are no gaps to read.", retryable: false }
+  }
+  return { message: "Couldn't read your gaps. Try again.", retryable: true }
+}
+
 export function GapSession({
   token, jobId, proof, onApplied, onClose, focusRequirement = null,
   firstLanding, onNothingToWalk, plan: givenPlan, jdText: fallbackJd = "",
@@ -95,7 +110,7 @@ export function GapSession({
   startProved: givenStart, accepted = 0,
 }: GapSessionProps) {
   const [plan, setPlan] = useState<GapPlanResponse | null>(givenPlan ?? null)
-  const [loadErr, setLoadErr] = useState<string | null>(null)
+  const [loadErr, setLoadErr] = useState<GapLoadFailure | null>(null)
   const [idx, setIdx] = useState<number | null>(null)
   const [jdOpen, setJdOpen] = useState(false)
   // Per-card outcomes & saved drafts so navigating Back or clicking a progress
@@ -126,8 +141,8 @@ export function GapSession({
     setLoadErr(null)
     try {
       setPlan(await cvApi.gapPlan(token, jobId))
-    } catch {
-      setLoadErr("Couldn't read your gaps. Try again.")
+    } catch (err) {
+      setLoadErr(gapLoadFailure(err))
     }
   }, [token, jobId])
 
@@ -197,10 +212,10 @@ export function GapSession({
           <Header proof={proof} startProved={startProved} company={headerCompany} jobTitle={headerTitle} onClose={onClose} showMeter={showMeter} />
           <div className="cvb-gs-body">
             <div className="cvb-gs-error-card" role="alert">
-              <p className="cvb-gs-error-msg">{loadErr}</p>
+              <p className="cvb-gs-error-msg">{loadErr.message}</p>
               <div className="cvb-gs-error-actions">
                 <Button variant="neutral" size="sm" onClick={onClose}>Close</Button>
-                <Button size="sm" onClick={() => void load()}>Try again</Button>
+                {loadErr.retryable && <Button size="sm" onClick={() => void load()}>Try again</Button>}
               </div>
             </div>
           </div>
