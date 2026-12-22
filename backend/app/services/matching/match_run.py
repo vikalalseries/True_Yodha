@@ -1,11 +1,11 @@
 """Match Run — THE standardized match run every surface routes through.
 
 ONE deep module for "run a match for this user": compute (the strong-judgment triage
-over the overlap pool ∪ the pile, `jobs_workflow.compute_job_matches`) → regenerate the Agent Picks
-band → fire the fresh-match notification. Before this, only the scrape sweep did picks
-+ notify; a paid Refresh and the CV-upload initial match computed but left the picks
-band stale and never notified. Routing every surface here means the OUTPUTS of a match
-run never drift per-path.
+over the overlap pool ∪ the pile, `jobs_workflow.compute_job_matches`) → refresh the
+user's stamped `passed_on_directions` cache → fire the fresh-match notification.
+Agent Picks are derived live from `user_job_matches` at read time
+(`matching/recommendations.live_agent_picks`). Routing every surface here means
+the OUTPUTS of a match run never drift per-path.
 
 The run's coin charge (`match_run` in `xp_policy.AI_PRICES`) is a property of a run, but it lives at the
 entry seam that owns the wallet + reveal ticket (`job_refresh`) — that layer already
@@ -37,15 +37,14 @@ async def run_match(
     excluded_job_ids: list[str] | None = None,
     on_progress: Callable[[int, int, dict[str, Any]], None] | None = None,
     notify: bool = True,
-    regenerate_picks: bool = True,
-    scrape_batch: int | None = None,
+    refresh_passed_on: bool = True,
 ) -> MatchComputeOutcome:
     """Run the full standardized match for one user and surface its outputs.
 
-    Compute → Agent Picks regen → fresh-match notification. Picks + notify are
-    best-effort side-effects (guarded, logged) — a failure in either never loses the
-    compute or its outcome. Returns the `MatchComputeOutcome` so ticket/dispatch callers
-    read the same shape they always have.
+    Compute → `passed_on_directions` refresh → fresh-match notification.
+    Both post-compute steps are best-effort side-effects (guarded, logged) —
+    a failure in either never loses the compute or its outcome. Returns the
+    `MatchComputeOutcome` so ticket/dispatch callers read the same shape.
 
     `notify=False` for surfaces where the user is watching the reveal live (paid
     Refresh, onboarding initial match) — the bell would be redundant. Background runs
@@ -101,7 +100,7 @@ async def run_match(
                 "metric match_run.stamp_missed user=%s kind=%s", user_id, outcome.kind
             )
 
-    if regenerate_picks:
+    if refresh_passed_on:
         try:
             # Agent Picks are derived live from `user_job_matches` at read time
             # (`matching/recommendations.live_agent_picks`); this step only

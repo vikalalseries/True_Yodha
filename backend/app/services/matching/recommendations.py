@@ -4,17 +4,11 @@ Owns what makes a judged job genuinely worth recommending to this user, how
 aspirational roles are ordered, and how the top Agent Picks slice is cut from
 the exact same `user_job_matches` truth as `/market`.
 
-Before this module, three places each answered "which jobs are best?":
-- `published_list` ordered `/market` by `overall_score` alone (ignoring
-  direction fit, v6 `role`/`growth` criteria, and passed-on directions);
-- `agent_picks` wrote a separate frozen snapshot (`user_agent_job_picks`) only
-  during `Match Run`, missing ~86% of evaluations from `feed_warm` / `on_demand`
-  and leaving downgraded Grade D / Stretch rows pinned with stale 3rd-person
-  comments;
-- `MatchEval.verdict` gated `strong` on overlap + seniority without reading v6
-  `fit_score`.
+Before this module, `/market` ordered by `overall_score` alone while Picks read
+a separate frozen snapshot written only on `Match Run` and `MatchEval.verdict`
+ignored v6 `fit_score`.
 
-Now every surface reads the same live truth:
+Now every surface reads the same live `user_job_matches` truth:
 1. Hard eligibility: live + Admission (not closed/suspicious, city + years) +
    Verdict Currency (`!= foreign`) + Fit Bar (`QUALIFIED` 70+ and
    Apply/Negotiate) + Passed On (unless on the user's own direction).
@@ -383,9 +377,9 @@ def _excluded_job_ids(repo: Any, user_id: str) -> set[str]:
 def live_agent_picks(repo: Any, user_id: str) -> tuple[list[dict[str, Any]], list[str]]:
     """Derive the user's Agent Picks LIVE from `user_job_matches`.
 
-    No `user_agent_job_picks` snapshot table is read or written. Every pick is
-    guaranteed to reflect the latest Career-Ops verdict, Admission rules,
-    Verdict Currency, Fit Bar, Passed On directions, and ADR-0024 reader voice.
+    No frozen snapshot table is read or written. Every pick is guaranteed to
+    reflect the latest Career-Ops verdict, Admission rules, Verdict Currency,
+    Fit Bar, Passed On directions, and ADR-0024 reader voice.
     """
     from app.services import deal_breakers
 

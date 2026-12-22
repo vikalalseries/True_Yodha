@@ -30,9 +30,9 @@ async def run(
     is forwarded to the ranker so the dispatch layer can publish per-job reveal progress.
     """
     jobs_repo = repo or get_admin_jobs_repository()
-    # The whole run goes through the ONE Match Run module: compute → Agent Picks regen
-    # → (no bell — the reveal streams live, notify=False). Before this a paid Refresh
-    # computed but left the picks band stale; now every surface refreshes it.
+    # The whole run goes through the ONE Match Run module: compute → passed_on
+    # refresh → (no bell — the reveal streams live, notify=False). Agent Picks
+    # derive live from `user_job_matches` on read.
     return await match_run.run_match(
         jobs_repo,
         user_id,

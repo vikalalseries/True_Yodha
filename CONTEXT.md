@@ -1108,7 +1108,7 @@ The seam that decides WHICH jobs reach the brain (`app/services/matching/candida
 
 ## Match Run
 
-The ONE module every match surface routes through (`app/services/matching/match_run.py`): **compute → Agent Picks regen → fresh-match notification**. Before it, only the scrape sweep did picks + notify; a paid Refresh and the CV-upload initial match computed but left the picks band stale and never notified — so the outputs of a match run drifted per-path. `run_match(repo, user_id, batch_week, *, force, excluded_job_ids, on_progress, notify, regenerate_picks, scrape_batch)` returns the `MatchComputeOutcome` so ticket/dispatch callers read the same shape.
+The ONE module every match surface routes through (`app/services/matching/match_run.py`): **compute → `passed_on_directions` refresh → fresh-match notification**. Agent Picks derive live from `user_job_matches` at read time (`matching/recommendations.live_agent_picks`). `run_match(repo, user_id, batch_week, *, force, excluded_job_ids, on_progress, notify, refresh_passed_on)` returns the `MatchComputeOutcome` so ticket/dispatch callers read the same shape.
 
 **Invariants**
 - Picks + notify are **best-effort side-effects** (guarded, logged) — a failure in either never loses the compute or its outcome.
@@ -1939,8 +1939,8 @@ facts that move in between, and returns the first that bars it:
 - `level` — `job_eligibility.stated_range_admits`, the rule the pool admits by:
   the employer's minimum within the person's years + 1, no floor.
 
-Read by the `/market` list (`published_list.assemble`) and Agent Picks
-(`agent_picks.regenerate_for_user`). Before it, `/market` read score and verdict
+Read by the `/market` list (`published_list.assemble`) and live Agent Picks
+(`recommendations.live_agent_picks`). Before it, `/market` read score and verdict
 alone: on 2026-09-28 one person's list held 24 of 56 cards outside the cities
 they had confirmed, and a Brussels requisition the scraper had tagged "India"
 (`location_city = 'India'` on 579 live jobs — the scraper repo's to fix).

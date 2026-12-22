@@ -46,7 +46,7 @@ def _run(monkeypatch: pytest.MonkeyPatch, outcome: MatchComputeOutcome, repo: _R
     monkeypatch.setattr(match_run.new_inventory, "resolve_for_user", lambda *_a, **_k: None)
     asyncio.run(
         match_run.run_match(
-            repo, "u1", date(2026, 9, 21), regenerate_picks=False, notify=False
+            repo, "u1", date(2026, 9, 21), refresh_passed_on=False, notify=False
         )
     )
 

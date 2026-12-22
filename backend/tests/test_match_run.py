@@ -71,11 +71,11 @@ def _wire(monkeypatch, *, picks_raises: bool = False) -> dict[str, Any]:
     return calls
 
 
-def test_run_match_computes_regenerates_picks_and_notifies(monkeypatch) -> None:
+def test_run_match_computes_refreshes_passed_on_and_notifies(monkeypatch) -> None:
     calls = _wire(monkeypatch)
     repo = _FakeRepo(before=["j1"], after=[{"job_id": "j1"}, {"job_id": "j2", "overall_score": 4.2}])
 
-    out = asyncio.run(match_run.run_match(repo, "u1", date(2026, 7, 13), scrape_batch=20260713))
+    out = asyncio.run(match_run.run_match(repo, "u1", date(2026, 7, 13)))
 
     assert out is _OUTCOME
     assert calls["compute"] == 1
@@ -113,10 +113,10 @@ def test_run_match_picks_failure_never_breaks_the_run(monkeypatch) -> None:
     assert calls["notify"] == 1  # notify still fires despite the picks failure
 
 
-def test_run_match_regenerate_picks_false_skips_band(monkeypatch) -> None:
+def test_run_match_refresh_passed_on_false_skips_stamp(monkeypatch) -> None:
     calls = _wire(monkeypatch)
     repo = _FakeRepo(before=[], after=[])
-    asyncio.run(match_run.run_match(repo, "u1", date(2026, 7, 13), regenerate_picks=False))
+    asyncio.run(match_run.run_match(repo, "u1", date(2026, 7, 13), refresh_passed_on=False))
     assert calls["picks"] == 0
 
 

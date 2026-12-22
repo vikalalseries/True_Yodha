@@ -136,7 +136,7 @@ def grade_all(
 ) -> dict[str, DirectionFit]:
     """Grade a pool in one pass, keyed by job id.
 
-    The pool shapes this module serves (`get_agent_picks` rows, the triage pool,
+    The pool shapes this module serves (recommendation rows, the triage pool,
     a warmed feed page) all carry the job's skills under `main_skills`; the key
     is an argument so a caller holding a different shape says so rather than
     reshaping its rows to suit this module.

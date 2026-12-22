@@ -52,10 +52,10 @@ async def _trigger_initial_match_compute(
         if force_context_refresh:
             jobs_repo.clear_recommendations(user_id)
 
-        # The whole run through the ONE Match Run module — the initial match now also
-        # regenerates the Agent Picks band (it never did before). notify=False: the
-        # user is in onboarding watching the score reveal, so the bell is redundant.
-        # Provider (strong-only judgment lane) is owned by compute_job_matches.
+        # The whole run routes through the ONE Match Run module. notify=False:
+        # the user is in onboarding watching the score reveal, so the bell is
+        # redundant. Provider (strong-only judgment lane) is owned by
+        # compute_job_matches.
         outcome = await match_run.run_match(
             jobs_repo,
             user_id,

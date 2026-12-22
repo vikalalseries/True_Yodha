@@ -19,6 +19,7 @@ _GONE = re.compile(
     r"|\bjob_reports\b"
     r"|claim_jobs_for_skill_judgment|release_skill_judgment_claim"
     r"|count_jobs_awaiting_judgment|skill_judged_at|skill_judgment"
+    r"|user_agent_job_picks|replace_agent_picks|regenerate_picks|_attach_verdicts"
 )
 _ROOTS = ("backend/app", "frontend/lib", "frontend/components", "frontend/app", "frontend/mobile")
 

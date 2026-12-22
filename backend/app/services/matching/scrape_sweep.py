@@ -87,24 +87,19 @@ async def _scrape_match_recompute_handler(payload: dict[str, Any], allow_retry: 
     this specific user has nothing new to rate."""
 
     user_id = payload["user_id"]
-    raw_marker = str(payload.get("since_marker") or "")
-    # The picks band stores the batch as an int stamp; a non-numeric/absent marker
-    # means "no batch attribution", never a fabricated one.
-    since_marker = int(raw_marker) if raw_marker.isdigit() else None
     admin_db = get_supabase_admin_batch()
     repo = JobsRepository(admin_db, admin_db)
     try:
-        # The whole run — compute → Agent Picks regen → fresh-match notification —
-        # is the ONE Match Run module now (compute-then-notify, N4). A background
-        # sweep notifies (the user is away); force=False so the per-user cache-hit
-        # gate silently no-ops a user with nothing new.
+        # The whole run — compute → passed_on refresh → fresh-match notification —
+        # routes through the ONE Match Run module. A background sweep notifies
+        # (the user is away); force=False so the per-user cache-hit gate
+        # silently no-ops a user with nothing new.
         await match_run.run_match(
             repo,
             user_id,
             last_monday(),
             force=False,
             notify=True,
-            scrape_batch=since_marker,
         )
     except Exception as exc:
         # Best-effort — a sweep recompute failing for one user must never break
