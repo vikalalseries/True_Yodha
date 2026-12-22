@@ -117,30 +117,30 @@ def _tracks(n: int) -> list[Track]:
             for i in range(n)]
 
 
-def test_a_second_search_is_earned_by_finishing_the_first():
-    """Until someone has felt the loop close, "open another search" is a
-    setting. After, it is the obvious next move."""
-    allowed, why = can_open_another(_tracks(1), has_tailored_cv=False)
+def test_a_second_search_needs_a_cv_to_tailor():
+    """No baseline CV, nothing to tailor: the gate asks for the upload, not for a
+    finished first loop (#79 A5)."""
+    allowed, why = can_open_another(_tracks(1), has_baseline_cv=False)
     assert allowed is False
-    assert why == "Tailor a CV for a job in this search first."
+    assert why == "Upload your CV first."
 
 
-def test_a_tailored_cv_opens_the_second_search():
-    allowed, why = can_open_another(_tracks(1), has_tailored_cv=True)
+def test_a_baseline_cv_opens_the_second_search_before_any_tailoring():
+    allowed, why = can_open_another(_tracks(1), has_baseline_cv=True)
     assert allowed is True
     assert why is None
 
 
 def test_the_cap_counts_the_profile_track():
     """Three searches total, not three on top of the one everyone has."""
-    allowed, why = can_open_another(_tracks(MAX_TRACKS), has_tailored_cv=True)
+    allowed, why = can_open_another(_tracks(MAX_TRACKS), has_baseline_cv=True)
     assert allowed is False
     assert str(MAX_TRACKS) in why
 
 
 def test_the_reason_is_a_next_step_never_the_word_locked():
-    for tailored in (False, True):
-        _, why = can_open_another(_tracks(MAX_TRACKS), has_tailored_cv=tailored)
+    for has_cv in (False, True):
+        _, why = can_open_another(_tracks(MAX_TRACKS), has_baseline_cv=has_cv)
         assert why and "lock" not in why.lower()
 
 
@@ -253,3 +253,14 @@ def test_the_gate_reads_the_tailored_cv_itself():
     assert ("neq", ("kind", "baseline_upload")) in found.calls
 
     assert CVVersionsRepository(_CVRows([])).has_tailored("u1") is False
+
+
+def test_the_track_gate_reads_the_baseline_cv_not_a_tailored_one():
+    from app.repositories.cv import CVVersionsRepository
+
+    found = _CVRows([{"id": 3}])
+    assert CVVersionsRepository(found).has_baseline("u1") is True
+    assert ("eq", ("kind", "baseline_upload")) in found.calls
+    assert ("neq", ("kind", "baseline_upload")) not in found.calls
+
+    assert CVVersionsRepository(_CVRows([])).has_baseline("u1") is False

@@ -2427,6 +2427,18 @@ class JobsRepository:
             _hydrate_location_fields(row)
         return rows
 
+    def get_job_card(self, job_id: str) -> dict[str, Any] | None:
+        """One job's title, company and location. No description: a Mentor that
+        only needs to say "this job" must not pull the whole posting."""
+        rows = (
+            self._db.table("jobs")
+            .select("job_id, job_title, company_name, location")
+            .eq("job_id", job_id)
+            .limit(1)
+            .execute()
+        ).data or []
+        return rows[0] if rows else None
+
     def listings_for_link(self, job_ids: list[str]) -> list[dict[str, Any]]:
         """Live listings among a pasted link's candidate ids (job_link_reader).
 

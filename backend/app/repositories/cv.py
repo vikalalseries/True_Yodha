@@ -108,6 +108,20 @@ class CVVersionsRepository:
         )
         return bool(rows)
 
+    def has_baseline(self, user_id: str) -> bool:
+        """Has this user uploaded a CV? One cheap row, no payload."""
+        rows = (
+            self._db.table("cv_versions")
+            .select("id")
+            .eq("user_id", user_id)
+            .eq("kind", "baseline_upload")
+            .limit(1)
+            .execute()
+            .data
+            or []
+        )
+        return bool(rows)
+
     def list_all(self, user_id: str) -> list[dict[str, Any]]:
         """Every CV Version row for the user (baselines + every derivative).
 
