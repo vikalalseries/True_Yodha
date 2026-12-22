@@ -26,13 +26,15 @@ can say "you led the payments migration"; it cannot say "as I mentioned on
 Tuesday". That is a deliberate trade, not a gap to fix later without deciding
 again.
 
-PROPOSALS ARE TYPED PER SURFACE, AND MOST SURFACES HAVE NONE
+TWO KINDS OF PROPOSAL
 
-`job_intent` proposes a `FilterDiff`. `cv`, `skills` and `prep` propose nothing
-this slice: they talk, and slice 3's learner takes facts from the turn. A
-surface that could propose targeting from anywhere sounds like the singular
-platform and is the exact failure lock 5 forbids — targeting re-ranks a market
-whose verdicts cache permanently, so it moves only when the user means it to.
+`proposals` is the search `FilterDiff`, and only `job_intent` has an accept path
+for it. `actions` are the typed cards of #79 (targets, followed companies, job
+tracks, the master CV, a pointer to a screen), valid on every surface because
+the person taps Apply on the card itself. Neither writes here: converse only
+proposes, and `mentor_commit` saves what a person confirms. Targeting re-ranks a
+market whose verdicts cache permanently, so it moves only when the user means it
+to — lock 5.
 """
 from __future__ import annotations
 
@@ -41,11 +43,12 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from app.services import mentor_proposals
 from app.services.llm_provider import LLMProvider
 
 logger = logging.getLogger(__name__)
 
-Surface = Literal["cv", "skills", "job_intent", "prep"]
+Surface = Literal["cv", "skills", "job_intent", "prep", "market"]
 
 # Only this surface has a typed proposal today. Named as a set rather than an
 # `if surface == …` so adding one is a decision made in one visible place.
@@ -59,6 +62,8 @@ _RECALL_STORIES = 3
 class MentorTurn:
     reply: str
     proposals: dict[str, Any] | None = None
+    # Validated `mentor_proposals` cards, at most three, each one appliable now.
+    actions: list[Any] = field(default_factory=list)
     learned: list[dict[str, str]] = field(default_factory=list)
     # True when the model wrote the reply; False for the canned fallback.
     answered: bool = False
@@ -154,6 +159,7 @@ async def converse(
     *,
     extract: bool = False,
     job_id: str | None = None,
+    catch_up: bool = False,
 ) -> MentorTurn:
     """One turn, on any surface. Proposals only where the surface has a typed one.
 
@@ -163,15 +169,20 @@ async def converse(
     `extract=True` is the pre-flight after they have already said what they want:
     named claims become proposal rows, the reply is never a question. Mentor
     chat leaves this off — it still interviews.
+
+    `catch_up=True` is the CV catch-up interview: one question a turn, bullets
+    grounded in the user's own stories and the playbook, edits proposed as cards.
     """
     from app.services import intent_chat_service
 
     turn_text = last_user_turn(messages)
     profile = await context(db, user_id, turn_text, job_id=job_id)
 
-    result = await intent_chat_service.converse(
-        profile, messages, provider, mode="extract" if extract else "interview",
-    )
+    mode = "extract" if extract else ("catch_up" if catch_up else "interview")
+    extras: dict[str, Any] = {}
+    if catch_up:
+        extras["grounding"] = await _grounding(user_id, turn_text)
+    result = await intent_chat_service.converse(profile, messages, provider, mode=mode, **extras)
     reply = result.get("reply") or ""
 
     # A model that proposes on a surface with no accept path would put a change
@@ -180,7 +191,24 @@ async def converse(
     if result.get("proposed_diff") and surface not in _PROPOSING_SURFACES:
         logger.info("metric mentor.proposal_dropped surface=%s", surface)
 
-    return MentorTurn(reply=reply, proposals=diff or None, answered=bool(result.get("answered")))
+    actions = [] if extract else mentor_proposals.validate(
+        result.get("action_proposals"), journey=profile.get("journey"), profile=profile
+    )
+    return MentorTurn(
+        reply=reply, proposals=diff or None, actions=actions, answered=bool(result.get("answered")),
+    )
+
+
+async def _grounding(user_id: str, query: str) -> str:
+    """The playbook rules and the user's own stories a catch-up bullet is built
+    from. Fail-soft: an interview with no grounding still asks its question."""
+    from app.services import mentor_grounding
+
+    try:
+        return (await mentor_grounding.assemble(query, user_id=user_id, shelf="cv")).prompt_block()
+    except Exception as exc:  # noqa: BLE001 — grounding is leverage, never the turn
+        logger.info("mentor.grounding unavailable reason=%s", exc.__class__.__name__)
+        return ""
 
 
 __all__ = ["MentorTurn", "Surface", "context", "converse", "last_user_turn", "opener"]

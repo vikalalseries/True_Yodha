@@ -57,6 +57,48 @@ def test_mentor_first_message_is_charged_once(monkeypatch, signed_in, wallet) ->
     assert res.json()["new_coin_balance"] == wallet.balance
 
 
+def test_a_catch_up_chip_is_priced_like_any_other_first_message(monkeypatch, signed_in, wallet) -> None:
+    """Tapping "Catch up my CV" sends message 1 with mode=catch_up. It is the same
+    press (ENG8), charged once, and the turns after it ride free."""
+    seen: list[bool] = []
+
+    async def converse(_db, _user, _surface, _messages, _provider, **kw):
+        seen.append(kw.get("catch_up", False))
+        return mentor.MentorTurn(reply="What do you own now?", answered=True)
+
+    _mentor_replies(monkeypatch, answered=True)
+    monkeypatch.setattr(mentor_router.mentor, "converse", converse)
+    with TestClient(app) as client:
+        first = client.post("/mentor/converse", json={"surface": "cv", "mode": "catch_up", "messages": _turns(1)})
+        second = client.post("/mentor/converse", json={"surface": "cv", "mode": "catch_up", "messages": _turns(2)})
+    assert seen == [True, True]
+    assert first.json()["new_coin_balance"] == wallet.balance
+    assert second.json()["new_coin_balance"] is None
+    assert [c[1] for c in wallet.charges] == ["mentor_chat"]
+
+
+def test_cards_ride_the_converse_response_without_a_second_charge(monkeypatch, signed_in, wallet) -> None:
+    from app.services import mentor_proposals
+
+    card = mentor_proposals.parse({
+        "kind": "follow_companies", "title": "Follow Meesho", "summary": "+1",
+        "payload": {"follow": ["Meesho"], "unfollow": []},
+    })
+
+    async def converse(_db, _user, _surface, _messages, _provider, **_kw):
+        return mentor.MentorTurn(reply="Want me to follow Meesho?", actions=[card], answered=True)
+
+    _mentor_replies(monkeypatch, answered=True)
+    monkeypatch.setattr(mentor_router.mentor, "converse", converse)
+    with TestClient(app) as client:
+        res = client.post("/mentor/converse", json={"surface": "market", "messages": _turns(2)})
+    assert res.status_code == 200
+    body = res.json()
+    assert [c["kind"] for c in body["action_proposals"]] == ["follow_companies"]
+    assert body["action_proposals"][0]["payload"]["follow"] == ["Meesho"]
+    assert wallet.charges == [] and body["new_coin_balance"] is None
+
+
 def test_mentor_fallback_reply_is_free(monkeypatch, signed_in, wallet) -> None:
     _mentor_replies(monkeypatch, answered=False)
     with TestClient(app) as client:

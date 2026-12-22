@@ -22,6 +22,10 @@ from app.services import direction
 logger = logging.getLogger("myro.intent_chat")
 
 _MAX_TOKENS = 500
+# Chat and catch-up also return action cards, which is a second JSON array on
+# top of the reply.
+_MAX_TOKENS_WITH_ACTIONS = 900
+_MAX_RAW_ACTIONS = 6  # validated and capped to 3 per turn by mentor_proposals
 _MAX_TURNS = 12  # bound the conversation the model sees
 
 _TASK = (
@@ -55,6 +59,63 @@ _TASK = (
     "that a form asks for and most people cannot answer cold. Fill them from what "
     "they SAY, in their own words — never from what you assume a person like them "
     "would want."
+)
+
+# Action cards, shared by Mentor chat and the catch-up interview. The model only
+# PROPOSES: nothing here writes. A person taps Apply on a card, and
+# `POST /mentor/commit` is the only thing that saves it.
+_ACTIONS_RULES = (
+    "ACTION CARDS (optional): when they have clearly asked for, or agreed to, a "
+    "concrete change, add up to 3 cards in `action_proposals`. Each card is "
+    '{"kind", "title" (under 80 chars), "summary" (one line, before -> after), '
+    '"payload"}. Kinds:\n'
+    '- "update_targets": payload {"add_roles": [], "remove_roles": [], '
+    '"locations": [replacement list], "seniority": intern|entry|mid|senior|lead|'
+    'executive|null, "work_mode": remote|hybrid|onsite|null, "deal_breakers": []}\n'
+    '- "follow_companies": payload {"follow": [company names], "unfollow": [names]}. '
+    "Only names they said or that are on their followed list.\n"
+    '- "manage_track": payload {"action": "open"|"rename"|"close", "track_id": '
+    'number|null (from the tracks below), "label": str, "role_titles": []}. '
+    "Open only when the tracks section says another can be opened.\n"
+    '- "edit_master_cv": payload may hold contact {name,title,email,phone,'
+    'location,linkedin} (ONLY values they typed this conversation), summary, '
+    "skills_line, role_update {company, old_role, new_role, new_dates, "
+    "new_location}, add_role {company, role, dates, location, bullets[]}, "
+    "bullet_edit {company, role, old_text (omit to add a new bullet), new_text}, "
+    "story_context {title, narrative (their own words), result}.\n"
+    '- "ui_action": payload {"action": open_replace_cv|open_dump_past|open_tailor|'
+    "open_prep|open_companies, job_id}. Use it to point them at a screen, not to "
+    "change anything.\n"
+    "Never put a card on screen for something they did not ask for. Leave "
+    "`action_proposals` as [] when there is nothing to apply."
+)
+
+_CATCH_UP_TASK = (
+    "THIS SURFACE: CV catch-up. Their master CV has fallen behind what they have "
+    "actually done, and you are helping them bring it up to date in a couple of "
+    "minutes. They may type rough memories, voice-to-text, or paste an appraisal "
+    "self-review.\n"
+    "RULES:\n"
+    "- Ask exactly ONE short question per reply. Never a list or a form.\n"
+    "- Start from what the CV below already says (their latest role, dates) — do "
+    "not re-ask it. Good first questions: what they own now, or what they "
+    "shipped since the CV was written.\n"
+    "- When a messy paragraph or pasted notes already hold a win, do not ask for "
+    "it again: turn it into one bullet.\n"
+    "- Bullets: strong verb, what changed, how, result (STAR / XYZ), one line. "
+    "Use only facts they gave you.\n"
+    "- NEVER invent a number, scale, team size or outcome. If a win has no figure, "
+    "ask ONE optional follow-up: roughly what scale or outcome, or they can say "
+    "'skip number' and you keep the bullet clean. A skipped number stays out.\n"
+    "- Once you have a role change, a new role or a bullet worth saving, STOP "
+    "interviewing for it and put it on an `edit_master_cv` card. Include "
+    "`story_context` with their own words so it is kept in Dump your past.\n"
+    "- A promotion or new tenure is a `role_update` or `add_role`, not a bullet.\n"
+    "Return ONLY a compact JSON object, no prose outside it:\n"
+    '  "reply": your next message (one question, or one line saying what the card '
+    'will change),\n'
+    '  "action_proposals": [] or up to 3 cards.\n'
+    + _ACTIONS_RULES
 )
 
 # Pre-flight screen 1 already asked. A question in `reply` has no yes/no on that
@@ -100,14 +161,27 @@ EXTRACT_TASK = (
     "in their own words — never from what you assume a person like them would want."
 )
 
+# The interview prompt asks for a diff; chat also answers with action cards.
+_TASK_WITH_ACTIONS = (
+    _TASK
+    + "\nIn the same JSON object also return \"action_proposals\" (a list, usually "
+    "empty). The search-filter `proposed_diff` above still works as before.\n"
+    + _ACTIONS_RULES
+)
+
 # Both surfaces are Myro speaking TO the reader, so both are composed once here
 # and used verbatim by converse() below — the string the voice contract checks is
 # the string sent to the model. Recomposing at call time is what let this module
 # alone drift out from under the one-Myro contract (06d0b512).
-_SYSTEM = myro_voice.speaking_to_reader(_TASK)
+_SYSTEM = myro_voice.speaking_to_reader(_TASK_WITH_ACTIONS)
+_CATCH_UP_SYSTEM = myro_voice.speaking_to_reader(_CATCH_UP_TASK)
 _EXTRACT_SYSTEM = myro_voice.speaking_to_reader(EXTRACT_TASK)
 
 _EXTRACT_ACK = "Got it. Say yes to the ones that are right."
+_CATCH_UP_FALLBACK = (
+    "What have you been working on lately that your CV doesn't show yet? "
+    "Rough is fine."
+)
 _INTERVIEW_FALLBACK = (
     "Tell me what kind of role you're really after — the title, the place, or "
     "what's been missing in what you've seen."
@@ -139,7 +213,54 @@ def _profile_context(profile: dict[str, Any]) -> str:
     stories = [s for s in (profile.get("known_stories") or []) if s]
     if stories:
         lines.append("Career stories Myro holds for them: " + "; ".join(stories) + ".")
+    lines.extend(_journey_lines(profile.get("journey")))
     return "\n".join(lines)
+
+
+def _journey_lines(journey: Any) -> list[str]:
+    """What the app already knows about their CV, companies and tracks, so the
+    model proposes against real state. Structure only: no contact values."""
+    if not isinstance(journey, dict):
+        return []
+    lines: list[str] = []
+    cv = journey.get("cv")
+    fresh = journey.get("freshness") or {}
+    if isinstance(cv, dict):
+        roles = "; ".join(
+            f"{r.get('role') or '?'} at {r.get('company') or '?'} ({r.get('dates') or 'no dates'})"
+            for r in (cv.get("roles") or [])[:6]
+        )
+        lines.append(f"Master CV roles, newest first: {roles or 'none parsed'}.")
+        if fresh.get("cv_age_months") is not None:
+            lines.append(f"The CV is {fresh['cv_age_months']} months old.")
+        if fresh.get("missing_contact_fields"):
+            lines.append("CV is missing: " + ", ".join(fresh["missing_contact_fields"]) + ".")
+    elif fresh.get("has_baseline_cv") is False:
+        lines.append("They have not uploaded a CV yet, so offer an upload card, not CV edits.")
+    followed = journey.get("followed_companies")
+    if isinstance(followed, dict):
+        lines.append(
+            f"Followed companies ({followed.get('count', 0)}): "
+            + (", ".join(followed.get("names") or []) or "none") + "."
+        )
+    tracks = journey.get("tracks")
+    if isinstance(tracks, dict):
+        described = "; ".join(
+            f"[{t.get('id') if t.get('id') is not None else 'profile'}] {t.get('label')}"
+            for t in (tracks.get("items") or [])
+        )
+        lines.append(
+            f"Job searches: {described}. Another can be opened: "
+            f"{'yes' if tracks.get('can_open_another') else 'no'}."
+        )
+    job = journey.get("job")
+    if isinstance(job, dict):
+        lines.append(
+            f"They are looking at {job.get('job_title')} at {job.get('company_name')} "
+            f"(job_id {job.get('job_id')}); a tailored CV for it "
+            f"{'exists' if job.get('has_tailored_cv') else 'does not exist yet'}."
+        )
+    return lines
 
 
 def _strip_fence(text: str) -> str:
@@ -155,30 +276,43 @@ async def converse(
     messages: list[dict[str, str]],
     provider: LLMProvider | None,
     *,
-    mode: Literal["interview", "extract"] = "interview",
+    mode: Literal["interview", "extract", "catch_up"] = "interview",
+    grounding: str = "",
 ) -> dict[str, Any]:
     """One turn: given the conversation so far, return the next reply + optional diff.
 
     `extract` is the pre-flight after they have already said what they want —
     every named claim becomes a proposal, the reply is never a question.
     `interview` is the disappointed-feed chat, which still asks one thing at a time.
+    `catch_up` interviews them back up to date on what they have done, one
+    question per turn, and proposes CV edits. `grounding` is the playbook and
+    story block that keeps its bullets honest.
+
+    Whatever the mode, this proposes and never writes.
     """
     extract = mode == "extract"
+    catch_up = mode == "catch_up"
     fallback = {
-        "reply": _EXTRACT_ACK if extract else _INTERVIEW_FALLBACK,
+        "reply": _EXTRACT_ACK if extract else (_CATCH_UP_FALLBACK if catch_up else _INTERVIEW_FALLBACK),
         "proposed_diff": None,
+        "action_proposals": [],
     }
     if provider is None or not messages:
         return fallback
 
-    system = _EXTRACT_SYSTEM if extract else _SYSTEM
-    convo = [{"role": "system", "content": system + "\n\n" + _profile_context(profile)}]
+    system = _EXTRACT_SYSTEM if extract else (_CATCH_UP_SYSTEM if catch_up else _SYSTEM)
+    context = _profile_context(profile)
+    if grounding:
+        context += "\n\n" + grounding
+    convo = [{"role": "system", "content": system + "\n\n" + context}]
     for m in messages[-_MAX_TURNS:]:
         role = "assistant" if m.get("role") == "assistant" else "user"
         convo.append({"role": role, "content": str(m.get("content", ""))[:1500]})
 
     try:
-        raw = await provider.complete(convo, max_tokens=_MAX_TOKENS)
+        raw = await provider.complete(
+            convo, max_tokens=_MAX_TOKENS if extract else _MAX_TOKENS_WITH_ACTIONS
+        )
     except LLMProviderError:
         logger.info("intent_chat: provider failed; graceful fallback")
         return fallback
@@ -196,7 +330,18 @@ async def converse(
         reply = reply_for_extract(reply)
     # `answered` marks a reply the model wrote; the fallback carries none, so a
     # caller that charges for a turn never charges a canned one.
-    return {"reply": reply, "proposed_diff": _coerce_diff(parsed.get("proposed_diff")), "answered": True}
+    actions = parsed.get("action_proposals")
+    return {
+        "reply": reply,
+        "proposed_diff": None if catch_up else _coerce_diff(parsed.get("proposed_diff")),
+        # Raw on purpose: `mentor_proposals.validate` is the one place that decides
+        # which of these the person may see.
+        "action_proposals": (
+            [a for a in actions if isinstance(a, dict)][:_MAX_RAW_ACTIONS]
+            if isinstance(actions, list) and not extract else []
+        ),
+        "answered": True,
+    }
 
 
 def _coerce_diff(diff: Any) -> dict[str, Any] | None:
