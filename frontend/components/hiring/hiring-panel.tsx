@@ -27,15 +27,15 @@ function Momentum({ sector }: { sector: HiringSector }) {
   const share = sector.new_share ?? 0
   return (
     <div className="hp-momentum">
-      <div className="hp-bar" aria-hidden>
-        <span style={{ width: `${Math.min(100, Math.round(share * 100))}%` }} />
-      </div>
       <span className="hp-momentum-n">
         {pct(sector.new_share)} posted in the last 30 days
         <span className="hp-sub">
           {formatCount(sector.new_roles_30d)} of {formatCount(sector.live_roles)}
         </span>
       </span>
+      <div className="hp-bar" aria-hidden>
+        <span style={{ width: `${Math.min(100, Math.round(share * 100))}%` }} />
+      </div>
     </div>
   )
 }
