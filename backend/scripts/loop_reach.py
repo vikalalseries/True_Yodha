@@ -37,7 +37,7 @@ class Within(NamedTuple):
 
 
 # (label, table, distinct-user column or None for row count, filter)
-STEPS: list[tuple[str, str, str | None, dict[str, Any]]] = [
+STEPS: list[tuple[str, str | tuple[str, ...], str | None, dict[str, Any]]] = [
     # Myro's own accounts count for nothing — see services/test_accounts.py.
     # This step counts ROWS, so it filters on the column; every step below
     # counts distinct users and subtracts the marked ids instead.
@@ -46,7 +46,11 @@ STEPS: list[tuple[str, str, str | None, dict[str, Any]]] = [
     ("confirmed skills", "user_skills", "user_id", {}),
     ("got a Myro Score", "mirror_scores", "user_id", {}),
     ("has a career target", "career_target_snapshots", "user_id", {}),
-    ("has job matches", "user_job_matches", "user_id", {}),
+    # Jobs on their list: the $0 pile a direction builds (`user_piles`, ADR-0027,
+    # 2026-12-14) or the judged list Run Myro Search writes (`user_job_matches`).
+    # Counting the judged list alone showed every uploader after 12-15 with no
+    # jobs while each held a pile of 492-1,000 (2026-12-22).
+    ("has jobs on their list", ("user_piles", "user_job_matches"), "user_id", {}),
     ("collected a role", "job_applications", "user_id", {}),
     ("tailored a CV for a job", "cv_versions", "user_id", {"job_id": "__not_null__"}),
     # The person's own Yes (CONTEXT → Application Yes). Not the stage: a Yes
@@ -82,7 +86,7 @@ STEPS: list[tuple[str, str, str | None, dict[str, Any]]] = [
 # The spine, in order — the loop made countable, ending at the north star.
 SPINE = [
     "signed up", "uploaded a CV", "got a Myro Score",
-    "has job matches", "collected a role", "tailored a CV for a job", "applied",
+    "has jobs on their list", "collected a role", "tailored a CV for a job", "applied",
 ]
 
 
@@ -91,11 +95,27 @@ _PAGE = 1000  # PostgREST's default ceiling — see feedback_postgrest_batch_cei
 
 def _count(
     db: Any,
-    table: str,
+    table: str | tuple[str, ...],
     user_col: str | None,
     filters: dict[str, Any],
     excluded: frozenset[str] = frozenset(),
 ) -> int:
+    """Distinct users (or rows) one table holds, or the union several hold."""
+    if isinstance(table, tuple):
+        users: set[str] = set()
+        for one in table:
+            users |= _scan(db, one, user_col, filters)[1]
+        return len(users - excluded)
+    rows_total, seen = _scan(db, table, user_col, filters)
+    return rows_total if user_col is None else len(seen - excluded)
+
+
+def _scan(
+    db: Any,
+    table: str,
+    user_col: str | None,
+    filters: dict[str, Any],
+) -> tuple[int, set[str]]:
     """Distinct users (or rows) — PAGED, and never Myro's own accounts.
 
     `excluded` is the Match Quality personas (`services/test_accounts.py`).
@@ -129,9 +149,7 @@ def _count(
         if len(page) < _PAGE:
             break
         start += _PAGE
-    if user_col is None:
-        return rows_total
-    return len(seen - excluded)
+    return rows_total, seen
 
 
 #: The judge's bar for a QUALIFIED application (CLAUDE.md north star), as
