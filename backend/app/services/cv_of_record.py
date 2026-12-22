@@ -27,6 +27,7 @@ import logging
 from typing import Any
 
 from app.database import get_supabase_admin
+from app.repositories.cv import CVVersionsRepository
 
 logger = logging.getLogger(__name__)
 
@@ -37,11 +38,7 @@ CAPTURE_STATUS_CHANGE = "status_change"
 
 
 def has_tailored_cv(db: Any, user_id: str, job_id: str) -> bool:
-    """A CV written for this opening, not the master upload.
-
-    Myro Supported applications send this version. A baseline does not count:
-    the recruiter is reading a CV made for the role.
-    """
+    """Has this person written a CV for this opening? The Main CV does not count."""
     rows = (
         db.table("cv_versions")
         .select("id")
@@ -56,26 +53,18 @@ def has_tailored_cv(db: Any, user_id: str, job_id: str) -> bool:
     return bool(rows)
 
 
-def _pick_version(versions: list[dict[str, Any]], job_id: str) -> dict[str, Any] | None:
-    """The CV that went out, best guess, in the order a person would guess it.
+def sent_version(db: Any, user_id: str, job_id: str) -> dict[str, Any] | None:
+    """The CV an application to this job sends: this job's document (ADR-0025),
+    else the Main CV, else None. `cvOfRecordFor` is the client's copy.
 
-    A version tailored for THIS job beats a general one — that is the whole
-    point of tailoring, and it mirrors `latestCVVersionForJob` on the client so
-    the room and the record cannot disagree about which CV is theirs.
+    Never "the newest CV they have": that can be the one written for another
+    company, and a Myro Supported apply puts this CV in front of a recruiter.
 
-    Baselines are included in the fallback deliberately. 382 users have uploaded
-    a CV and 14 have ever edited one, so excluding uploads would record nothing
-    for almost everybody and leave this exactly as broken as it was.
+    The Main CV counts. 382 users have uploaded a CV and 14 have ever edited one,
+    so excluding uploads would record nothing for almost everybody.
     """
-    if not versions:
-        return None
-    for_job = [
-        v for v in versions
-        if str(v.get("job_id") or "") == job_id and v.get("kind") != "baseline_upload"
-    ]
-    if for_job:
-        return max(for_job, key=lambda v: int(v.get("user_version_number") or 0))
-    return max(versions, key=lambda v: (str(v.get("created_at") or ""), int(v.get("id") or 0)))
+    repo = CVVersionsRepository(db)
+    return repo.job_document(user_id, job_id) or repo.latest_baseline(user_id)
 
 
 def _snapshot(version: dict[str, Any], job: dict[str, Any]) -> dict[str, Any]:
@@ -118,20 +107,7 @@ def record_on_apply(user_id: str, job_id: str, *, since: str) -> None:
         if existing:
             return
 
-        versions = (
-            admin.table("cv_versions")
-            .select(
-                "id, job_id, kind, user_version_number, title, cv_structured, "
-                "body_text, polished_text, hidden_items, created_at"
-            )
-            .eq("user_id", user_id)
-            .order("created_at", desc=True)
-            .limit(50)
-            .execute()
-            .data
-            or []
-        )
-        version = _pick_version(versions, job_id)
+        version = sent_version(admin, user_id, job_id)
         if not version:
             # Applied without ever uploading a CV. Nothing to freeze, and
             # inventing an empty snapshot would put a row in their history that

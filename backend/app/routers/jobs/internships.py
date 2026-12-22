@@ -224,11 +224,8 @@ def apply_hosted_internship(
     card = get_internship(db, job_id)
     if not card or card.get("listing_venue") != "myro":
         raise HTTPException(status_code=404, detail="Hosted internship not found")
-    if not cv_of_record.has_tailored_cv(db, principal.id, job_id):
-        raise HTTPException(
-            status_code=409,
-            detail="Write the CV for this role before applying",
-        )
+    if cv_of_record.sent_version(db, principal.id, job_id) is None:
+        raise HTTPException(status_code=409, detail="Add your CV before applying")
     repo.record_apply_intent(
         principal.id,
         job_id,

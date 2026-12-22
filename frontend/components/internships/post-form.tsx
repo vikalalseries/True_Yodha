@@ -107,7 +107,7 @@ export function InternshipPostForm({ onPosted, onCancel }: { onPosted?: () => vo
     <main className="intern-page">
       <p className="intern-kicker">Myro Supported</p>
       <h1 className="intern-title">Post an opening</h1>
-      <p className="intern-lead">People apply on this page. The application is a CV written for the role.</p>
+      <p className="intern-lead">People apply on Myro. You get their CV, Myro Score and skills.</p>
       <form
         className="intern-form"
         onChange={(e) => setReach(reachFromForm(new FormData(e.currentTarget)))}

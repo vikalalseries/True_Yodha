@@ -30,7 +30,7 @@ export function InternshipsSurface() {
       <p className="intern-kicker">Paid internships</p>
       <h1 className="intern-title">Internships</h1>
       <p className="intern-lead">
-        Myro Supported openings apply on this page, with a CV written for the role. The rest open the company portal.
+        Myro Supported openings apply here, and Myro tailors your CV for them free. The rest open the company portal.
       </p>
       <div className="intern-actions">
         <Link href="/market?lane=internships" style={{ display: "inline-flex", alignItems: "center", minHeight: 44, padding: "0 14px", border: "1px solid var(--tm-border-soft)", color: "var(--tm-text)", textDecoration: "none" }}>

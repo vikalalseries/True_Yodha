@@ -1,5 +1,6 @@
 import { APPLICATION_STAGES } from "@/lib/api"
 import type { ApplicationResponse, CVVersion } from "@/lib/api"
+import { latestBaseline } from "@/lib/cv/durable-answer"
 
 const ACTIVE_APPLICATION_STATUSES = new Set(["applied", "interviewing"])
 // Same predicate the company folders group on, so the COMPANIES stat and the
@@ -26,17 +27,13 @@ export function latestCVVersionForJob(jobId: string, versions: CVVersion[]): CVV
 }
 
 /**
- * The CV an application freezes when the person says they sent it — the same
- * pick as the backend's `cv_of_record._pick_version`: a version tailored for
- * this job, else the newest CV they have. `latestCVVersionForJob` is the first
- * half alone (null when nothing is tailored); this never leaves them guessing
- * which CV went.
+ * The CV an application sends — the same pick as the backend's
+ * `cv_of_record.sent_version`: the one written for this job, else the Main CV.
+ * Never one written for another company. `latestCVVersionForJob` is the first
+ * half alone (null when nothing is tailored).
  */
 export function cvOfRecordFor(jobId: string, versions: CVVersion[]): CVVersion | null {
-  const tailored = latestCVVersionForJob(jobId, versions)
-  if (tailored) return tailored
-  if (versions.length === 0) return null
-  return [...versions].sort((a, b) => (b.created_at > a.created_at ? 1 : b.created_at < a.created_at ? -1 : b.id - a.id))[0]
+  return latestCVVersionForJob(jobId, versions) ?? latestBaseline(versions)
 }
 
 export function buildCVWorkspaceStats(

@@ -64,7 +64,7 @@ export function RecruiterHome({
             <h1 className="intern-title">{post.job_title}</h1>
             {state === "pending" ? (
               <p className="intern-lead">
-                Seekers see this under Myro Supported once Myro checks it, within a day. We email you when it is live. Each application is a CV written for this opening.
+                Seekers see this under Myro Supported once Myro checks it, within a day. We email you when it is live. Each application is their CV, Myro Score and skills.
               </p>
             ) : null}
             <ReachCount

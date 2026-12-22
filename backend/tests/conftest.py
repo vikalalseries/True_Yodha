@@ -246,7 +246,8 @@ class RecordedWallet:
     Job passes follow the same rules as `settle_job_press` (migration
     20261210100000): the first press on a job opens a pass for its price, the
     next presses up to the limit ride on it, the one after opens the next pass.
-    `paid_before` holds jobs charged before passes existed (they open free).
+    `first_pass_free` holds jobs whose first pass opens at 0: posted on Myro and
+    cleared (20261223120000), or charged before passes existed.
     """
 
     def __init__(self, balance: int) -> None:
@@ -255,7 +256,7 @@ class RecordedWallet:
         self.charges: list[tuple[str, str, int]] = []
         self.refunds: list[tuple[str, str, int]] = []
         self.passes: dict[tuple[str, str], list[dict]] = {}
-        self.paid_before: set[tuple[str, str]] = set()
+        self.first_pass_free: set[tuple[str, str]] = set()
         self._ids = 0
 
     def _open(self, user_id: str, job_id: str) -> dict | None:
@@ -271,7 +272,7 @@ class RecordedWallet:
         current = self._open(user_id, job_id)
         if current is not None and current["presses"] + 1 <= JOB_PASS_PRESSES:
             return 0
-        if current is None and (user_id, job_id) in self.paid_before:
+        if current is None and (user_id, job_id) in self.first_pass_free:
             return 0
         return JOB_PASS_COINS
 
@@ -282,7 +283,7 @@ class RecordedWallet:
         if current is not None and current["presses"] + 1 <= JOB_PASS_PRESSES:
             current["presses"] += 1
             return {"pass_id": current["id"], "opened": False, "charged": 0, "balance": None}
-        price = 0 if current is None and (user_id, job_id) in self.paid_before else JOB_PASS_COINS
+        price = 0 if current is None and (user_id, job_id) in self.first_pass_free else JOB_PASS_COINS
         if self.balance < price:
             return {"refused": True, "balance": self.balance}
         self.balance -= price

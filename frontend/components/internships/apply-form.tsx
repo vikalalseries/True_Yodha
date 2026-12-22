@@ -5,7 +5,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { cv as cvApi, jobs } from "@/lib/api"
-import { cvOfRecordFor, latestCVVersionForJob } from "@/lib/cv/workspace"
+import { cvOfRecordFor } from "@/lib/cv/workspace"
 import { formatDate } from "@/lib/format"
 import { ApiError } from "@/lib/api-error"
 import { dataKeys } from "@/lib/domain-data"
@@ -42,10 +42,9 @@ export function InternshipApplyForm({ jobId }: { jobId: string }) {
     enabled: Boolean(token) && hosted,
     staleTime: 60_000,
   })
-  const written = versions.data ? latestCVVersionForJob(jobId, versions.data.versions) : null
-  const sending = written ?? (versions.data ? cvOfRecordFor(jobId, versions.data.versions) : null)
+  const sending = versions.data ? cvOfRecordFor(jobId, versions.data.versions) : null
   const noCv = Boolean(versions.data) && !sending
-  const needsRoleCv = Boolean(versions.data) && !written
+  const sendingMain = sending?.kind === "baseline_upload"
   const isJob = listing.data?.employment_kind === "full_time"
   const statesYears = isJob && listing.data?.min_years_experience != null
   const back = isJob
@@ -110,24 +109,19 @@ export function InternshipApplyForm({ jobId }: { jobId: string }) {
             <p className="intern-lead" style={{ margin: 0 }}>
               <Link href="/cv">Add your CV</Link> to apply.
             </p>
-          ) : needsRoleCv ? (
-            <p className="intern-lead" style={{ margin: 0 }}>
-              {company} receives the CV written for this role.
-            </p>
           ) : sending ? (
             <p className="intern-lead" style={{ margin: 0 }}>
-              Sends {sending.title || "your CV"} ({formatDate(sending.created_at, "short")}), your Myro Score and skills to {company}.
+              Sends {sendingMain ? "your Main CV" : "your CV for this role"} ({formatDate(sending.created_at, "short")}), your Myro Score and skills to {company}.
             </p>
           ) : null}
-          {needsRoleCv ? (
-            <Link href={cvForRolePath(jobId)} className="intern-submit" style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }}>
-              CV for this role
+          <button type="button" className="intern-submit" disabled={pending || !listing.data || noCv} onClick={() => void submit()}>
+            {pending ? "Sending" : "Apply here"}
+          </button>
+          {sendingMain ? (
+            <Link href={cvForRolePath(jobId)} className="intern-secondary">
+              Tailor CV free
             </Link>
-          ) : (
-            <button type="button" className="intern-submit" disabled={pending || !listing.data || noCv} onClick={() => void submit()}>
-              {pending ? "Sending" : "Apply here"}
-            </button>
-          )}
+          ) : null}
           <Link href={back.href} style={{ display: "inline-flex", alignItems: "center", minHeight: 44, color: "var(--tm-text-muted)" }}>
             {back.label}
           </Link>

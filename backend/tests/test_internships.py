@@ -11,6 +11,7 @@ from app.services.internships import (
     require_paid,
     review_hosted,
 )
+from tests.supabase_fake import InMemorySupabase
 
 
 NOW = datetime(2026, 10, 15, tzinfo=timezone.utc)
@@ -314,9 +315,7 @@ class _HostedRepo:
         pass
 
 
-def test_apply_here_is_a_yes_through_the_hosted_door(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The intern apply page is the submit. It used to stamp the date and skip the
-    CV, the judge and the door, so a hosted application never named its door."""
+def _apply(monkeypatch: pytest.MonkeyPatch, repo: _HostedRepo, versions: list[dict]):
     from fastapi.testclient import TestClient
 
     from app.database import get_supabase_admin
@@ -324,23 +323,35 @@ def test_apply_here_is_a_yes_through_the_hosted_door(monkeypatch: pytest.MonkeyP
     from app.main import app
     from app.repositories.jobs import get_token_jobs_repository
     from app.routers.jobs import internships as router
+
+    monkeypatch.setattr(router, "get_internship", lambda _db, _jid: {"listing_venue": "myro"})
+    app.dependency_overrides[get_principal] = lambda: Principal(id="u1", email=None)
+    app.dependency_overrides[get_supabase_admin] = lambda: InMemorySupabase({"cv_versions": versions})
+    app.dependency_overrides[get_token_jobs_repository] = lambda: repo
+    try:
+        with TestClient(app) as client:
+            return client.post("/jobs/internships/myro_1/apply")
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_apply_here_is_a_yes_through_the_hosted_door(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The intern apply page is the submit. It used to stamp the date and skip the
+    CV, the judge and the door, so a hosted application never named its door.
+
+    A Main CV is enough: applying to a Myro Supported opening never waits on
+    tailoring (DECISIONS ENG9)."""
     from app.services import application_yes
 
     repo = _HostedRepo()
     seen: list = []
-    monkeypatch.setattr(router, "get_internship", lambda _db, _jid: {"listing_venue": "myro"})
-    monkeypatch.setattr(router.cv_of_record, "has_tailored_cv", lambda *_a, **_k: True)
     monkeypatch.setattr(application_yes.cv_of_record, "record_on_apply", lambda *_a, **_k: seen.append("cv"))
     monkeypatch.setattr(application_yes.on_demand, "open_job_eval", lambda *_a: seen.append("judge"))
     monkeypatch.setattr(application_yes.core_loop, "record_step", lambda *a: seen.append(a))
-    app.dependency_overrides[get_principal] = lambda: Principal(id="u1", email=None)
-    app.dependency_overrides[get_supabase_admin] = lambda: object()
-    app.dependency_overrides[get_token_jobs_repository] = lambda: repo
-    try:
-        with TestClient(app) as client:
-            res = client.post("/jobs/internships/myro_1/apply")
-    finally:
-        app.dependency_overrides.clear()
+
+    res = _apply(monkeypatch, repo, [
+        {"id": 1, "user_id": "u1", "job_id": None, "kind": "baseline_upload", "created_at": "2026-12-01", "user_version_number": 1},
+    ])
 
     assert res.status_code == 200
     assert res.json()["status"] == "applied"
@@ -349,29 +360,11 @@ def test_apply_here_is_a_yes_through_the_hosted_door(monkeypatch: pytest.MonkeyP
     assert seen == ["cv", "judge", ("u1", "myro_1", "applied", "hosted")]
 
 
-def test_hosted_apply_waits_for_a_cv_written_for_the_role(monkeypatch: pytest.MonkeyPatch) -> None:
-    from fastapi.testclient import TestClient
-
-    from app.database import get_supabase_admin
-    from app.deps import Principal, get_principal
-    from app.main import app
-    from app.repositories.jobs import get_token_jobs_repository
-    from app.routers.jobs import internships as router
-
+def test_hosted_apply_needs_a_cv(monkeypatch: pytest.MonkeyPatch) -> None:
     repo = _HostedRepo()
-    monkeypatch.setattr(router, "get_internship", lambda _db, _jid: {"listing_venue": "myro"})
-    monkeypatch.setattr(router.cv_of_record, "has_tailored_cv", lambda *_a, **_k: False)
-    app.dependency_overrides[get_principal] = lambda: Principal(id="u1", email=None)
-    app.dependency_overrides[get_supabase_admin] = lambda: object()
-    app.dependency_overrides[get_token_jobs_repository] = lambda: repo
-    try:
-        with TestClient(app) as client:
-            res = client.post("/jobs/internships/myro_1/apply")
-    finally:
-        app.dependency_overrides.clear()
-
+    res = _apply(monkeypatch, repo, [])
     assert res.status_code == 409
-    assert res.json()["detail"] == "Write the CV for this role before applying"
+    assert res.json()["detail"] == "Add your CV before applying"
     assert repo.row is None
 
 

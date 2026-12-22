@@ -2,7 +2,7 @@
 
 The wallet here is conftest's in-memory copy of `settle_job_press`; the SQL
 itself was probed against the live database in a rolled-back transaction when
-migration 20261210100000 was applied.
+migration 20261210100000 was applied, and again for 20261223120000.
 """
 from __future__ import annotations
 
@@ -62,11 +62,22 @@ async def test_an_open_pass_admits_a_press_at_zero_coins(wallet) -> None:
     assert settled.coins == 0 and wallet.balance == 0
 
 
-async def test_a_job_paid_before_passes_opens_its_first_pass_free(wallet) -> None:
-    wallet.paid_before.add(("u1", "j1"))
-    settled = await _press("u1", "prep_brief", "j1")
+async def test_a_myro_supported_job_is_free_to_someone_with_no_coins(wallet) -> None:
+    """DECISIONS ENG9. Also the rule for a job paid for before passes existed."""
+    wallet.first_pass_free.add(("u1", "j1"))
+    wallet.balance = 0
+    settled = await _press("u1", "cv_weave", "j1")
     assert settled.opened and settled.coins == 0 and settled.balance is None
-    assert wallet.charges == [] and wallet.balance == 1000
+    assert wallet.charges == [] and wallet.balance == 0
+
+
+async def test_a_free_first_pass_still_ends_at_the_limit(wallet) -> None:
+    """One cleared post is not a door to unlimited free AI."""
+    wallet.first_pass_free.add(("u1", "j1"))
+    for _ in range(JOB_PASS_PRESSES):
+        await _press("u1", "mentor_chat", "j1")
+    assert wallet.charges == []
+    assert (await _press("u1", "mentor_chat", "j1")).coins == JOB_PASS_COINS
 
 
 async def test_a_failed_write_after_the_opening_press_refunds_the_pass(wallet) -> None:

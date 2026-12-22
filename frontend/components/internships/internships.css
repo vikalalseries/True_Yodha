@@ -143,6 +143,10 @@
 .intern-applicant-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .intern-applicant-meta { flex-shrink: 0; color: var(--tm-text-muted); font-size: var(--tm-fs-caption); }
 .intern-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
   min-height: 44px;
   padding: 0 16px;
   border: 1px solid var(--tm-border-soft);
