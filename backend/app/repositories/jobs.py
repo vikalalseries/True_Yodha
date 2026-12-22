@@ -3786,12 +3786,17 @@ class JobsRepository:
 
         Scoped by `user_id` in the query, not by RLS alone: through the service
         client a worker holds, an RLS-only read returned every person's clicks.
+
+        A click on a listing that has since closed is never asked about
+        (`listing_closed_at`, stamped by the close): the person hears that it
+        closed, not "did you submit?". The click itself is kept as what they did.
         """
         rows = safe_read(
             self._db.table("job_apply_intents")
             .select("job_id")
             .eq("user_id", user_id)
             .is_("answered_at", "null")
+            .is_("listing_closed_at", "null")
             .gte("clicked_at", newer_than.isoformat())
             .lte("clicked_at", older_than.isoformat()),
             default=[],

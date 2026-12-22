@@ -754,3 +754,25 @@ def test_pending_apply_clicks_are_scoped_to_the_person_without_rls() -> None:
         older_than=datetime(2026, 10, 13, tzinfo=timezone.utc),
         newer_than=datetime(2026, 9, 1, tzinfo=timezone.utc),
     ) == {"mine"}
+
+
+def test_a_click_on_a_listing_that_closed_is_kept_but_never_asked_about() -> None:
+    """Shivam, 2026-12-22: once Myro knows a job closed, it says so; it does not
+    keep asking "did you submit?". The close stamps the click instead of deleting
+    it, so the click still counts as what the person did."""
+    from datetime import datetime, timezone
+
+    clicked = "2026-12-20T09:00:00+00:00"
+    db = _FakeDB(tables={"job_apply_intents": [
+        {"user_id": "user-1", "job_id": "still-open", "clicked_at": clicked,
+         "answered_at": None, "listing_closed_at": None},
+        {"user_id": "user-1", "job_id": "closed", "clicked_at": clicked,
+         "answered_at": None, "listing_closed_at": "2026-12-21T10:00:00+00:00"},
+    ]})
+    repo = JobsRepository(db, db)  # type: ignore[arg-type]
+
+    assert repo.get_pending_apply_intent_job_ids(
+        "user-1",
+        older_than=datetime(2026, 12, 22, tzinfo=timezone.utc),
+        newer_than=datetime(2026, 12, 1, tzinfo=timezone.utc),
+    ) == {"still-open"}
