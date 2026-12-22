@@ -15,7 +15,8 @@ def test_generate_matches_pattern():
     assert adj.isalpha() and adj.islower()
     assert noun.isalpha() and noun.islower()
     assert len(suffix) == 4
-    assert suffix.isalnum() and suffix.islower()
+    # islower() is False for an all-digit suffix like "4821", which is valid.
+    assert suffix.isalnum() and suffix == suffix.lower()
 
 
 def test_generate_passes_is_valid():
