@@ -392,7 +392,7 @@ Built a responsive website for a college project using browser technologies.
                 seen_budgets.append(max_tokens)
                 return '{"summary": "Analyst", "education": [], "experience": [], "projects": [], "skills_line": null, "certs": []}'
 
-        monkeypatch.setattr(cv_parser, "get_llm_provider", lambda: _FakeProvider())
+        monkeypatch.setattr(cv_parser, "get_cv_extraction_provider", lambda: _FakeProvider())
         short_cv = "Financial Analyst intern at Barclays. " * 25  # ~950 chars
         dense_cv = "Senior Quantitative Strategist bullet item. " * 400  # >15,000 chars
 
@@ -403,16 +403,16 @@ Built a responsive website for a college project using browser technologies.
         assert seen_budgets[0] <= 3500  # short CV never over-reserves 12,000 tokens
         assert seen_budgets[1] == cv_parser._STRUCTURED_MAX_OUTPUT_TOKENS  # dense CV still gets full 12,000 ceiling
 
-    def test_cv_skill_provider_excludes_judgment_unsafe_models(self) -> None:
+    def test_cv_extraction_provider_excludes_judgment_unsafe_models(self) -> None:
         from app.services import llm_provider
-        from app.services.llm_provider import get_cv_skill_provider
+        from app.services.llm_provider import get_cv_extraction_provider
 
         original_groq = llm_provider.settings.groq_api_key
         original_openrouter = llm_provider.settings.openrouter_api_key
         llm_provider.settings.groq_api_key = "sk-groq-test"
         llm_provider.settings.openrouter_api_key = "sk-openrouter-test"
         try:
-            provider = get_cv_skill_provider()
+            provider = get_cv_extraction_provider()
             routed = {
                 routed_model
                 for _, lead_model, extra_body in provider._providers
@@ -583,7 +583,7 @@ _ECHO_CV = (
 
 @pytest.mark.asyncio
 async def test_the_structured_reparse_restores_what_it_redacted(monkeypatch) -> None:
-    monkeypatch.setattr(cv_parser, "get_llm_provider", lambda: _EchoProvider())
+    monkeypatch.setattr(cv_parser, "get_cv_extraction_provider", lambda: _EchoProvider())
 
     outcome = await cv_parser.reparse_structured_only(_ECHO_CV)
 
@@ -595,7 +595,7 @@ async def test_the_structured_reparse_restores_what_it_redacted(monkeypatch) -> 
 @pytest.mark.asyncio
 async def test_a_mangled_token_is_a_permanent_outcome_not_a_retry(monkeypatch) -> None:
     """The save guard would refuse it on every retry. Say so once."""
-    monkeypatch.setattr(cv_parser, "get_llm_provider", lambda: _EchoProvider(mangle=True))
+    monkeypatch.setattr(cv_parser, "get_cv_extraction_provider", lambda: _EchoProvider(mangle=True))
 
     outcome = await cv_parser.reparse_structured_only(_ECHO_CV)
 

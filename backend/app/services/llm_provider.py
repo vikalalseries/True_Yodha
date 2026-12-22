@@ -257,7 +257,17 @@ class LLMProvider:
                 try:
                     async with llm_budget.provider_slot():
                         response = await client.chat.completions.create(**kwargs)
-                    content = (response.choices[0].message.content or "").strip()
+                    choice = response.choices[0]
+                    content = (choice.message.content or "").strip()
+                    if getattr(choice, "finish_reason", None) == "length":
+                        # Stopped at max_tokens: the answer is cut off, not short.
+                        # A cut-off JSON CV layout was accepted as an answer, failed
+                        # to parse, and no stronger model was ever asked (blank /cv).
+                        logger.warning(
+                            "metric llm.truncated model=%s max_tokens=%d chars=%d — trying next",
+                            model, max_tokens, len(content),
+                        )
+                        break  # same model, same budget, same cut
                     if content:
                         actual_model = getattr(response, "model", None) or model
                         return LLMCompletion(
@@ -511,11 +521,13 @@ def get_writer_provider() -> LLMProvider:
     return _strong_paid_first_provider()
 
 
-def get_cv_skill_provider() -> LLMProvider:
-    """Strong-only, paid-first extraction for the CV skill trust boundary.
+def get_cv_extraction_provider() -> LLMProvider:
+    """Strong-only, paid-first extraction for everything read out of an uploaded
+    CV: the skill list and the structured layout the user sees and edits on /cv.
 
     A syntactically valid but incomplete skill list is a silent judgment error,
-    so the CV path must never use the small-model interactive tiers.
+    and a layout is the person's whole CV copied into JSON: gemma-3-4b leading
+    that call left CVs blank. The CV path never uses the small-model tiers.
     """
     return _strong_paid_first_provider()
 

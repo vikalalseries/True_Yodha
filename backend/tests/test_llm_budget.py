@@ -222,6 +222,21 @@ def test_complete_non_transient_falls_through_immediately(monkeypatch):
     assert a.chat.completions.calls == 1  # NOT retried — moved on at once
 
 
+def test_a_reply_cut_off_at_max_tokens_is_not_an_answer(monkeypatch):
+    monkeypatch.setattr(llm_budget.settings, "llm_transient_retries", 2)
+
+    cut = SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content='{"a": "hal'), finish_reason="length")],
+        model=None,
+    )
+    a = _Client(lambda n: cut)                     # same model + budget cuts again → next
+    b = _Client(lambda n: _msg('{"a": "whole"}'))
+    provider = LLMProvider([(a, "model-a", None), (b, "model-b", None)])
+    out = asyncio.run(provider.complete([{"role": "user", "content": "hi"}]))
+    assert out == '{"a": "whole"}'
+    assert a.chat.completions.calls == 1
+
+
 def test_complete_raises_when_all_exhausted(monkeypatch):
     monkeypatch.setattr(llm_budget.settings, "llm_transient_retries", 1)
     monkeypatch.setattr(llm_budget.settings, "llm_retry_base_seconds", 0.0)

@@ -59,6 +59,7 @@ from app.security.personal_data import (
 from app.services.llm_provider import (
     LLMProvider,
     LLMProviderError,
+    get_cv_extraction_provider,
     get_llm_provider,
     get_vision_provider,
 )
@@ -1109,7 +1110,7 @@ async def reparse_structured_only(raw_text: str) -> ModelOutcome:
         )},
     ]
     try:
-        raw = await get_llm_provider().complete(
+        raw = await get_cv_extraction_provider().complete(
             messages, max_tokens=output_budget, temperature=0
         )
     except LLMProviderError:

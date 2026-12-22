@@ -191,7 +191,7 @@ def test_reparse_structured_only_rejects_empty_llm_shell(
         async def complete(self, *_args: Any, **_kwargs: Any) -> str:
             return '{"work_history": ["wrong key name"], "bio": "ignored"}'
 
-    monkeypatch.setattr(cv_parser, "get_llm_provider", lambda: _EmptyKeysProvider())
+    monkeypatch.setattr(cv_parser, "get_cv_extraction_provider", lambda: _EmptyKeysProvider())
 
     outcome = asyncio.run(cv_parser.reparse_structured_only(_VALID_BODY))
 
