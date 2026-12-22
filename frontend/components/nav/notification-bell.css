@@ -82,6 +82,10 @@
 }
 
 .tm-bell-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 12px 14px 10px;
   font-size: var(--tm-fs-body);
   font-weight: 600;
@@ -275,4 +279,35 @@
 }
 .tm-bell-newjobs .tm-bell-act {
   margin-top: 2px;
+}
+
+/* v2 (2026-12-23): several roles you were on that closed are one entry, each
+   role a link inside it. Not a button itself: the links are the controls. */
+.tm-bell-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 10px;
+  border-radius: 10px;
+}
+.tm-bell-group.is-unread {
+  background: color-mix(in srgb, var(--tm-accent) 7%, transparent);
+}
+.tm-bell-items {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0 2px;
+  padding: 0;
+  list-style: none;
+  font-size: var(--tm-fs-caption);
+}
+/* What you started and left, under what changed. */
+.tm-bell-section {
+  padding: 12px 10px 4px;
+  font-size: var(--tm-fs-caption);
+  font-weight: 600;
+  color: var(--tm-text-muted);
+  border-top: 1px solid var(--tm-border-soft);
+  margin-top: 4px;
 }

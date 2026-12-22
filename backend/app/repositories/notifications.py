@@ -11,17 +11,14 @@ durable upload job into one inbox row and updates that row through its lifecycle
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from typing import Any
 
 from fastapi import Depends
 from supabase import Client
 
 from app.database import get_supabase_admin
-from app.db_safe import safe_count, safe_read
 from app.deps import get_user_db
 from app.services.new_inventory_projection import (
     NEW_INVENTORY_DEBOUNCE_HOURS as NEW_INVENTORY_DEBOUNCE_HOURS,
-    reconcile_new_inventory,
     record_new_inventory,
     resolve_new_inventory,
 )
@@ -29,43 +26,12 @@ from app.services.new_inventory_projection import (
 # One unread 'fresh_matches' digest per user within this window — a re-scrape
 # inside it bumps the existing row instead of stacking a new ping.
 FRESH_MATCHES_DEBOUNCE_HOURS = 12
-_INBOX_LIMIT = 30
 
 
 class NotificationsRepository:
     def __init__(self, db: Client, admin_db: Client | None = None) -> None:
         self._db = db
         self._admin_db = admin_db or db
-
-    # ── owner reads (token client) ──────────────────────────────────────────
-
-    def list_for_user(self, user_id: str, *, limit: int = _INBOX_LIMIT) -> list[dict[str, Any]]:
-        # safe_read: the migration (20260710b) is manual-apply; until it lands
-        # PostgREST returns PGRST205 — degrade to an empty inbox, never 500 the bell.
-        rows = safe_read(
-            self._db.table("user_notifications")
-            .select(
-                "id, kind, title, body, job_id, source_id, action_url, state, "
-                "match_count, read_at, created_at"
-            )
-            .eq("user_id", user_id)
-            .order("created_at", desc=True)
-            .limit(limit),
-            default=[],
-            context="notifications_list",
-        )
-        return reconcile_new_inventory(self._db, self._admin_db, user_id, list(rows))
-
-    def unread_count(self, user_id: str) -> int:
-        return safe_count(
-            self._db.table("user_notifications")
-            .select("id", count="exact")
-            .eq("user_id", user_id)
-            .is_("read_at", "null")
-            .limit(1),
-            default=0,
-            context="notifications_unread_count",
-        )
 
     # ── owner writes (token client — mark read only) ────────────────────────
 

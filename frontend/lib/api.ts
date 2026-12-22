@@ -637,23 +637,34 @@ export const users = {
 
 /** One inbox row. `read_at` null = unread. For 'fresh_matches', `job_id` is the
  *  top match carried in the ping and `match_count` how many landed. */
-export interface NotificationItem {
-  id: number
+/** One subject in the bell (Notifications v2). `ids` are the stored rows behind
+ *  it: empty for In progress, which is derived and never stored. */
+export interface BellEntry {
+  key: string
   kind: string
   title: string
   body: string | null
-  job_id: string | null
-  source_id: string | null
   action_url: string | null
+  unread: boolean
+  ids: number[]
   state: "processing" | "ready" | "failed" | null
-  match_count: number
-  read_at: string | null
-  created_at: string
+  /** Several closed roles rolled into one entry: each role and where it leads. */
+  items: { title: string; action_url: string | null }[]
+  at: string
 }
 
-export interface NotificationsResponse {
-  items: NotificationItem[]
+export interface BellPrefs {
+  new_matches: boolean
+  submit_reminders: boolean
+}
+
+export interface BellResponse {
+  /** What changed for you, rolled up per subject. Counted in the badge. */
+  new: BellEntry[]
+  /** What you started and left. Derived on open; never counted. */
+  in_progress: BellEntry[]
   unread_count: number
+  prefs: BellPrefs
 }
 
 export const notifications = {
@@ -663,8 +674,18 @@ export const notifications = {
       headers: { Authorization: `Bearer ${token}` },
     }),
   list: (token: string) =>
-    request<NotificationsResponse>("/notifications", {
+    request<BellResponse>("/notifications", {
       headers: { Authorization: `Bearer ${token}` },
+    }),
+  prefs: (token: string) =>
+    request<BellPrefs>("/notifications/prefs", {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+  savePrefs: (token: string, changes: Partial<BellPrefs>) =>
+    request<BellPrefs>("/notifications/prefs", {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify(changes),
     }),
   /** Mark specific notifications read, or all unread when `ids` is omitted. */
   markRead: (token: string, ids?: number[]) =>

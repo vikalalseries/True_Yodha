@@ -1,5 +1,6 @@
 "use client"
 
+import { NotificationPrefs } from "@/components/nav/notification-prefs"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { SidebarProfile as ShellSidebarProfile } from "@/lib/shell/contract"
@@ -612,6 +613,16 @@ export function SettingsModal({ open, onClose, profile, profileLoading = false, 
                   <div style={ROW_LABEL}>Accent</div>
                   <AccentControl onPersist={(next) => mutation.mutate({ accent_pref: next })} />
                 </div>
+
+                {token ? (
+                  <NotificationPrefs
+                    token={token}
+                    sectionHeader={SECTION_HEADER}
+                    rowStyle={ROW_STYLE}
+                    rowLabel={ROW_LABEL}
+                    rowDesc={ROW_DESC}
+                  />
+                ) : null}
 
                 {/* The MCP open door (ARCHITECTURE_MCP.md §3A): no sign-in, so
                     this row only leads to the setup page. New tab, like the

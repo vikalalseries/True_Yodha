@@ -11,6 +11,7 @@ from app.repositories.notifications import (
     NEW_INVENTORY_DEBOUNCE_HOURS,
     NotificationsRepository,
 )
+from app.repositories.bell_store import SupabaseBellStore
 from app.services import new_inventory
 from tests.supabase_fake import InMemorySupabase
 
@@ -91,7 +92,7 @@ def test_inbox_rederives_unread_new_inventory_before_returning_it() -> None:
     db = _db(existing, live_count=1_400)
     writer_db = _db([])
 
-    rows = NotificationsRepository(db, writer_db).list_for_user("u1")  # type: ignore[arg-type]
+    rows = SupabaseBellStore(db, writer_db).recent_rows("u1")  # type: ignore[arg-type]
 
     assert rows[0]["match_count"] == 1_400
     assert rows[0]["title"] == "1,400 new roles to search"
@@ -110,7 +111,7 @@ def test_inbox_resolves_new_inventory_when_live_count_is_zero() -> None:
     }]
     db = _db(existing, live_count=0)
 
-    rows = NotificationsRepository(db, db).list_for_user("u1")  # type: ignore[arg-type]
+    rows = SupabaseBellStore(db, db).recent_rows("u1")  # type: ignore[arg-type]
 
     assert rows == []
     assert db.updated["user_notifications"][0]["read_at"]
@@ -126,7 +127,7 @@ def test_inbox_hides_persisted_count_when_live_rederivation_fails(caplog: Any) -
     }]
     db = _db(existing, count_error=RuntimeError("count unavailable"))
 
-    rows = NotificationsRepository(db, db).list_for_user("u1")  # type: ignore[arg-type]
+    rows = SupabaseBellStore(db, db).recent_rows("u1")  # type: ignore[arg-type]
 
     assert rows == []
     assert db.updated == {}

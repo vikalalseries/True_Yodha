@@ -11,6 +11,8 @@ from app.deps import CurrentUser, get_current_user
 from app.main import app
 from app.repositories import cv_upload_jobs
 from app.repositories.notifications import NotificationsRepository, get_notifications_repository
+from app.routers.notifications import get_badge_store, get_bell_store
+from app.services.bell import Prefs
 from app.services.matching import match_run
 
 
@@ -18,98 +20,94 @@ from app.services.matching import match_run
 
 
 class _FakeNotifRepo:
-    def __init__(self, *, items: list[dict[str, Any]] | None = None, unread: int = 0) -> None:
-        self._items = items or []
-        self._unread = unread
+    def __init__(self) -> None:
         self.marked: list[Any] = []
-
-    def list_for_user(self, _user_id: str, *, limit: int = 30) -> list[dict[str, Any]]:
-        return self._items
-
-    def unread_count(self, _user_id: str) -> int:
-        return self._unread
 
     def mark_read(self, _user_id: str, ids: list[int] | None = None) -> None:
         self.marked.append(ids)
 
 
-def _override(repo: _FakeNotifRepo) -> None:
+class _FakeBellStore:
+    """The bell's reads, in memory: one acted-on closure, one retired row, one pending click."""
+
+    def __init__(self) -> None:
+        self.saved: list[dict[str, bool]] = []
+        self._prefs = Prefs()
+
+    def recent_rows(self, _u: str) -> list[dict[str, Any]]:
+        return [
+            {"id": 2, "kind": "cv_analysis", "title": "Your Myro Score is ready", "body": "Myro Score 42",
+             "job_id": None, "action_url": "/cv", "state": "ready", "read_at": None,
+             "created_at": "2026-12-22T10:00:00+00:00"},
+            {"id": 1, "kind": "listing_vanished", "title": "Analyst at Acme closed", "body": None,
+             "job_id": "untouched", "action_url": "/market", "state": None, "read_at": None,
+             "created_at": "2026-12-21T10:00:00+00:00"},
+        ]
+
+    def acted_job_ids(self, _u: str, _ids: list[str]) -> set[str]:
+        return set()
+
+    def prefs(self, _u: str) -> Prefs:
+        return self._prefs
+
+    def save_prefs(self, _u: str, changes: dict[str, bool]) -> None:
+        self.saved.append(changes)
+        self._prefs = Prefs(**{**self._prefs.__dict__, **changes})
+
+    def pending_clicks(self, _u: str) -> list[dict[str, Any]]:
+        return [{"job_id": "j9", "clicked_at": "2026-12-20T10:00:00+00:00"}]
+
+    def tailored(self, _u: str) -> list[dict[str, Any]]:
+        return []
+
+    def applied_job_ids(self, _u: str) -> set[str]:
+        return set()
+
+    def rooms(self, _u: str) -> list[dict[str, Any]]:
+        return []
+
+    def jobs(self, _ids: list[str]) -> dict[str, dict[str, Any]]:
+        return {"j9": {"job_title": "Data Analyst", "company_name": "Acme",
+                       "is_active": True, "listing_confidence": "active"}}
+
+
+def _override(repo: _FakeNotifRepo, store: _FakeBellStore | None = None) -> None:
     app.dependency_overrides[get_current_user] = lambda: CurrentUser(id="u1", email="u@x.com", token="t")
     app.dependency_overrides[get_notifications_repository] = lambda: repo
+    bell_store = store or _FakeBellStore()
+    app.dependency_overrides[get_bell_store] = lambda: bell_store
+    app.dependency_overrides[get_badge_store] = lambda: bell_store
 
 
-def test_unread_count_endpoint() -> None:
-    repo = _FakeNotifRepo(unread=4)
-    _override(repo)
+def test_the_bell_returns_new_and_in_progress_and_the_badge_counts_new_only() -> None:
+    _override(_FakeNotifRepo())
     try:
         with TestClient(app) as client:
-            r = client.get("/notifications/unread-count")
+            bell_body = client.get("/notifications").json()
+            badge = client.get("/notifications/unread-count").json()
+    finally:
+        app.dependency_overrides.clear()
+    assert [e["kind"] for e in bell_body["new"]] == ["cv_analysis"]  # the untouched closure is not news
+    assert bell_body["in_progress"][0]["title"] == "Did you submit?"
+    assert bell_body["in_progress"][0]["body"] == "Data Analyst · Acme"
+    assert bell_body["unread_count"] == 1
+    assert badge == {"count": 1}
+    assert bell_body["prefs"] == {"new_matches": True, "submit_reminders": True}
+
+
+def test_switching_a_notification_off_returns_what_the_server_holds() -> None:
+    store = _FakeBellStore()
+    _override(_FakeNotifRepo(), store)
+    try:
+        with TestClient(app) as client:
+            r = client.put("/notifications/prefs", json={"submit_reminders": False})
+            read_back = client.get("/notifications/prefs").json()
     finally:
         app.dependency_overrides.clear()
     assert r.status_code == 200
-    assert r.json() == {"count": 4}
-
-
-def test_unread_count_uses_exact_count_without_loading_all_ids() -> None:
-    class _Result:
-        count = 47
-        data = [{"id": 1}]
-
-    class _Query:
-        def __init__(self) -> None:
-            self.count_mode: str | None = None
-            self.limit_value: int | None = None
-
-        def select(self, _columns: str, *, count: str | None = None) -> "_Query":
-            self.count_mode = count
-            return self
-
-        def eq(self, *_args: Any) -> "_Query":
-            return self
-
-        def is_(self, *_args: Any) -> "_Query":
-            return self
-
-        def limit(self, value: int) -> "_Query":
-            self.limit_value = value
-            return self
-
-        def execute(self) -> _Result:
-            return _Result()
-
-    query = _Query()
-
-    class _DB:
-        def table(self, _name: str) -> _Query:
-            return query
-
-    repo = NotificationsRepository(_DB())  # type: ignore[arg-type]
-    assert repo.unread_count("u1") == 47
-    assert query.count_mode == "exact"
-    assert query.limit_value == 1
-
-
-def test_list_returns_items_and_derived_unread() -> None:
-    repo = _FakeNotifRepo(items=[
-        {"id": 2, "kind": "cv_analysis", "title": "Your Myro Score is ready", "body": "6 skills mapped · Myro Score 42",
-         "job_id": None, "source_id": "upload-1", "action_url": "/cv", "state": "ready",
-         "match_count": 1, "read_at": None, "created_at": "2026-07-10T10:00:00+00:00"},
-        {"id": 1, "kind": "fresh_matches", "title": "1 fresh match", "body": "Adidas · CRM",
-         "job_id": "j2", "source_id": None, "action_url": None, "state": None,
-         "match_count": 1, "read_at": "2026-07-09T10:00:00+00:00", "created_at": "2026-07-09T10:00:00+00:00"},
-    ])
-    _override(repo)
-    try:
-        with TestClient(app) as client:
-            r = client.get("/notifications")
-    finally:
-        app.dependency_overrides.clear()
-    assert r.status_code == 200
-    body = r.json()
-    assert body["unread_count"] == 1  # only the unread (read_at None) one
-    assert body["items"][0]["source_id"] == "upload-1"
-    assert body["items"][0]["action_url"] == "/cv"
-    assert body["items"][0]["state"] == "ready"
+    assert r.json() == {"new_matches": True, "submit_reminders": False}
+    assert store.saved == [{"submit_reminders": False}]
+    assert read_back == {"new_matches": True, "submit_reminders": False}
 
 
 def test_mark_read_all_when_no_ids() -> None:
