@@ -775,6 +775,19 @@ export interface RoleFamily {
   bands?: CareerBand[]
 }
 
+/** What `POST /onboarding/direction-read` proposes. Nothing is saved until the
+ *  person confirms it with `saveTarget`. */
+export interface DirectionRead {
+  baseline_version_id: number
+  families: RoleFamily[]
+  /** Read the way the score reads it; `null` when the CV does not say, and the card asks. */
+  seniority: Exclude<TargetSeniority, "any"> | null
+  /** The CV's city, only where the role is open. Empty searches everywhere. */
+  locations: string[]
+  /** One concrete thing from the CV the read rests on. May be empty. */
+  reason: string
+}
+
 /** `?query=…&band=…&band=…` — repeated params, because a band is a closed
  *  vocabulary of four and each value round-trips as itself. */
 function buildRoleFamilyQuery(query?: string, bands?: string[]): string {
@@ -939,6 +952,12 @@ export const onboarding = {
     step ? `/onboarding/result?step=${step}` : "/onboarding/result",
     { headers: { Authorization: `Bearer ${token}` } },
   ),
+  /** Myro's read of the CV as a direction, confirmed in one tap. `null`: no
+   *  honest read, so Direction opens on the wizard. A POST because the first read
+   *  of a CV version spends a model call; later ones are the cached answer. */
+  directionRead: (token: string) => request<DirectionRead | null>("/onboarding/direction-read", {
+    method: "POST", headers: { Authorization: `Bearer ${token}` },
+  }),
   saveAnswer: (token: string, step: number, answer: Record<string, unknown>) =>
     request<void>(`/onboarding/baseline/answers/${step}`, {
       method: "PUT", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ answer }),

@@ -236,6 +236,21 @@ def get_result(
     return onboarding_service.get_result(get_supabase_admin(), principal.id, step=step)
 
 
+@router.post("/direction-read")
+async def get_direction_read(
+    principal: Principal = Depends(get_principal),
+) -> dict[str, Any] | None:
+    """Myro's read of this CV as a direction, for the person to confirm or change.
+
+    A POST because the first read of a CV version spends a model call; every
+    later one is the cached answer. `null` means nothing honest to propose, and
+    Direction opens on the wizard. Nothing is saved: confirming is `PUT /target`.
+    """
+    from app.services import direction_read
+
+    return await direction_read.read(get_supabase_admin(), principal.id)
+
+
 @router.put("/baseline/answers/{step}", status_code=status.HTTP_204_NO_CONTENT)
 def save_generator_answer(
     step: int,

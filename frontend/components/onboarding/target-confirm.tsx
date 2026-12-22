@@ -23,6 +23,7 @@ import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { WeaveLoom } from "@/components/cv/builder/mentor-thinking"
 import { StepActions, StepBack, StepRibbon } from "@/components/journey/journey-chrome"
+import { DirectionReadCard } from "@/components/onboarding/direction-read-card"
 import { StickyOnboardingActionBar } from "@/components/onboarding/sticky-action-bar"
 import {
   BandStep, DirectionStep, LevelStep, RoleStep, WhereStep,
@@ -139,6 +140,26 @@ export function TargetConfirm({ token, result, onConfirmed, onBack, onForward }:
   const [busy, setBusy] = useState(false)
   const [saveLine, setSaveLine] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  /**
+   * Myro's read: the whole direction, proposed from the CV, confirmed in one tap.
+   *
+   * Only for someone with no direction yet. A person reviewing theirs has
+   * answers, and the wizard is how they change one. `null` from the server, or
+   * a failed read, opens the wizard exactly as before.
+   */
+  const firstDirection = (result.selected?.families ?? []).length === 0 && !onForward
+  const readQuery = useQuery({
+    queryKey: ["direction-read", result.baseline_version_id],
+    queryFn: () => onboarding.directionRead(token),
+    enabled: firstDirection,
+    staleTime: Infinity,
+    retry: false,
+  })
+  const read = readQuery.data ?? null
+  const [mode, setMode] = useState<"read" | "wizard">(firstDirection ? "read" : "wizard")
+  const showRead = mode === "read" && firstDirection && !readQuery.isError
+    && (readQuery.isLoading || read !== null)
 
   /**
    * The band options, from the payload or fetched.
@@ -327,8 +348,12 @@ export function TargetConfirm({ token, result, onConfirmed, onBack, onForward }:
    *
    * Emitted from `submit()` only — the one place the step can end on purpose.
    */
-  async function submit() {
-    if (submitLock.current || !canSubmit || !seniority) return
+  async function submit(picked?: { families: RoleFamily[]; bands: CareerBand[]; locations: string[] }) {
+    // `picked` is Myro's read, confirmed as a whole; the wizard submits its state.
+    const pickedFamilies = picked?.families ?? selected
+    const chosenBands = picked?.bands ?? bands
+    const chosenLocations = picked?.locations ?? locations
+    if (submitLock.current || busy || !seniority || pickedFamilies.length === 0 || !ninjaOk) return
     submitLock.current = true
     setBusy(true); setError(null)
     // The target either reached the database or it did not, and four things
@@ -368,15 +393,15 @@ export function TargetConfirm({ token, result, onConfirmed, onBack, onForward }:
         // header all render — storing the modal job title there showed them
         // "Custom Software Engineer" for a direction they picked as
         // "Software Development", and named twenty families identically.
-        role_titles: selected.map((family) => family.family),
-        role_families: selected.map((family) => family.family),
-        career_bands: bands,
+        role_titles: pickedFamilies.map((family) => family.family),
+        role_families: pickedFamilies.map((family) => family.family),
+        career_bands: chosenBands,
         seniority,
         // Omitted when unknown, because the write path treats a supplied number
         // as HER answer and marks it `user` forever. Sending null to mean "still
         // unknown" would record an unanswered field as a decision.
         ...(years != null ? { years_experience: years } : {}),
-        locations,
+        locations: chosenLocations,
         lean,
         avoid,
         finish_onboarding: true,
@@ -387,12 +412,13 @@ export function TargetConfirm({ token, result, onConfirmed, onBack, onForward }:
       saved = true
       emitJourneyPhase(token, "direction", "succeeded")
       trackEvent("onboarding_direction_confirmed", {
-        band_count: bands.length,
+        via: picked ? "read" : "wizard",
+        band_count: chosenBands.length,
         // 1 when they kept Myro's reading untouched, 0 when they corrected it —
         // the 62.4% this step exists because of, measured on our own users.
-        band_kept: bands.length === 1 && bands[0] === bandOptions[0]?.band ? 1 : 0,
-        role_count: selected.length,
-        location_count: locations.length,
+        band_kept: chosenBands.length === 1 && chosenBands[0] === bandOptions[0]?.band ? 1 : 0,
+        role_count: pickedFamilies.length,
+        location_count: chosenLocations.length,
         lean_count: lean.length,
         avoid_count: avoid.length,
       })
@@ -415,6 +441,64 @@ export function TargetConfirm({ token, result, onConfirmed, onBack, onForward }:
   /** Only where there is genuinely something to skip. Under a step the user has
    *  already answered, "Skip for now" offers to skip nothing. */
   const skippable = step === "where" && locations.length === 0
+
+  /** The read's answers as the wizard's own state, so "Change" opens on them. */
+  const readBands = (): CareerBand[] =>
+    Array.from(new Set((read?.families ?? []).flatMap((family) => family.bands ?? [])))
+
+  if (showRead) {
+    return (
+      <section className="mx-auto w-full max-w-lg pb-40" aria-labelledby="target-title">
+        <div className="mb-5 flex items-center gap-2">
+          {onBack ? <StepBack onBack={onBack} label="Back to your CV" /> : null}
+          <span id="target-title" className="font-mono text-[length:var(--tm-fs-micro)] uppercase tracking-[0.14em] text-[var(--tm-text-muted)]">
+            Direction
+          </span>
+        </div>
+        {read ? (
+          <DirectionReadCard
+            read={read}
+            seniority={seniority}
+            onSeniority={(value) => { setSeniority(value); setError(null) }}
+            publicName={ninjaClaimed ? null : ninja.trim() || null}
+          />
+        ) : (
+          <WeaveLoom align="inline" lines={["Reading your CV"]} settled={false} />
+        )}
+        <StickyOnboardingActionBar
+          contentClassName="box-content max-w-lg px-[var(--tm-page-px)] pt-3"
+          above={saveLine ? (
+            <div className="mx-auto box-content max-w-lg px-[var(--tm-page-px)] pb-1 pt-3">
+              <WeaveLoom align="inline" lines={[saveLine]} settled={false} />
+            </div>
+          ) : null}
+        >
+          <StepActions
+            primaryLabel="Looks right"
+            primaryDisabled={!read || !seniority || !ninjaOk || busy}
+            note={
+              error ? <span role="alert" className="text-[var(--tm-danger)]">{error}</span>
+              : read && !seniority ? "Pick your level."
+              : null
+            }
+            onPrimary={() => {
+              if (!read) return
+              void submit({ families: read.families, bands: readBands(), locations: read.locations })
+            }}
+            secondaryLabel={read && !busy ? "Change" : null}
+            onSecondary={() => {
+              if (!read) return
+              setSelected(withRealPrimary(read.families))
+              setBands(readBands())
+              setLocations(read.locations)
+              setMode("wizard")
+              goTo(STEP_KEYS.indexOf("work"))
+            }}
+          />
+        </StickyOnboardingActionBar>
+      </section>
+    )
+  }
 
   return (
     // Centred here, not by the host: this component owns a centred sticky bar,

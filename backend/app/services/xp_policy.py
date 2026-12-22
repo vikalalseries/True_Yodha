@@ -117,6 +117,8 @@ AI_PRICES: dict[str, AIPrice] = {
     "mentor_chat": AIPrice(routes=("POST /mentor/converse", "POST /preflight/proposals"), coins=50, job_pass="press"),
     # Charged only when a new canvas is written; a skipped refresh is free.
     "persona_refresh": AIPrice(routes=("POST /memory/persona/refresh",), coins=50),
+    # Direction's proposal: one read per uploaded CV version, cached; priced with the upload.
+    "direction_read": AIPrice(routes=("POST /onboarding/direction-read",), part_of="cv_upload"),
     # Run by themselves when a job's CV page or Preparation room opens: inside the pass, never charged.
     "gap_plan": AIPrice(routes=("POST /cv/{job_id}/gap-plan",), job_pass="free"),
     "jd_coverage": AIPrice(routes=("POST /cv/jd-coverage", "POST /cv/jd-coverage/answer"), job_pass="free"),
