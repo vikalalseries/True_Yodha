@@ -20,7 +20,7 @@ A role that fails its guard falls back to its ORIGINAL bullets, marked
 unchanged — fail-soft per role, never a silently degraded line.
 
 Writer floor (project_mentor_writer_floor): provider=None resolves
-get_writer_provider() inside this module; no caller can lower the floor.
+get_click_provider() inside this module; no caller can lower the floor.
 """
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ from app.services.jd_brief import JobBrief, digest as brief_digest
 from app.services.jd_coverage import CoverageItem
 from app.services.jd_reflection import names_a_tool
 from app.services import cv_claims, myro_voice
-from app.services.llm_provider import LLMProvider, LLMProviderError, get_writer_provider
+from app.services.llm_provider import LLMProvider, LLMProviderError, get_click_provider
 
 # Every failure line is WARNING: the app namespace has no INFO handler
 # (main.py), and a weave that 503s with no line says nothing about why.
@@ -846,7 +846,7 @@ async def weave(
     if not selected_blocks:
         logger.warning("cv_weave: no selected experience or project bullets to weave")
         return None
-    provider = provider or get_writer_provider()
+    provider = provider or get_click_provider()
     messages = _build_messages(
         job_title, company, jd_text, coverage_items, selected_blocks, stories, answers, brief,
         cv_claims.digest(claims),

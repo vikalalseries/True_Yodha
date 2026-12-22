@@ -13,7 +13,7 @@ candidates. The HTTP route does not call it. `enqueue_feed_warm` puts
 `feed_warm` on the fast Work Lane and returns; the Job Runner runs
 `run_feed_warm` on `get_judgment_provider` — the judgment lane, NOT the free
 interactive lane this line claimed until 2026-09-22, and not inside the
-request the way `get_blocking_judgment_provider` was until 2026-09-25. It
+request the way a user-blocking lane was until 2026-09-25. It
 matters which: this path writes 86% of all verdicts, so the model floor in
 [[feedback_no_cheap_models_judgment]] either holds here or holds nowhere. It
 reuses the exact shape + persist path as brain-on-open (`on_demand`) so a

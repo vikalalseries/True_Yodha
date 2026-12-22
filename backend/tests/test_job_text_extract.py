@@ -29,7 +29,7 @@ class _Provider:
 
 
 def _post(monkeypatch, provider: _Provider, text: str):
-    monkeypatch.setattr(router_mod, "get_llm_provider", lambda: provider)
+    monkeypatch.setattr(router_mod, "get_click_provider", lambda: provider)
     app.dependency_overrides[get_principal] = lambda: Principal(id="u1", token="t")
     try:
         with TestClient(app) as client:

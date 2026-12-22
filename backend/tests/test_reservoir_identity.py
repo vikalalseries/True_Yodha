@@ -139,7 +139,7 @@ async def test_the_users_own_uploaded_cv_is_never_judged_foreign(monkeypatch: An
         return {"roles": [], "stories": []}
 
     monkeypatch.setattr(career_reservoir.story_extractor, "extract", _extract)
-    monkeypatch.setattr(career_reservoir, "get_paid_jobs_provider", lambda: object(), raising=False)
+    monkeypatch.setattr(career_reservoir, "get_click_provider", lambda: object(), raising=False)
 
     async def _persist(*a: Any, **k: Any) -> list[str]:
         return []

@@ -51,7 +51,7 @@ from app.services import (
     xp_service,
 )
 from app.services import inferred_description
-from app.services.llm_provider import get_blocking_judgment_provider
+from app.services.llm_provider import get_click_provider
 from app.services.matching.paper_facts import proof_sets
 from app.schemas.career_profile import CareerProfile
 from app.services import cv_claims
@@ -288,7 +288,7 @@ async def _coverage_rows(
     contract as /cv/jd-coverage and the prep room, so the panels never disagree."""
     result, _cached, _at = await jd_coverage.assess_for_job(
         user_id, job_id, jd_text, jobs_repo, cv_structured,
-        get_blocking_judgment_provider(),
+        get_click_provider(),
     )
     return result.requirements
 
@@ -307,7 +307,7 @@ async def _job_brief(
     )
     if cached is not None:
         return cached
-    brief = await jd_brief.assess(jd_text, get_blocking_judgment_provider())
+    brief = await jd_brief.assess(jd_text, get_click_provider())
     if brief is not None:
         jobs_repo.upsert_deepening(
             user_id, job_id, jd_brief.CACHE_PROMPT_KEY, jd_brief.to_payload(brief),
@@ -441,7 +441,7 @@ async def weave_answer(
     if coverage_raw and body.job_id:
         await jd_coverage.settle_answer(
             jobs_repo, user.id, body.job_id, coverage_raw, requirement, answer,
-            get_blocking_judgment_provider(),
+            get_click_provider(),
         )
     return WeaveAnswerResponse(entry_id=entry_id)
 

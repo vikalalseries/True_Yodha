@@ -40,7 +40,7 @@ def _wire(monkeypatch, *, filters, result):
         return filters
 
     monkeypatch.setattr(public_router.job_query_parser, "parse_job_query", _fake_parse)
-    monkeypatch.setattr(public_router, "get_llm_provider", lambda: object())
+    monkeypatch.setattr(public_router, "get_click_provider", lambda: object())
     monkeypatch.setattr(public_router, "get_public_jobs_repository", lambda: _FakeRepo(result))
 
 

@@ -95,14 +95,14 @@ def test_reparse_classifies_provider_and_garbage(monkeypatch: Any) -> None:
     async def _down(*_a: Any, **_k: Any) -> str:
         raise LLMProviderError("down")
 
-    monkeypatch.setattr(cv_parser, "get_cv_extraction_provider", lambda: type("P", (), {"complete": _down})())
+    monkeypatch.setattr(cv_parser, "get_click_provider", lambda: type("P", (), {"complete": _down})())
     down = asyncio.run(cv_parser.reparse_structured_only(long_text))
     assert down.kind == "unavailable"
 
     async def _garbage(*_a: Any, **_k: Any) -> str:
         return "not json"
 
-    monkeypatch.setattr(cv_parser, "get_cv_extraction_provider", lambda: type("P", (), {"complete": _garbage})())
+    monkeypatch.setattr(cv_parser, "get_click_provider", lambda: type("P", (), {"complete": _garbage})())
     garbage = asyncio.run(cv_parser.reparse_structured_only(long_text))
     assert garbage.kind == "malformed"
 

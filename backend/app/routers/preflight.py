@@ -28,7 +28,7 @@ from app.repositories.jobs import JobsRepository, get_token_jobs_repository
 from app.repositories.users import UsersRepository, get_token_users_repository
 from app.services import job_tracks, mentor, mentor_learn, new_inventory, press, targeting_write
 from app.services.job_refresh import JobRefresh
-from app.services.llm_provider import LLMProvider, get_interactive_provider
+from app.services.llm_provider import LLMProvider, get_click_provider
 from app.services.preflight import lines as line_ops
 from app.services.preflight import payload as ops_payload
 from app.services.preflight import proposals as proposal_engine
@@ -432,7 +432,7 @@ async def make_proposals(
     background_tasks: BackgroundTasks,
     principal: Principal = Depends(get_principal),
     orders: OrderRepository = Depends(get_order_repository),
-    provider: LLMProvider = Depends(get_interactive_provider),
+    provider: LLMProvider = Depends(get_click_provider),
 ) -> ProposalsOut:
     """Turn what the user said into changes they can answer one at a time.
 

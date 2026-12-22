@@ -73,7 +73,7 @@ def test_the_layout_never_runs_on_the_small_model_ladder(monkeypatch: pytest.Mon
     whole = _Client(_reply(json.dumps(_LAYOUT), "stop"))
     monkeypatch.setattr(cv_parser, "get_llm_provider", _small_ladder)
     monkeypatch.setattr(
-        cv_parser, "get_cv_extraction_provider",
+        cv_parser, "get_click_provider",
         lambda: LLMProvider([(whole, "strong-model", None)]),
     )
 
@@ -89,7 +89,7 @@ def test_the_extraction_lane_holds_no_small_model(monkeypatch: pytest.MonkeyPatc
 
     routed = {
         model
-        for _, lead, extra in llm_provider.get_cv_extraction_provider()._providers
+        for _, lead, extra in llm_provider.get_click_provider()._providers
         for model in ((extra or {}).get("models") or [lead])
     }
 
@@ -103,7 +103,7 @@ def test_a_layout_cut_off_at_the_token_cap_goes_to_the_next_model(monkeypatch: p
     cut = _Client(_reply(whole_json[: len(whole_json) // 2], "length"))
     whole = _Client(_reply(whole_json, "stop"))
     monkeypatch.setattr(
-        cv_parser, "get_cv_extraction_provider",
+        cv_parser, "get_click_provider",
         lambda: LLMProvider([(cut, "model-a", None), (whole, "model-b", None)]),
     )
 
@@ -119,7 +119,7 @@ def test_when_every_model_is_cut_off_the_layout_is_retried_not_given_up(monkeypa
     by the work lane; `malformed` used to settle the layout as blank for good."""
     cut = _Client(_reply('{"experience": [{"title": "Business', "length"))
     monkeypatch.setattr(
-        cv_parser, "get_cv_extraction_provider",
+        cv_parser, "get_click_provider",
         lambda: LLMProvider([(cut, "model-a", None)]),
     )
 

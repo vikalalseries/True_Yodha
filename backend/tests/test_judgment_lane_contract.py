@@ -8,7 +8,7 @@ missing was anything checking that the ranking ROUTES actually use it.
 They did not. Until 2026-08-04, `POST /jobs/feed/warm` (which decides the ten
 cards a user sees first), the on-open brain write, and
 `POST /jobs/analyse/{id}/stream` (the fit rationale, charged at 10 XP) all depended on
-`get_interactive_provider`, whose lead tier is `google/gemma-3-4b-it` — the model
+the interactive lane, whose lead tier was `google/gemma-3-4b-it` — the model
 the tier table itself names for ranking banker jobs to a senior SWE with zero
 errors. A confidently-wrong shortlist is invisible to fallback logic: nothing
 errors, nothing retries, and the user simply gets the wrong jobs.
@@ -17,8 +17,8 @@ So the contract is asserted where it can be checked mechanically: at the route's
 dependency, and at the resolved model list. `POST /jobs/{id}/brain` and
 `POST /jobs/feed/warm` are Durable Answer requests that enqueue
 `job_brain_eval` and `feed_warm`; the worker is the judgment path. The warm
-used to take `get_blocking_judgment_provider` and await the model inside the
-request.
+used to take a user-blocking lane and await the model inside the
+request. Since 2026-12-23 every click shares `get_click_provider` (strong only).
 """
 
 from __future__ import annotations
@@ -43,15 +43,11 @@ JUDGMENT_ROUTES = {
 # JUDGMENT_OR_TIERS, so neither can reach a small model.
 JUDGMENT_SAFE_FACTORIES = {
     lp.get_judgment_provider,
-    lp.get_blocking_judgment_provider,
-    lp.get_writer_provider,
+    lp.get_click_provider,
 }
 
 PROVIDER_FACTORIES = {
     lp.get_llm_provider,
-    lp.get_interactive_provider,
-    lp.get_cv_upload_provider,
-    lp.get_paid_jobs_provider,
 } | JUDGMENT_SAFE_FACTORIES
 
 
@@ -79,7 +75,7 @@ def test_every_judgment_route_uses_a_judgment_safe_provider() -> None:
             assert not unsafe, (
                 f"{key} resolves a judgment call through "
                 f"{sorted(f.__name__ for f in unsafe)} — that lane can reach a "
-                "small model. Use get_blocking_judgment_provider (user waiting) "
+                "small model. Use get_click_provider (user waiting) "
                 "or get_judgment_provider (background)."
             )
     missing = JUDGMENT_ROUTES - seen
@@ -163,13 +159,12 @@ def test_judgment_safe_factories_cannot_reach_a_small_model() -> None:
         assert not leaked, f"small model on a judgment lane: {leaked}"
 
 
-def test_the_interactive_lane_is_still_the_thing_being_guarded_against() -> None:
-    """Falsifies the whole file: if the interactive lane ever stops carrying a
-    small model, these assertions prove nothing and this suite should be
-    re-derived rather than left as decoration."""
-    interactive_tiers = lp.OR_TIERS[lp.FREE_OR_TIER_COUNT:]
-    reachable = {m for tier in interactive_tiers for m in tier}
+def test_the_background_lane_is_still_the_thing_being_guarded_against() -> None:
+    """Falsifies the whole file: if the free-first background ladder ever stops
+    carrying a small model, these assertions prove nothing and this suite should
+    be re-derived rather than left as decoration."""
+    reachable = {m for tier in lp.OR_TIERS for m in tier}
     assert reachable & lp._JUDGMENT_UNSAFE_MODELS, (
-        "the interactive lane no longer reaches any small model — the judgment/"
-        "interactive split may be obsolete; re-check before trusting this suite"
+        "the background lane no longer reaches any small model — the judgment/"
+        "background split may be obsolete; re-check before trusting this suite"
     )

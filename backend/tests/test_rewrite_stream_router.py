@@ -38,7 +38,7 @@ async def _empty_grounding(*_a, **_k):
 
 def _wire(monkeypatch, tokens: list[str]) -> None:
     app.dependency_overrides[get_principal] = lambda: Principal(id="u1", email="a@b.co")
-    monkeypatch.setattr(skill_edit_router, "get_writer_provider", lambda: _FakeProvider(tokens))
+    monkeypatch.setattr(skill_edit_router, "get_click_provider", lambda: _FakeProvider(tokens))
     monkeypatch.setattr(cv_rewrite.mentor_grounding, "assemble", _empty_grounding)
 
 
@@ -114,7 +114,7 @@ def test_variants_endpoint_returns_finished_versions(monkeypatch, wallet):
     # The variants endpoint resolves the writer floor INSIDE the service (not the
     # router), so patch cv_rewrite's own reference.
     monkeypatch.setattr(
-        cv_rewrite, "get_writer_provider",
+        cv_rewrite, "get_click_provider",
         lambda: _CompleteProvider(
             "[METRIC] Cut churn 18% in Q3 for the whole base\n"
             "[IMPACT] Lifted retention by cutting churn 18% in Q3\n"
@@ -158,7 +158,7 @@ def test_weave_intent_streams_the_minimal_edit_not_a_reframe(monkeypatch, wallet
     weaved = "Generated 50+ inbound requirements in 10 months through Business Development account penetration"
     provider = _CapturingProvider([weaved])
     _wire(monkeypatch, [])
-    monkeypatch.setattr(skill_edit_router, "get_writer_provider", lambda: provider)
+    monkeypatch.setattr(skill_edit_router, "get_click_provider", lambda: provider)
     try:
         with TestClient(app) as client:
             res = client.post(

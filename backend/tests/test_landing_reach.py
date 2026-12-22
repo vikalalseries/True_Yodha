@@ -163,7 +163,7 @@ def _wire(monkeypatch: pytest.MonkeyPatch, repo: _FakeRepo, held: dict[str, int]
 
     monkeypatch.setattr(public_router.cv_parser, "read_cv_file", _read)
     monkeypatch.setattr(public_router.cv_parser, "parse_cv_text", _parse)
-    monkeypatch.setattr(public_router, "get_cv_upload_provider", lambda: object())
+    monkeypatch.setattr(public_router, "get_click_provider", lambda: object())
     monkeypatch.setattr(public_router, "build_skill_level_map", lambda _signals: dict(held))
     monkeypatch.setattr(public_router, "get_supabase_admin", lambda: object())
     monkeypatch.setattr(public_router, "ScoresRepository", lambda db: object())

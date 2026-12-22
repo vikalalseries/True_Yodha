@@ -180,9 +180,9 @@ async def _run(user_id: str) -> None:
         _set_watermark(db, user_id, now)  # zero/thin window — advance the cursor, no LLM
         return
 
-    from app.services.llm_provider import get_paid_jobs_provider
+    from app.services.llm_provider import get_click_provider
 
-    facts = await distill(signals, _existing_fingerprints(db, user_id), get_paid_jobs_provider())
+    facts = await distill(signals, _existing_fingerprints(db, user_id), get_click_provider())
     if facts is None:
         return  # provider/budget failure — leave watermark for retry
 

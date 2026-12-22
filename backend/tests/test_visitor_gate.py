@@ -31,7 +31,7 @@ def _wire_score(monkeypatch: pytest.MonkeyPatch) -> None:
         }
 
     monkeypatch.setattr(public_router.cv_parser, "parse_cv_text", _fake_parse)
-    monkeypatch.setattr(public_router, "get_cv_upload_provider", lambda: object())
+    monkeypatch.setattr(public_router, "get_click_provider", lambda: object())
     monkeypatch.setattr(public_router, "get_supabase_admin", lambda: object())
     monkeypatch.setattr(public_router, "ScoresRepository", lambda _db: object())
     monkeypatch.setattr(
@@ -102,7 +102,7 @@ def test_each_door_has_its_own_free_try_and_question_does_not_burn_rewrite(
 
     monkeypatch.setattr(public_router.cv_rewrite, "suggest_rewrite", _fake_rewrite)
     monkeypatch.setattr(public_router.job_query_parser, "parse_job_query", _fake_parse_query)
-    monkeypatch.setattr(public_router, "get_llm_provider", lambda: object())
+    monkeypatch.setattr(public_router, "get_click_provider", lambda: object())
     monkeypatch.setattr(public_router, "get_public_jobs_repository", lambda: object())
     monkeypatch.setattr(public_router.JobQuery, "public", staticmethod(lambda _r, _s: {"rows": [], "total": 0, "relaxed": []}))
     monkeypatch.setattr(public_router.SearchQueriesRepository, "record", staticmethod(lambda **_kw: None))
@@ -175,7 +175,7 @@ def test_synthetic_smoke_header_disables_openrouter_billing_on_public_routes(
         return {"role": "analyst", "location_city": None, "location_country": None, "location_mode": None, "skills": []}
 
     monkeypatch.setattr(public_router.job_query_parser, "parse_job_query", _probe_parse_query)
-    monkeypatch.setattr(public_router, "get_llm_provider", lambda: object())
+    monkeypatch.setattr(public_router, "get_click_provider", lambda: object())
     monkeypatch.setattr(public_router, "get_public_jobs_repository", lambda: object())
     monkeypatch.setattr(public_router.JobQuery, "public", staticmethod(lambda _r, _s: {"rows": [], "total": 0, "relaxed": []}))
     monkeypatch.setattr(public_router.SearchQueriesRepository, "record", staticmethod(lambda **_kw: None))

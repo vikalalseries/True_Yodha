@@ -39,7 +39,7 @@ from app.services import (
     role_dedup,
 )
 from app.services import inferred_description
-from app.services.llm_provider import get_blocking_judgment_provider
+from app.services.llm_provider import get_click_provider
 from app.services.connections_import import looks_like_connections_csv, parse_connections_csv
 from app.services.cv_structured_shape import has_content
 from app.services.reservoir_intake import (
@@ -387,7 +387,7 @@ async def project_reservoir(
     if not requirements:
         requirements = await jd_coverage.parse_requirements(
             (await inferred_description.working_description(jobs_repo, job)).text,
-            get_blocking_judgment_provider(),
+            get_click_provider(),
         )
 
     result = await career_projection.project_for_job(
@@ -511,7 +511,7 @@ async def jd_coverage_for_job(
     result, cached, computed_at = await jd_coverage.assess_for_job(
         user.id, body.job_id, jd_text,
         jobs_repo, (cv_repo.latest_baseline(user.id) or {}).get("cv_structured") or {},
-        get_blocking_judgment_provider(),
+        get_click_provider(),
         refresh=body.refresh,
     )
     if not result.requirements and job is None:
@@ -567,7 +567,7 @@ async def jd_coverage_answer(
         await jd_coverage.settle_answer(
             jobs_repo, user.id, body.job_id,
             jobs_repo.get_deepening(user.id, body.job_id, jd_coverage.CACHE_PROMPT_KEY),
-            requirement, answer, get_blocking_judgment_provider(),
+            requirement, answer, get_click_provider(),
         )
     _stale_other_rooms(jobs_repo, user.id, body.job_id)
     return GapAnswerResponse(entry_id=entry_id)

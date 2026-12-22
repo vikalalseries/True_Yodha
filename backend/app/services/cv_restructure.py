@@ -24,7 +24,7 @@ import json
 import logging
 
 from app.services import mentor_retriever
-from app.services.llm_provider import LLMProvider, LLMProviderError, get_writer_provider
+from app.services.llm_provider import LLMProvider, LLMProviderError, get_click_provider
 
 logger = logging.getLogger(__name__)
 
@@ -144,7 +144,7 @@ async def suggest_restructure(
     if not cv_text:
         return {"mode": "error", "rationale": "Nothing to restructure."}
     # Writer floor owned here (Candidate 1) — `provider` is a test-only override.
-    provider = provider or get_writer_provider()
+    provider = provider or get_click_provider()
 
     # #32: ground in the authored CV playbook (fail-soft → [] uses static guidance).
     query = " ".join(p for p in [role or "", company or "", " ".join(missing_keywords)] if p).strip()

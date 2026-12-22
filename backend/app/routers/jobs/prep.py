@@ -29,7 +29,7 @@ from app.services import (
     xp_service,
 )
 from app.services import inferred_description
-from app.services.llm_provider import LLMProvider, get_blocking_judgment_provider
+from app.services.llm_provider import LLMProvider, get_click_provider
 from app.services.deepening_keys import DeepeningKey
 
 router = APIRouter()
@@ -89,7 +89,7 @@ async def create_prep_brief(
     principal: Principal = Depends(get_principal),
     repo: JobsRepository = Depends(get_token_jobs_repository),
     cv_repo: CVVersionsRepository = Depends(get_token_cv_repository),
-    provider: LLMProvider = Depends(get_blocking_judgment_provider),
+    provider: LLMProvider = Depends(get_click_provider),
 ) -> PrepBriefResponse:
     """Generate the day-of brief: a press on the job's pass, counted on success
     only; a purchased brief replays free (idempotent per user+job).
@@ -145,7 +145,7 @@ async def _claimed_brief(
             # like every other coverage compute site.
             baseline = cv_repo.latest_baseline(user_id)
             result = await jd_coverage.assess(
-                user_id, jd_text, get_blocking_judgment_provider(),
+                user_id, jd_text, get_click_provider(),
                 cv_lines=jd_coverage.evidence_lines((baseline or {}).get("cv_structured") or {}),
             )
             if result and result.requirements:

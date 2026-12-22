@@ -12,7 +12,7 @@ from app.main import app
 from app.routers import mentor as mentor_router
 from app.routers import user_memory as memory_router
 from app.services import cv_rewrite, mentor, persona_synthesis, press
-from app.services.llm_provider import get_interactive_provider
+from app.services.llm_provider import get_click_provider
 from app.services.xp_policy import JOB_PASS_COINS, price
 
 
@@ -33,7 +33,7 @@ def test_mentor_charges_message_one_then_every_eleventh(n: int, charged: bool) -
 @pytest.fixture
 def signed_in():
     app.dependency_overrides[get_principal] = lambda: Principal(id="u1", email="a@b.co")
-    app.dependency_overrides[get_interactive_provider] = lambda: object()
+    app.dependency_overrides[get_click_provider] = lambda: object()
     yield
     app.dependency_overrides.clear()
 

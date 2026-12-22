@@ -18,7 +18,7 @@ from app.services import background, cv_parser
 from app.services.matching import match_run
 from app.services.background import TransientJobError
 from app.services.job_projection import last_monday
-from app.services.llm_provider import get_cv_extraction_provider
+from app.services.llm_provider import get_click_provider
 from app.services.model_outcome import retry_transient
 from app.services.xp_policy import CV_REPLACE_MATCH_COINS, price
 from app.services.xp_service import InsufficientXPError, charge_or_raise, get_xp_balance, refund
@@ -893,7 +893,7 @@ async def _run_cv_upload_stages(
     try:
         parsed = await cv_parser.parse_cv_skills(
             raw_text,
-            provider=get_cv_extraction_provider(),
+            provider=get_click_provider(),
         )
     except Exception:  # network / provider library blew up — transient
         _log.exception("CV parse crashed for job=%s user=%s", job_id, user_id)

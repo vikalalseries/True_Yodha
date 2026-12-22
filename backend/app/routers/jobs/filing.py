@@ -26,7 +26,7 @@ from app.services.apply_filing import (
 )
 from app.services.filing_answers import FormQuestion, answer_questions
 from app.services.filing_notes import motion_match, written_to_choices
-from app.services.llm_provider import get_writer_provider
+from app.services.llm_provider import get_click_provider
 from app.services.reach_intel import build_reach_intel
 
 router = APIRouter()
@@ -403,4 +403,4 @@ def filing_notes(
 
 
 async def _complete(messages: list[dict[str, str]]) -> str:
-    return await get_writer_provider().complete(messages, max_tokens=400, temperature=0)
+    return await get_click_provider().complete(messages, max_tokens=400, temperature=0)

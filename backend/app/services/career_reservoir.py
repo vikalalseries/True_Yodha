@@ -462,7 +462,7 @@ def clamp_gap_answer_pointers(source: str, extraction: dict[str, Any]) -> None:
 async def _ingest_entry(payload: dict[str, Any], allow_retry: bool) -> None:
     from app.database import get_supabase_admin
     from app.repositories.career_reservoir import CareerReservoirRepository
-    from app.services.llm_provider import get_paid_jobs_provider
+    from app.services.llm_provider import get_click_provider
 
     user_id = str(payload.get("user_id") or "")
     entry_id = str(payload.get("entry_id") or "")
@@ -496,7 +496,7 @@ async def _ingest_entry(payload: dict[str, Any], allow_retry: bool) -> None:
         )
         return
 
-    provider = get_paid_jobs_provider()
+    provider = get_click_provider()
     extraction = await story_extractor.extract(entry.get("text") or "", provider)
     if extraction is None:
         if allow_retry:

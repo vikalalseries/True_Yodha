@@ -983,7 +983,7 @@ the remaining gap is the paid compute gate, not application code.
 
 ### The cost this adds, stated plainly
 
-The warm runs on `get_blocking_judgment_provider` (paid-strong lane) and ranks
+The warm runs on `get_click_provider` (paid-strong lane) and ranks
 up to `SHORTLIST_SIZE = 10` candidates. So a first `/market` arrival under "Best
 fit" now costs up to 10 brain evals where it previously cost none. Bounded by
 the eval context key (section: CONTEXT.md "Targeting Brief"): a repeat visit with

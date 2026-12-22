@@ -27,7 +27,7 @@ from app.database import get_supabase_admin
 from app.repositories.cv import CVRepository
 from app.services import human_check, mentor_grounding, myro_voice
 from app.services.cv_structured_shape import has_content
-from app.services.llm_provider import LLMProviderError, get_writer_provider
+from app.services.llm_provider import LLMProviderError, get_click_provider
 
 logger = logging.getLogger(__name__)
 
@@ -174,7 +174,7 @@ async def draft(user_id: str) -> dict[str, Any] | None:
         "LinkedIn headline, About and experience", user_id=user_id, shelf="cv"
     )
     try:
-        raw = await get_writer_provider().complete(
+        raw = await get_click_provider().complete(
             [
                 {"role": "system", "content": _SYSTEM},
                 {"role": "user", "content": _prompt(structured, grounding.prompt_block())},

@@ -16,7 +16,7 @@ from app.database import get_supabase_admin
 from app.deps import Principal, get_principal
 from app.repositories.search_queries import SearchQueriesRepository
 from app.services import mentor, mentor_learn, press
-from app.services.llm_provider import LLMProvider, get_interactive_provider
+from app.services.llm_provider import LLMProvider, get_click_provider
 
 router = APIRouter(prefix="/mentor", tags=["mentor"])
 
@@ -100,7 +100,7 @@ async def converse(
     body: MentorConverseRequest,
     background_tasks: BackgroundTasks,
     principal: Principal = Depends(get_principal),
-    provider: LLMProvider = Depends(get_interactive_provider),
+    provider: LLMProvider = Depends(get_click_provider),
 ) -> MentorConverseResponse:
     db = get_supabase_admin()
     messages = [m.model_dump() for m in body.messages]

@@ -29,7 +29,7 @@ from app.repositories.cv import (
 )
 from app.repositories.scores import ScoresRepository, get_token_scores_repository
 from app.services import background, cv_compose, cv_rewrite, cv_skill_edit, press, text_stream
-from app.services.llm_provider import get_writer_provider
+from app.services.llm_provider import get_click_provider
 from app.services.cv_structured_shape import has_content
 
 logger = logging.getLogger(__name__)
@@ -370,7 +370,7 @@ async def rewrite_bullet_stream(
         }
 
     return text_stream.response(
-        text_stream.live(get_writer_provider(), plan["messages"], max_tokens=cv_rewrite.MAX_TOKENS, finalize=finalize)
+        text_stream.live(get_click_provider(), plan["messages"], max_tokens=cv_rewrite.MAX_TOKENS, finalize=finalize)
     )
 
 

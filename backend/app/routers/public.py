@@ -31,10 +31,7 @@ from app.services.cv_pdf_html import (
     render_html_to_pdf,
     sanitize_pdf_filename as _sanitize_pdf_filename,
 )
-from app.services.llm_provider import (
-    get_cv_upload_provider,
-    get_llm_provider,
-)
+from app.services.llm_provider import get_click_provider
 from app.services.job_matcher import DEFAULT_REQUIRED_LEVEL, MAX_LEVEL, is_levelled_skill
 from app.services.matching.filter_spec import FilterSpec
 from app.services.matching.job_query import JobQuery
@@ -480,7 +477,7 @@ async def _score_anon_cv(
             ),
         )
 
-    parsed = await cv_parser.parse_cv_text(raw_text, provider=get_cv_upload_provider())
+    parsed = await cv_parser.parse_cv_text(raw_text, provider=get_click_provider())
     if parsed.get("provider_failed"):
         raise ServiceUnavailable("Our CV analysis service is busy right now. Try again in a moment.")
 
@@ -910,7 +907,7 @@ async def public_job_search(
             detail="Tell us the kind of role you want — e.g. 'product roles in Bangalore'.",
         )
 
-    filters = await job_query_parser.parse_job_query(query, get_llm_provider())
+    filters = await job_query_parser.parse_job_query(query, get_click_provider())
     # NL parse → canonical FilterSpec → tuned SQL (Consolidation C). `filters` still
     # feeds the `interpreted` echo + the search log; the spec drives the query.
     spec = FilterSpec.from_nl_parse(filters)

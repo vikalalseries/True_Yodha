@@ -132,17 +132,6 @@ _LAST_RESORT_STRONG_MODELS = frozenset({
     "moonshotai/kimi-k2.5",
 })
 
-# OR_TIERS[0:FREE_OR_TIER_COUNT] are free tiers.
-# get_cv_upload_provider() skips these to avoid free-tier exhaustion on the
-# user-blocking CV upload path.
-# Derived from the tiers, never typed: it was a hand-kept 2, then 1, and each
-# time a free tier was removed a stale count would have skipped the first PAID
-# tier too. Zero since 2026-10-20 (no free tier left).
-FREE_OR_TIER_COUNT = next(
-    (i for i, tier in enumerate(OR_TIERS) if not all(":free" in model for model in tier)),
-    len(OR_TIERS),
-)
-
 # Models too small to trust with a JUDGMENT call — ranking, triage, 5/6-axis eval,
 # verdicts, agent picks. Trust rule (feedback_no_cheap_models_judgment / ADR-0017):
 # a confidently-wrong shortlist is invisible to fallback logic and breaks trust
@@ -408,20 +397,6 @@ def _groq_entry() -> _ProviderEntry:
     return (_make_client(settings.groq_api_key, _GROQ_BASE), GROQ_FALLBACK_MODEL, GROQ_FALLBACK_EXTRA)
 
 
-def _append_fast_direct(providers: list[_ProviderEntry]) -> None:
-    """Prepend the low-latency direct lane: Groq gpt-oss-120b → Gemini
-    flash-lite. Both are single-hop calls — no OpenRouter routing, no free-tier
-    rate-limit retries. The shared spine of every user-blocking provider."""
-    if settings.groq_api_key:
-        providers.append(_groq_entry())
-    if settings.google_api_key:
-        providers.append((
-            _make_client(settings.google_api_key, _GEMINI_BASE),
-            GEMINI_FALLBACK_MODEL,
-            None,
-        ))
-
-
 def _build_provider(or_tiers: list[list[str]]) -> LLMProvider:
     providers: list[_ProviderEntry] = []
     _append_openrouter_tiers(providers, or_tiers)
@@ -439,39 +414,6 @@ def _build_provider(or_tiers: list[list[str]]) -> LLMProvider:
 def get_llm_provider() -> LLMProvider:
     """FastAPI Depends factory. Free tiers first — for background / non-blocking calls."""
     return _build_provider(OR_TIERS)
-
-
-def get_interactive_provider() -> LLMProvider:
-    """Paid-first lane for any call a user is actively waiting on.
-
-    Paid OpenRouter tiers lead so direct-provider free quotas cannot take down a
-    user flow. Groq/Gemini remain fallbacks. The free OR tiers are skipped
-    entirely; background/fire-and-forget calls keep the full free-first chain via
-    `get_llm_provider()`.
-    """
-    providers: list[_ProviderEntry] = []
-    _append_openrouter_tiers(providers, OR_TIERS[FREE_OR_TIER_COUNT:])
-    _append_fast_direct(providers)
-    return LLMProvider(providers)
-
-
-def get_cv_upload_provider() -> LLMProvider:
-    """User-blocking CV upload path. Same fast lane as every interactive call —
-    free OR tiers stay excluded so free-tier exhaustion never blocks onboarding."""
-    return get_interactive_provider()
-
-
-def get_paid_jobs_provider() -> LLMProvider:
-    """Paid-first provider for the paid Job Refresh path.
-
-    The free auto-compute path keeps the full fallback chain via
-    `get_llm_provider()`; user-paid refreshes share the paid-first interactive
-    lane so free quota exhaustion cannot consume the click.
-    """
-    provider = get_interactive_provider()
-    if not provider._providers:
-        return _build_provider(OR_TIERS)
-    return provider
 
 
 def _split_strong_tiers(tiers: list[list[str]]) -> tuple[list[list[str]], list[list[str]]]:
@@ -503,50 +445,26 @@ def get_judgment_provider() -> LLMProvider:
     return LLMProvider(providers)
 
 
-def get_writer_provider() -> LLMProvider:
-    """Strong-only, paid-first lane for every MENTOR WRITING call — the prose the
-    user will put on their CV (per-bullet rewrite, variants, intake draft, restructure,
-    gap-plan draft). THE model floor for CV writing, the sibling of `get_judgment_provider`.
+def get_click_provider() -> LLMProvider:
+    """THE lane for every AI call a person starts with a click: one model floor
+    for the whole platform (Shivam, 2026-12-23).
 
-    Writing a CV bullet is a judgment-grade generation: a small model truncates
-    instead of synthesizing (gemma-3-4b turned a rich bullet into a 4-word fragment —
-    the exact failure that breaks trust on the core loop). So the writer lane leads
-    with strong PAID tiers (gpt-4o-mini / llama-70b) to keep the user-blocking spinner
-    fast, backstops with strong FREE tiers, adds Groq gpt-oss-120b direct, and — like
-    judgment — NEVER falls to a small model or Gemini flash-lite. A total strong-model
-    outage fails the call (→ honest "unavailable") rather than emitting a rewrite worse
-    than the user's original. See `feedback_no_cheap_models_judgment`. Callers no longer
-    pass a provider into a writing path; the floor is owned here, not by discipline.
+    Uploading a CV, a CV pass, a rewrite, Tailor with Mentor, the Mentor chat,
+    adding a job by paste or link, a JD coverage panel, a gap plan, a direction
+    read: a person is watching each one, and each answer lands on their CV, their
+    target or their next step. Before this there were six names for click lanes,
+    three of them the strong chain below under different names, three of them led
+    by gemma-3-4b, which left CV layouts blank and turned bullets into fragments.
+
+    Strong paid tiers lead (gpt-4o-mini / llama-70b) so a spinner is not held by
+    free-tier 429 backoff, strong free tiers backstop, Groq gpt-oss-120b direct
+    comes before the expensive Kimi last resort. Never a small model, never
+    Gemini flash-lite: a total strong-model outage fails the click honestly
+    rather than answering it worse than the person could themselves.
+
+    Background work keeps its own lanes: `get_judgment_provider` (matching),
+    `get_llm_provider` (bulk, free-first), `get_vision_provider` (images).
     """
-    return _strong_paid_first_provider()
-
-
-def get_cv_extraction_provider() -> LLMProvider:
-    """Strong-only, paid-first extraction for everything read out of an uploaded
-    CV: the skill list and the structured layout the user sees and edits on /cv.
-
-    A syntactically valid but incomplete skill list is a silent judgment error,
-    and a layout is the person's whole CV copied into JSON: gemma-3-4b leading
-    that call left CVs blank. The CV path never uses the small-model tiers.
-    """
-    return _strong_paid_first_provider()
-
-
-def get_blocking_judgment_provider() -> LLMProvider:
-    """Strong-only, paid-first lane for USER-BLOCKING judgment calls — a panel the
-    user is watching load (jd-coverage requirement parse). Same model floor as
-    `get_judgment_provider` (no small models, ever), but paid-strong LEADS: the
-    free strong tiers 429-storm under load and their retry backoff (5s + 20s per
-    tier) turns a blocking panel into a blank one. Background judgment (matching
-    fleet) stays on the free-first `get_judgment_provider` — cost matters there;
-    here the result is cached once per (user, job), so reliability wins outright.
-    """
-    return _strong_paid_first_provider()
-
-
-def _strong_paid_first_provider() -> LLMProvider:
-    """The shared strong paid-first chain: primary WRITER_OR_TIERS (paid strong → free
-    strong, small models structurally excluded) + Groq gpt-oss-120b direct + Kimi last resort."""
     primary, last_resort = _split_strong_tiers(WRITER_OR_TIERS)
     providers: list[_ProviderEntry] = []
     _append_openrouter_tiers(providers, primary)

@@ -36,7 +36,7 @@ from app.services.job_file_parser import (
     extract_job_from_image,
     extract_job_from_text,
 )
-from app.services.llm_provider import get_llm_provider, get_vision_provider
+from app.services.llm_provider import get_click_provider, get_vision_provider
 from app.services.matching import on_demand
 from app.services.xp_policy import ADD_JOB_REWARD_XP
 
@@ -219,7 +219,7 @@ async def extract_job_file(
                     status_code=422,
                     detail="No readable text in that file. If it's a scan, upload it as an image instead.",
                 )
-            parsed = await extract_job_from_text(raw_text, get_llm_provider())
+            parsed = await extract_job_from_text(raw_text, get_click_provider())
         elif kind == "image":
             parsed = await extract_job_from_image(data, file.content_type or "image/png", get_vision_provider())
         else:
@@ -247,7 +247,7 @@ async def extract_job_url(
     if not body.url.strip():
         raise HTTPException(status_code=422, detail="Paste a job posting link first.")
     try:
-        parsed, _source = await job_link_reader.read_link(body.url, repo, get_llm_provider())
+        parsed, _source = await job_link_reader.read_link(body.url, repo, get_click_provider())
     except JobFileParseError as exc:
         raise HTTPException(status_code=422, detail=redact_sensitive_text(exc)) from exc
     return JobFileExtractResponse(**parsed)
@@ -266,7 +266,7 @@ async def extract_job_text(
     if len(text) < MIN_TEXT_CHARS:
         raise HTTPException(status_code=422, detail="Paste the whole job description.")
     try:
-        parsed = await extract_job_from_text(text, get_llm_provider())
+        parsed = await extract_job_from_text(text, get_click_provider())
     except JobFileParseError as exc:
         raise HTTPException(status_code=422, detail=redact_sensitive_text(exc)) from exc
     return JobFileExtractResponse(**parsed)

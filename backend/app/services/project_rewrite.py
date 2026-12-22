@@ -18,7 +18,7 @@ import logging
 from dataclasses import dataclass, field
 
 from app.services.cv_rewrite import gains_foreign_numbers, loses_metrics, loses_substance
-from app.services.llm_provider import LLMProvider, LLMProviderError, get_writer_provider
+from app.services.llm_provider import LLMProvider, LLMProviderError, get_click_provider
 
 logger = logging.getLogger("myro.project_rewrite")
 
@@ -102,7 +102,7 @@ async def reword_bullets(
     if not roles:
         return result
 
-    provider = provider or get_writer_provider()  # writer floor — no cheap models
+    provider = provider or get_click_provider()  # writer floor — no cheap models
     try:
         raw = await provider.complete(_messages(job_title, company, requirements, roles), max_tokens=_MAX_TOKENS)
     except (LLMProviderError, Exception) as exc:  # noqa: BLE001 — reword is upside, never an outage

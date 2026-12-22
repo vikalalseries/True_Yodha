@@ -790,7 +790,7 @@ def _answer_a_gap(monkeypatch, judge: _JudgeProvider) -> tuple[str, bool]:
             return {"id": "e1"}
 
     monkeypatch.setattr(weave_router.career_reservoir, "enqueue_ingest", lambda u, e: None)
-    monkeypatch.setattr(weave_router, "get_blocking_judgment_provider", lambda: judge)
+    monkeypatch.setattr(weave_router, "get_click_provider", lambda: judge)
     jobs_repo, cv_repo, charges = _JobsRepo(), _CVRepo(), []
     jobs_repo.deepenings[jd_coverage.CACHE_PROMPT_KEY] = jd_coverage.result_to_payload(
         jd_coverage.CoverageResult(

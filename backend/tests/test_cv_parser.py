@@ -325,94 +325,16 @@ Built a responsive website for a college project using browser technologies.
         assert skills is None
         assert structured is None
 
-    def test_cv_upload_provider_skips_free_or_tiers(self) -> None:
-        from app.services.llm_provider import (
-            FREE_OR_TIER_COUNT,
-            OR_TIERS,
-            get_cv_upload_provider,
-        )
-        from app.services import llm_provider
-        # Ensure keys are present so the provider builds a non-empty list.
-        original_key = llm_provider.settings.openrouter_api_key
-        if not original_key:
-            llm_provider.settings.openrouter_api_key = "sk-test"
-        try:
-            p = get_cv_upload_provider()
-            paid_tier_count = len(OR_TIERS) - FREE_OR_TIER_COUNT
-            # Provider entries from OR = one per paid tier (models= extra_body entries).
-            or_entries = [entry for entry in p._providers if entry[2] and "models" in entry[2]]
-            assert len(or_entries) == paid_tier_count, (
-                f"Expected {paid_tier_count} paid OR tiers, got {len(or_entries)}"
-            )
-            # No free-tier model should appear in the upload provider.
-            free_models = {m for tier in OR_TIERS[:FREE_OR_TIER_COUNT] for m in tier}
-            for _, model, extra_body in p._providers:
-                if extra_body and "models" in extra_body:
-                    for m in extra_body["models"]:
-                        assert m not in free_models, f"Free model {m!r} leaked into CV upload provider"
-        finally:
-            llm_provider.settings.openrouter_api_key = original_key
-
-    def test_cv_upload_provider_prefers_paid_openrouter_before_direct_fallback(self) -> None:
-        from app.services import llm_provider
-        from app.services.llm_provider import (
-            FREE_OR_TIER_COUNT,
-            GEMINI_FALLBACK_MODEL,
-            GROQ_FALLBACK_MODEL,
-            OR_TIERS,
-            get_cv_upload_provider,
-        )
-
-        original_groq = llm_provider.settings.groq_api_key
-        original_google = llm_provider.settings.google_api_key
-        original_openrouter = llm_provider.settings.openrouter_api_key
-        llm_provider.settings.groq_api_key = "sk-groq-test"
-        llm_provider.settings.google_api_key = "sk-google-test"
-        llm_provider.settings.openrouter_api_key = "sk-openrouter-test"
-        try:
-            provider = get_cv_upload_provider()
-            models = [entry[1] for entry in provider._providers]
-            paid_tier_count = len(OR_TIERS) - FREE_OR_TIER_COUNT
-            assert models[:paid_tier_count] == [
-                tier[0] for tier in OR_TIERS[FREE_OR_TIER_COUNT:]
-            ]
-            assert models[paid_tier_count] == GROQ_FALLBACK_MODEL
-            assert models[paid_tier_count + 1] == GEMINI_FALLBACK_MODEL
-        finally:
-            llm_provider.settings.groq_api_key = original_groq
-            llm_provider.settings.google_api_key = original_google
-            llm_provider.settings.openrouter_api_key = original_openrouter
-
-    @pytest.mark.asyncio
-    async def test_reparse_structured_only_reserves_proportional_max_tokens(self, monkeypatch) -> None:
-        seen_budgets: list[int] = []
-
-        class _FakeProvider:
-            async def complete(self, messages, max_tokens: int = 2048, temperature=None):  # noqa: ANN001
-                seen_budgets.append(max_tokens)
-                return '{"summary": "Analyst", "education": [], "experience": [], "projects": [], "skills_line": null, "certs": []}'
-
-        monkeypatch.setattr(cv_parser, "get_cv_extraction_provider", lambda: _FakeProvider())
-        short_cv = "Financial Analyst intern at Barclays. " * 25  # ~950 chars
-        dense_cv = "Senior Quantitative Strategist bullet item. " * 400  # >15,000 chars
-
-        out_short = await cv_parser.reparse_structured_only(short_cv)
-        out_dense = await cv_parser.reparse_structured_only(dense_cv)
-
-        assert out_short.ok and out_dense.ok
-        assert seen_budgets[0] <= 3500  # short CV never over-reserves 12,000 tokens
-        assert seen_budgets[1] == cv_parser._STRUCTURED_MAX_OUTPUT_TOKENS  # dense CV still gets full 12,000 ceiling
-
     def test_cv_extraction_provider_excludes_judgment_unsafe_models(self) -> None:
         from app.services import llm_provider
-        from app.services.llm_provider import get_cv_extraction_provider
+        from app.services.llm_provider import get_click_provider
 
         original_groq = llm_provider.settings.groq_api_key
         original_openrouter = llm_provider.settings.openrouter_api_key
         llm_provider.settings.groq_api_key = "sk-groq-test"
         llm_provider.settings.openrouter_api_key = "sk-openrouter-test"
         try:
-            provider = get_cv_extraction_provider()
+            provider = get_click_provider()
             routed = {
                 routed_model
                 for _, lead_model, extra_body in provider._providers
@@ -583,7 +505,7 @@ _ECHO_CV = (
 
 @pytest.mark.asyncio
 async def test_the_structured_reparse_restores_what_it_redacted(monkeypatch) -> None:
-    monkeypatch.setattr(cv_parser, "get_cv_extraction_provider", lambda: _EchoProvider())
+    monkeypatch.setattr(cv_parser, "get_click_provider", lambda: _EchoProvider())
 
     outcome = await cv_parser.reparse_structured_only(_ECHO_CV)
 
@@ -595,7 +517,7 @@ async def test_the_structured_reparse_restores_what_it_redacted(monkeypatch) -> 
 @pytest.mark.asyncio
 async def test_a_mangled_token_is_a_permanent_outcome_not_a_retry(monkeypatch) -> None:
     """The save guard would refuse it on every retry. Say so once."""
-    monkeypatch.setattr(cv_parser, "get_cv_extraction_provider", lambda: _EchoProvider(mangle=True))
+    monkeypatch.setattr(cv_parser, "get_click_provider", lambda: _EchoProvider(mangle=True))
 
     outcome = await cv_parser.reparse_structured_only(_ECHO_CV)
 

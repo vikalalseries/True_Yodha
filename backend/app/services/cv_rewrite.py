@@ -8,7 +8,7 @@ shown to the user — they only care whether the line is the best it can be; gro
 is how we get there, not what we sell.
 
 Model floor (owned here, not passed by callers): every writing call resolves
-`get_writer_provider()` — the strong-only, paid-first lane. A small model truncates a
+`get_click_provider()` — the strong-only, paid-first lane. A small model truncates a
 rich bullet into a fragment instead of synthesizing it (the exact regression that
 broke trust). Rewriting is a judgment-grade generation, so it is floored the same way
 ranking is (`feedback_no_cheap_models_judgment`). The `provider` arg is a test-only
@@ -28,7 +28,7 @@ import logging
 import re
 
 from app.services import mentor_grounding
-from app.services.llm_provider import LLMProvider, LLMProviderError, get_writer_provider
+from app.services.llm_provider import LLMProvider, LLMProviderError, get_click_provider
 
 logger = logging.getLogger(__name__)
 
@@ -588,7 +588,7 @@ async def suggest_rewrite(
     if plan["mode"] != "stream":
         return plan
 
-    provider = provider or get_writer_provider()
+    provider = provider or get_click_provider()
     try:
         raw = await provider.complete(plan["messages"], max_tokens=MAX_TOKENS)
     except LLMProviderError:
@@ -793,7 +793,7 @@ async def suggest_rewrite_variants(
     if plan["mode"] != "stream":
         return plan
 
-    provider = provider or get_writer_provider()
+    provider = provider or get_click_provider()
     keywords = plan["missing_keywords"]
     allowed_text = " ".join([metric or "", *keywords])
     messages = plan["messages"]

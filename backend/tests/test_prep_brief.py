@@ -16,7 +16,7 @@ from app.repositories.cv import get_token_cv_repository
 from app.repositories.jobs import get_token_jobs_repository
 from app.services import jd_coverage, paid_run, prep_brief, xp_service
 from app.services.jd_coverage import CoverageItem
-from app.services.llm_provider import get_blocking_judgment_provider
+from app.services.llm_provider import get_click_provider
 from app.services.xp_policy import JOB_PASS_COINS
 
 
@@ -149,7 +149,7 @@ def _client(repo: _FakeRepo, provider: _StubProvider) -> TestClient:
     app.dependency_overrides[get_principal] = lambda: Principal(id="u1", email="t@e.com")
     app.dependency_overrides[get_token_jobs_repository] = lambda: repo
     app.dependency_overrides[get_token_cv_repository] = lambda: _FakeCVRepo()
-    app.dependency_overrides[get_blocking_judgment_provider] = lambda: provider
+    app.dependency_overrides[get_click_provider] = lambda: provider
     return TestClient(app)
 
 

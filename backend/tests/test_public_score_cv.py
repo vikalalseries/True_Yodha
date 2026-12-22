@@ -52,7 +52,7 @@ def _wire_engine(
 
     monkeypatch.setattr(public_router.cv_parser, "read_cv_file", _read)
     monkeypatch.setattr(public_router.cv_parser, "parse_cv_text", _fake_parse)
-    monkeypatch.setattr(public_router, "get_cv_upload_provider", lambda: object())
+    monkeypatch.setattr(public_router, "get_click_provider", lambda: object())
     monkeypatch.setattr(public_router, "build_skill_level_map", lambda s: {"python": 3})
     monkeypatch.setattr(public_router, "get_supabase_admin", lambda: object())
     monkeypatch.setattr(public_router, "ScoresRepository", lambda db: object())

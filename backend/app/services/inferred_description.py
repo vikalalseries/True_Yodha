@@ -218,9 +218,9 @@ async def working_description(
         for m in matches if str(m["job_id"]) in metas
     ]
     if provider is None:
-        from app.services.llm_provider import get_blocking_judgment_provider
+        from app.services.llm_provider import get_click_provider
 
-        provider = get_blocking_judgment_provider()
+        provider = get_click_provider()
     try:
         raw = await provider.complete(build_messages(job, postings), max_tokens=_MAX_TOKENS)
     except LLMProviderError:
