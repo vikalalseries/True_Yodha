@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 export function ConnectError({ message }: { message: string }) {
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-5 px-6 text-center">
-      <p className="max-w-sm text-balance text-[15px] leading-relaxed text-[var(--text-primary,#e8e8ea)]">
+      <p className="max-w-sm text-balance text-[15px] leading-relaxed text-[var(--tm-text)]">
         {message}
       </p>
       <Button nativeButton={false} variant="outline" render={<Link href="/" />}>
