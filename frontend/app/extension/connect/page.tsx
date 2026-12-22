@@ -4,6 +4,7 @@ import { Suspense, useEffect, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { ExtensionConnectStatus } from "@/components/loading/extension-connect-status"
 import { AuthRouteSkeleton } from "@/components/loading/auth-route-skeleton"
+import { ConnectError } from "@/components/loading/extension-connect-error"
 import { getAccessToken } from "@/lib/session"
 import { auth } from "@/lib/api"
 import {
@@ -82,15 +83,7 @@ function ConnectInner() {
       })
   }, [router, searchParams])
 
-  if (error) {
-    return (
-      <main className="flex min-h-dvh items-center justify-center px-6 text-center">
-        <p className="max-w-sm text-balance text-[15px] leading-relaxed text-[var(--text-primary,#e8e8ea)]">
-          {error}
-        </p>
-      </main>
-    )
-  }
+  if (error) return <ConnectError message={error} />
 
   return <ExtensionConnectStatus message="Connecting the Myro extension…" />
 }
