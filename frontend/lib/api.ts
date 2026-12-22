@@ -2312,7 +2312,7 @@ export function emitJourneyPhase(
  *  constraint — keep this union on one line. */
 export type SaleSurface = "cv" | "room" | "stakes" | "linkedin" | "fuel" | "pack" | "filing" | "myrology"
 
-export type CoreLoopStep = "card_tailor" | "panel_opened" | "panel_tailor" | "editor_opened" | "mentor_opened" | "downloaded" | "apply_asked" | "door_shown" | "door_paste" | "door_extension" | "door_fit" | "job_imported" | "upload_shown" | "room_opened"
+export type CoreLoopStep = "card_tailor" | "panel_opened" | "panel_tailor" | "editor_opened" | "mentor_opened" | "downloaded" | "apply_asked" | "door_shown" | "door_paste" | "door_extension" | "door_fit" | "job_imported" | "upload_shown" | "upload_picker" | "upload_describe" | "upload_browse" | "room_opened"
 
 const CORE_LOOP_TELEMETRY_PATH = "/v1/telemetry/loop-step"
 

@@ -5,6 +5,7 @@ import Link from "next/link"
 import { ExternalLink, FileText } from "lucide-react"
 import { CVUploadStep } from "@/components/cv/cv-upload-step"
 import { Button } from "@/components/ui/button"
+import { emitLoopStep } from "@/lib/api"
 import { useLoopStepOnce } from "@/lib/hooks/use-loop-step-once"
 
 interface Props {
@@ -32,12 +33,17 @@ export function ExperienceStep({ token, busy, error, errorCode = null, retryable
   // to type instead, so put the box where they are reading rather than make them find it.
   const showDescribe = describing || errorCode === "unreadable_text"
   const words = description.trim().split(/\s+/).filter(Boolean).length
+  // What they did before leaving. 23 of 53 partner arrivals left this screen
+  // with `upload_shown` as their whole trail (2026-12-23): no step said whether
+  // they had no file, wanted to type instead, or only wanted to see jobs.
+  const note = (step: "upload_picker" | "upload_describe" | "upload_browse") =>
+    emitLoopStep(token, step, "onboarding", "onboarding")
 
   return (
     // `showSteps={false}`: onboarding's rail is `JourneyProgress`, rendered by the
     // page above this. Two rails on consecutive screens made progress look like
     // it reset when the user moved from upload to review.
-    <CVUploadStep busy={busy} error={error} retryable={retryable} progressPct={progressPct} inputSource="onboarding_upload" showSteps={false} onUpload={onUpload} onReject={onReject}>
+    <CVUploadStep busy={busy} error={error} retryable={retryable} progressPct={progressPct} inputSource="onboarding_upload" showSteps={false} onUpload={onUpload} onReject={onReject} onPickerOpen={() => note("upload_picker")}>
       {showDescribe && (
         <div className="mt-5">
           <label htmlFor="experience-description" className="text-sm font-medium text-[var(--tm-text)]">Describe your experience instead</label>
@@ -60,11 +66,11 @@ export function ExperienceStep({ token, busy, error, errorCode = null, retryable
       {!busy && (
         <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
           {!showDescribe && (
-            <Button type="button" variant="outline" className="min-h-11" onClick={() => setDescribing(true)}>
+            <Button type="button" variant="outline" className="min-h-11" onClick={() => { note("upload_describe"); setDescribing(true) }}>
               No CV? Describe your experience
             </Button>
           )}
-          <Button variant="outline" className="min-h-11" render={<Link href="/market" target="_blank" rel="opener" />}>
+          <Button variant="outline" className="min-h-11" render={<Link href="/market" target="_blank" rel="opener" onClick={() => note("upload_browse")} />}>
             Browse jobs instead <ExternalLink className="size-4" aria-hidden="true" />
           </Button>
         </div>

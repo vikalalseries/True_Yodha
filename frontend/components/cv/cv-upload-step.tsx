@@ -35,6 +35,9 @@ interface CVUploadStepProps {
    * this component is presentational and holds no token. Anonymous surfaces omit it.
    */
   onReject?: (rejection: { file: File; code: string; message: string }) => void
+  /** The file chooser opened. A pick that follows is recorded by the upload itself;
+   *  this is what tells "opened it and had nothing to choose" from "never tried". */
+  onPickerOpen?: () => void
   children?: ReactNode
 }
 
@@ -43,7 +46,7 @@ interface CVUploadStepProps {
  * flow and the direct CV Hub use this visual contract; their alternate paths
  * (description vs. anonymous paste) are supplied as children.
  */
-export function CVUploadStep({ busy, error = null, retryable = false, inputSource, progressPct = null, showSteps = true, onUpload, onReject, children }: CVUploadStepProps) {
+export function CVUploadStep({ busy, error = null, retryable = false, inputSource, progressPct = null, showSteps = true, onUpload, onReject, onPickerOpen, children }: CVUploadStepProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [fileError, setFileError] = useState<string | null>(null)
   const [dragOver, setDragOver] = useState(false)
@@ -119,7 +122,7 @@ export function CVUploadStep({ busy, error = null, retryable = false, inputSourc
       >
         <button
           type="button"
-          onClick={() => inputRef.current?.click()}
+          onClick={() => { onPickerOpen?.(); inputRef.current?.click() }}
           disabled={busy}
           aria-busy={busy}
           className={cn("tm-control-focus flex min-h-52 w-full flex-col items-center justify-center gap-3 rounded-md border border-dashed px-6 text-center", dragOver ? "border-[var(--tm-interactive)] bg-[var(--tm-int-bg-wash)]" : "border-[var(--tm-border)] bg-[var(--tm-surface)] hover:border-[var(--tm-interactive)]")}
