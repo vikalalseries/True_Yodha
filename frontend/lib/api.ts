@@ -777,6 +777,14 @@ export interface RoleFamily {
 
 /** What `POST /onboarding/direction-read` proposes. Nothing is saved until the
  *  person confirms it with `saveTarget`. */
+/** `GET /jobs/{id}/similar-open`: open roles like a gone one, best first for
+ *  this person (their own list, then the freshest in the same family). */
+export interface SimilarOpen {
+  roles: { job_id: string; job_title: string; company_name: string; location: string }[]
+  /** The gone role's domain: the `/market?cluster=` scope for "More like it". */
+  cluster: string | null
+}
+
 export interface DirectionRead {
   baseline_version_id: number
   families: RoleFamily[]
@@ -4662,6 +4670,11 @@ export const jobs = {
    *  stale, so a ghost is caught before the user spends effort on it. */
   liveness: (token: string, jobId: string) =>
     request<JobLiveness>(`/jobs/${encodeURIComponent(jobId)}/liveness`, {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+  /** Up to three open roles like this one, for when it is gone. */
+  similarOpen: (token: string, jobId: string) =>
+    request<SimilarOpen>(`/jobs/${encodeURIComponent(jobId)}/similar-open`, {
       headers: { Authorization: `Bearer ${token}` },
     }),
   submitReview: (

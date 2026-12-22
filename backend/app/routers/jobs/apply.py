@@ -1,4 +1,5 @@
 import logging
+from typing import Any
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile, status
@@ -108,6 +109,21 @@ async def get_job_liveness(
         verified_live_at=verdict.verified_live_at,
         from_cache=verdict.from_cache,
     )
+
+
+@router.get("/{job_id}/similar-open")
+def get_similar_open(
+    job_id: str,
+    principal: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    """Up to three open roles like this one, for when it is gone: shown by every
+    Apply surface once the listing closed or the person reported the link gone.
+    No roles and no cluster means Myro could not say what the role was."""
+    from app.services import similar_open
+
+    return similar_open.for_job(get_supabase_admin(), principal.id, job_id) or {
+        "roles": [], "cluster": None,
+    }
 
 
 @router.get("/applications", response_model=list[ApplicationResponse])

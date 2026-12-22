@@ -18,7 +18,6 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import { useRouter } from "next/navigation"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { CVStructured, CVVersion, UserProfile } from "@/lib/api"
 import { cv as cvApi, emitLoopStep, jobs as jobsApi, users } from "@/lib/api"
@@ -60,7 +59,6 @@ import { useApplyCapture } from "@/components/jobs/use-apply-capture"
 import { useSectionTitles } from "@/components/cv/section-titles-provider"
 import { useLoopStepOnce } from "@/lib/hooks/use-loop-step-once"
 import { ApplyCapturePrompt } from "@/components/jobs/apply-capture-prompt"
-import { similarRolesHref } from "@/lib/jobs/similar-roles"
 import { applyRoleMove, remapRoleHiddenIids } from "./cv-pointer-order"
 import { primaryLocation } from "@/lib/career-target"
 import { previousVersionTextFor, type CvScreensJobContext } from "@/lib/cv/screens"
@@ -97,7 +95,6 @@ export function PlaygroundView({
     sectionOrder, setSectionOrder, patchJobCv, patchJobCvPending,
     versionsLoading, versionsError, allVersions,
   } = playground
-  const router = useRouter()
   const queryClient = useQueryClient()
   const [jdOpen, setJdOpen] = useState(false)
   const [exportConfirm, setExportConfirm] = useState(false)
@@ -229,7 +226,6 @@ export function PlaygroundView({
     surface: "other",
     intentSurface: "cv_playground",
     onSubmitted: recordSubmittedCv,
-    onFindSimilar: () => router.push(similarRolesHref(m.application?.role_domain)),
   })
   const applyHref = capture.target.url ?? ""
 

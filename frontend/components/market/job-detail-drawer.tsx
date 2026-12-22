@@ -49,7 +49,6 @@ export function JobDetailDrawer({
     surface: "job_detail",
     intentSurface: "market",
     // The feed is already fit-ranked, so closing back to it IS "similar roles".
-    onFindSimilar: onClose,
   })
 
   // Confidence drives the trust band (D1). Fall back to the feed's binary

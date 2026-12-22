@@ -43,7 +43,9 @@ export interface ApplyCapture {
   answer: (answer: ApplyReturnAnswer) => void
   reportIssue: (issue: ApplyIssue) => void
   retry: () => void
-  findSimilar: () => void
+  /** What the band needs to show roles like this one once it is gone. */
+  jobId: string
+  token: string
 }
 
 interface UseApplyCaptureInput {
@@ -57,7 +59,6 @@ interface UseApplyCaptureInput {
   }
   surface: FeedbackSurface
   intentSurface: ApplyIntentSurface
-  onFindSimilar?: () => void
   /** Job-specific CV surfaces freeze their exact artifact only after Yes. */
   onSubmitted?: () => Promise<void> | void
 }
@@ -71,7 +72,6 @@ export function useApplyCapture({
   job,
   surface,
   intentSurface,
-  onFindSimilar,
   onSubmitted,
 }: UseApplyCaptureInput): ApplyCapture {
   const queryClient = useQueryClient()
@@ -288,7 +288,11 @@ export function useApplyCapture({
    */
   const reportIssue = React.useCallback((issue: ApplyIssue) => {
     enqueueQuality(issueFeedbackReason(issue))
-    setState("reported")
+    // "Link gone" is the person confirming what liveness would have said: the
+    // role is closed, so the band shows what is still open, the same as a close
+    // Myro found itself. Every other issue is a report, thanked and left.
+    const after: ApplyReturnStep = issue === "link_gone" ? "closed" : "reported"
+    setState(after)
     run(async () => {
       // "Couldn't apply" is an answer too: the question stops either way.
       await jobs.answerApplyIntent(token, job.job_id)
@@ -298,7 +302,7 @@ export function useApplyCapture({
       // the Closed chip reads; the liveness key carries this surface's own gate.
       await queryClient.invalidateQueries({ queryKey: dataKeys.jobs() })
       await queryClient.invalidateQueries({ queryKey: ["jobLiveness", job.job_id] })
-    }, "reported")
+    }, after)
   }, [enqueueQuality, job.job_id, queryClient, run, token])
 
   const retry = React.useCallback(() => {
@@ -306,8 +310,6 @@ export function useApplyCapture({
     if (!retryable) return
     run(retryable.action, retryable.success)
   }, [run])
-
-  const findSimilar = React.useCallback(() => onFindSimilar?.(), [onFindSimilar])
 
   return {
     target,
@@ -319,6 +321,7 @@ export function useApplyCapture({
     answer,
     reportIssue,
     retry,
-    findSimilar,
+    jobId: job.job_id,
+    token,
   }
 }

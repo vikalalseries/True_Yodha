@@ -19,7 +19,6 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { cv as cvApi, jobs as jobsApi, type ApplicationResponse, type CVStructured, type UserProfile } from "@/lib/api"
 import { dataKeys } from "@/lib/domain-data"
@@ -40,7 +39,6 @@ import { ApplyRow } from "@/components/jobs/apply-row"
 import { useApplyCapture } from "@/components/jobs/use-apply-capture"
 import { ApplyCapturePrompt } from "@/components/jobs/apply-capture-prompt"
 import { applyLinkAttrs } from "@/lib/jobs/apply-transport"
-import { similarRolesHref } from "@/lib/jobs/similar-roles"
 import { CV_TEMPLATES, DEFAULT_TEMPLATE, isCVTemplate, type CVTemplate } from "@/lib/cv/templates"
 import { MobileCVExportLayout } from "@/components/cv/mobile/mobile-cv-export-layout"
 
@@ -127,7 +125,6 @@ export function CVExportView({
 }: CVExportViewProps) {
   const isTailored = context === "tailored"
   const skin: "fullpage" | "inline" = skinOverride ?? (isTailored ? "fullpage" : "inline")
-  const router = useRouter()
   const queryClient = useQueryClient()
   const application = queryClient
     .getQueryData<ApplicationResponse[]>(dataKeys.applications())
@@ -146,14 +143,6 @@ export function CVExportView({
     surface: "other",
     intentSurface: "cv_export",
     onSubmitted: recordSubmittedCv,
-    // Same dead button as the playground had: the closed-listing guard offered
-    // alternatives and nothing was wired to it. Scope from the saved row's
-    // role_domain when the shared cache has it; the whole board otherwise.
-    onFindSimilar: () => router.push(similarRolesHref(
-      queryClient
-        .getQueryData<ApplicationResponse[]>(dataKeys.applications())
-        ?.find((a) => a.job_id === jobId)?.role_domain,
-    )),
   })
 
   // Template: seed from prop → persisted choice → default. Persist on change so

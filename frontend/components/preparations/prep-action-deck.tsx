@@ -16,7 +16,6 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
 import { ArrowRight, CheckCircle2, ExternalLink, Play } from "lucide-react"
 import {
@@ -221,7 +220,6 @@ function RoleApplyRow({
   primary: boolean
   onOpenRoom?: (href: string) => void
 }) {
-  const router = useRouter()
   const capture = useApplyCapture({
     token,
     job: {
@@ -232,7 +230,6 @@ function RoleApplyRow({
     },
     surface: "other",
     intentSurface: "other",
-    onFindSimilar: () => router.push("/market"),
   })
   const roleLabel = displayJobTitle(job.title, job.company)
   const canApplyDirect = Boolean(capture.target.url && capture.target.actionLabel)
@@ -410,7 +407,6 @@ export function JobApplyLaneCard({
   ring: React.ReactNode
   onOpenStep: (step: number) => void
 }) {
-  const router = useRouter()
   const guidance = jobApplyGuidance(app, room, cvVersionNumber !== null)
   const capture = useApplyCapture({
     token,
@@ -422,7 +418,6 @@ export function JobApplyLaneCard({
     },
     surface: "other",
     intentSurface: "other",
-    onFindSimilar: () => router.push("/market"),
   })
 
   const company = app.company?.trim() || "company portal"
@@ -537,7 +532,6 @@ export function JobApplyBottomDock({
   room: LadderRoom | undefined
   cvVersionNumber: number | null
 }) {
-  const router = useRouter()
   const capture = useApplyCapture({
     token,
     job: {
@@ -548,7 +542,6 @@ export function JobApplyBottomDock({
     },
     surface: "other",
     intentSurface: "other",
-    onFindSimilar: () => router.push("/market"),
   })
 
   if (app.status !== "saved" || !capture.target.url) return null

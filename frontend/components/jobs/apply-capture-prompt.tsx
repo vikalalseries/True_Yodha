@@ -4,6 +4,7 @@ import * as React from "react"
 import { Button } from "@/components/ui/button"
 import type { ApplyCapture } from "./use-apply-capture"
 import { POSTING_CLOSED_NOTICE } from "@/lib/jobs/detail-model"
+import { SimilarOpenRoles } from "./similar-open-roles"
 
 /**
  * Apply Transport (presentation half, web) — renders the capture band off the
@@ -64,14 +65,14 @@ export function ApplyCapturePrompt({
     )
   }
   if (capture.state === "closed") {
+    // Gone, and what is still open like it: the same on every surface, whether
+    // Myro found the close or the person came back and reported the link gone.
     return (
-      <div style={{ ...bandStyle, justifyContent: "space-between" }} role="status">
+      <div style={{ ...bandStyle, flexDirection: "column", alignItems: "flex-start" }} role="status">
         <span style={{ color: "var(--tm-danger)", fontWeight: 600 }}>
           {POSTING_CLOSED_NOTICE}
         </span>
-        <Button variant="outline" size="sm" onClick={capture.findSimilar}>
-          Find live alternatives →
-        </Button>
+        <SimilarOpenRoles token={capture.token} jobId={capture.jobId} />
       </div>
     )
   }
