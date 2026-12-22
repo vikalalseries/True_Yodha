@@ -9,6 +9,7 @@ personality. One voice, four jobs (see myro_voice, mentor).
 from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from app.database import get_supabase_admin
@@ -72,6 +73,28 @@ def charges_turn(messages: list[dict[str, str]]) -> bool:
     return turn % MESSAGES_PER_PRICE == 1
 
 
+class MentorChip(BaseModel):
+    key: str
+    label: str
+    # What a tap sends to /converse as message #1 — and so what starts ENG8.
+    prompt: str
+
+
+class MentorOpenerResponse(BaseModel):
+    headline: str
+    stale_cv: bool
+    chips: list[MentorChip]
+
+
+@router.get("/opener", response_model=MentorOpenerResponse)
+async def opener(principal: Principal = Depends(get_principal)) -> MentorOpenerResponse:
+    """The drawer's first screen. 0 coins, 0 LLM calls (#79 A7): it never calls
+    `press.admit`, so opening Myro costs nothing until a chip is tapped."""
+    return MentorOpenerResponse(
+        **await run_in_threadpool(mentor.opener, get_supabase_admin(), principal.id)
+    )
+
+
 @router.post("/converse", response_model=MentorConverseResponse)
 async def converse(
     body: MentorConverseRequest,
@@ -84,7 +107,7 @@ async def converse(
     turn_text = mentor.last_user_turn(messages)
     ticket = await press.admit(principal.id, "mentor_chat", job_id=body.job_id) if charges_turn(messages) else None
 
-    turn = await mentor.converse(db, principal.id, body.surface, messages, provider)
+    turn = await mentor.converse(db, principal.id, body.surface, messages, provider, job_id=body.job_id)
     balance = (await press.settle(ticket)).balance if ticket is not None and turn.answered else None
 
     if turn_text:

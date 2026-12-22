@@ -397,7 +397,7 @@ def test_a_volunteered_goal_is_not_turned_into_a_slot():
 
 
 def test_a_second_search_is_never_proposed_behind_a_shut_gate():
-    """`can_open` is false until the first search has produced a tailored CV.
+    """`can_open` is false until the user has a baseline CV.
     Proposing something the server will 409 is worse than not offering it — the
     user says yes and Myro appears to change its mind."""
     built = proposals.from_utterance(_TWO_SEARCHES, ops.Order(), can_open_track=False)

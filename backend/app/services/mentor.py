@@ -36,6 +36,7 @@ whose verdicts cache permanently, so it moves only when the user means it to.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -63,36 +64,78 @@ class MentorTurn:
     answered: bool = False
 
 
-async def context(db: Any, user_id: str, turn_text: str) -> dict[str, Any]:
+async def context(
+    db: Any, user_id: str, turn_text: str, *, job_id: str | None = None
+) -> dict[str, Any]:
     """What Myro knows, assembled once, identical on every surface.
 
-    The profile columns plus the facts and stories nearest THIS turn. Every
+    The profile columns, the facts and stories nearest THIS turn, and the
+    `journey`: followed companies, tracks, a non-PII summary of the master CV and
+    the deterministic freshness diagnostic (see `mentor_journey`). Every
     retrieval here is fail-soft by construction — a memory outage degrades the
     reply, it never fails the turn, because the user is mid-conversation and a
     thinner answer beats an error.
     """
     from app.repositories.users import UsersRepository
-    from app.services import memory_recall, memory_semantic
+    from app.services import memory_recall, memory_semantic, mentor_journey
 
-    profile = UsersRepository(db).get_profile(user_id) or {}
+    profile = await asyncio.to_thread(_profile, db, user_id, UsersRepository)
 
-    try:
-        hits = await memory_semantic.retrieve(user_id, turn_text, k=_RECALL_FACTS)
-        if hits:
-            profile["known_facts"] = [h.text for h in hits]
-    except Exception as exc:  # noqa: BLE001 — recall is enrichment, never the turn
-        logger.info("mentor.context: fact recall unavailable reason=%s", exc.__class__.__name__)
+    async def _facts() -> None:
+        try:
+            hits = await memory_semantic.retrieve(user_id, turn_text, k=_RECALL_FACTS)
+            if hits:
+                profile["known_facts"] = [h.text for h in hits]
+        except Exception as exc:  # noqa: BLE001 — recall is enrichment, never the turn
+            logger.info("mentor.context: fact recall unavailable reason=%s", exc.__class__.__name__)
 
-    try:
-        story_hits = await memory_recall.recall_stories(user_id, turn_text, k=_RECALL_STORIES)
-        if story_hits:
-            profile["known_stories"] = [
-                " — ".join(p for p in (h.title, h.result) if p) for h in story_hits
-            ]
-    except Exception as exc:  # noqa: BLE001
-        logger.info("mentor.context: story recall unavailable reason=%s", exc.__class__.__name__)
+    async def _stories() -> None:
+        try:
+            story_hits = await memory_recall.recall_stories(user_id, turn_text, k=_RECALL_STORIES)
+            if story_hits:
+                profile["known_stories"] = [
+                    " — ".join(p for p in (h.title, h.result) if p) for h in story_hits
+                ]
+        except Exception as exc:  # noqa: BLE001
+            logger.info("mentor.context: story recall unavailable reason=%s", exc.__class__.__name__)
 
+    async def _journey() -> None:
+        try:
+            profile["journey"] = await asyncio.to_thread(
+                mentor_journey.gather, db, user_id, profile, job_id=job_id
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.info("mentor.context: journey unavailable reason=%s", exc.__class__.__name__)
+
+    await asyncio.gather(_facts(), _stories(), _journey())
     return profile
+
+
+def _profile(db: Any, user_id: str, repo_cls: Any) -> dict[str, Any]:
+    try:
+        return dict(repo_cls(db).get_profile(user_id) or {})
+    except Exception as exc:  # noqa: BLE001
+        logger.info("mentor.context: profile unavailable reason=%s", exc.__class__.__name__)
+        return {}
+
+
+def opener(db: Any, user_id: str) -> dict[str, Any]:
+    """The free first screen of the drawer: `{headline, stale_cv, chips}`.
+
+    No model call and no coins — ENG8 starts only when the person taps a chip or
+    sends a message (#79 A7). Sync on purpose: it is pure reads, so the route
+    hands it to a threadpool.
+    """
+    from app.repositories.users import UsersRepository
+    from app.services import mentor_journey
+
+    profile = _profile(db, user_id, UsersRepository)
+    try:
+        journey = mentor_journey.gather(db, user_id, profile)
+    except Exception as exc:  # noqa: BLE001
+        logger.info("mentor.opener: journey unavailable reason=%s", exc.__class__.__name__)
+        journey = {}
+    return mentor_journey.opener(journey, profile)
 
 
 def last_user_turn(messages: list[dict[str, str]]) -> str:
@@ -110,6 +153,7 @@ async def converse(
     provider: LLMProvider,
     *,
     extract: bool = False,
+    job_id: str | None = None,
 ) -> MentorTurn:
     """One turn, on any surface. Proposals only where the surface has a typed one.
 
@@ -123,7 +167,7 @@ async def converse(
     from app.services import intent_chat_service
 
     turn_text = last_user_turn(messages)
-    profile = await context(db, user_id, turn_text)
+    profile = await context(db, user_id, turn_text, job_id=job_id)
 
     result = await intent_chat_service.converse(
         profile, messages, provider, mode="extract" if extract else "interview",
@@ -139,4 +183,4 @@ async def converse(
     return MentorTurn(reply=reply, proposals=diff or None, answered=bool(result.get("answered")))
 
 
-__all__ = ["MentorTurn", "Surface", "context", "converse", "last_user_turn"]
+__all__ = ["MentorTurn", "Surface", "context", "converse", "last_user_turn", "opener"]

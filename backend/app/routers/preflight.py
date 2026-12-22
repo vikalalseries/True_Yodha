@@ -484,7 +484,7 @@ def _can_open_track(user_id: str) -> bool:
         profile = UsersRepository(db).get_profile(user_id) or {}
         existing = job_tracks.tracks_for(tracks_repo, user_id, profile)
         allowed, _reason = job_tracks.can_open_another(
-            existing, has_tailored_cv=CVVersionsRepository(db).has_tailored(user_id)
+            existing, has_baseline_cv=CVVersionsRepository(db).has_baseline(user_id)
         )
         return allowed
     except Exception:  # noqa: BLE001 - a gate that cannot be read is a shut gate

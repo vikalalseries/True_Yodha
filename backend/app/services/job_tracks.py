@@ -18,9 +18,10 @@ families, only 11 of them in the eight a human would call "consulting" or
 `Cryptocurrency`. What actually separates the tracks is reading titles and job
 descriptions, which is what the triage brain already does.
 
-**Tracks are earned, not offered.** A second search opens only once the first
-has been run through to a tailored CV. Until someone has felt the loop close,
-"open another search" is a setting; after, it is the obvious next move.
+**Tracks need a CV, not a finished loop.** A second search opens as soon as the
+user has a baseline CV (#79 A5). The old gate, a tailored CV, locked out exactly
+the multi-track switcher who most needs a second search before tailoring for the
+first. Track 2 stays invisible on `/market` until it is explicitly opened.
 """
 from __future__ import annotations
 
@@ -154,12 +155,11 @@ def next_position(existing: list[Track]) -> int:
 
 
 def can_open_another(
-    existing: list[Track], *, has_tailored_cv: bool
+    existing: list[Track], *, has_baseline_cv: bool
 ) -> tuple[bool, str | None]:
     """May this user open another search? `(allowed, why_not)`.
 
-    The gate is a tailored CV: they have chosen a job and tailored a CV against
-    it — the whole first-track loop.
+    The gate is a baseline CV: a second search without one has nothing to tailor.
 
     The reason string is for the caller to render. It is never "locked" — a
     lock explains nothing, and the honest answer is a next step the user can
@@ -167,6 +167,6 @@ def can_open_another(
     """
     if len(existing) >= MAX_TRACKS:
         return False, f"You can run {MAX_TRACKS} searches at once."
-    if not has_tailored_cv:
-        return False, "Tailor a CV for a job in this search first."
+    if not has_baseline_cv:
+        return False, "Upload your CV first."
     return True, None

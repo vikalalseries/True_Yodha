@@ -8,7 +8,7 @@ Two things this router will not do, both deliberate:
 * **It never invents track 1.** `GET /tracks` returns the profile track first,
   built from `user_profiles`, with `id: null`. A client that sees one track and
   a locked gate is looking at the 83% case, which is the normal one.
-* **It never opens a track the service says is not earned.** `can_open_another`
+* **It never opens a track the service says is not open to them.** `can_open_another`
   is checked server-side on POST, because a client that forgets the gate would
   otherwise hand someone a second search before they have finished the first —
   and the whole point of the gate is that the second one means something.
@@ -66,7 +66,7 @@ def _state(db: Client, user_id: str) -> TracksOut:
     profile = users_repo.get_profile(user_id) or {}
     tracks = job_tracks.tracks_for(tracks_repo, user_id, profile)
     can_open, reason = job_tracks.can_open_another(
-        tracks, has_tailored_cv=cv_repo.has_tailored(user_id)
+        tracks, has_baseline_cv=cv_repo.has_baseline(user_id)
     )
     return TracksOut(
         tracks=[TrackOut(**track.to_dict()) for track in tracks],
@@ -100,7 +100,7 @@ def open_track(
     profile = users_repo.get_profile(principal.id) or {}
     existing = job_tracks.tracks_for(tracks_repo, principal.id, profile)
     can_open, reason = job_tracks.can_open_another(
-        existing, has_tailored_cv=cv_repo.has_tailored(principal.id)
+        existing, has_baseline_cv=cv_repo.has_baseline(principal.id)
     )
     if not can_open:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=reason)
