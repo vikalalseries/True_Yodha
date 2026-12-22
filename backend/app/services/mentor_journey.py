@@ -10,7 +10,8 @@ the first coin is spent (#79 A7).
 Two rules the module holds:
 
 * **Every leg is fail-soft.** A slow table thins the journey; it never fails the
-  turn or the opener. A leg that could not be read is absent, not guessed.
+  turn or the opener. A leg that could not be read is absent, not guessed: a CV
+  read that timed out must never tell someone who has a CV to upload one.
 * **No contact PII leaves.** The CV summary carries role count, company/title/
   dates and three missing-field flags — never an email, phone or LinkedIn URL.
 """
@@ -19,9 +20,10 @@ from __future__ import annotations
 import logging
 import re
 from datetime import datetime, timezone
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 from app.services.concurrent_reads import run_concurrently
+from app.services.cv_structured_shape import has_content
 
 logger = logging.getLogger(__name__)
 
@@ -30,23 +32,32 @@ STALE_CV_MONTHS = 3
 MAX_CHIPS = 3
 _SNIPPET_CHARS = 160
 _PRESENT = re.compile(r"\b(present|current|now|ongoing|till date)\b", re.IGNORECASE)
-_WORD = re.compile(r"[a-z][a-z+#.]{3,}")
+_WORD = re.compile(r"[a-z][a-z0-9+#]+")
 # Words a title shares with every title, so overlapping on them proves nothing.
-_TITLE_NOISE = frozenset({"senior", "junior", "lead", "manager", "associate", "intern", "head", "executive", "analyst"})
+_TITLE_NOISE = frozenset({
+    "senior", "junior", "lead", "manager", "associate", "intern", "head", "executive", "analyst",
+    "and", "of", "for", "the", "in", "to", "with", "or",
+})
 _CONTACT_FIELDS = ("email", "phone", "linkedin")
+_UNREAD = object()
 
 
-def _soft(label: str, read: Callable[[], Any], default: Any) -> Callable[[], Any]:
-    """Wrap one leg so it can only ever return a value."""
+def _read(legs: dict[str, Callable[[], Any]]) -> dict[str, Any]:
+    """One wave of reads. A leg that raised is missing from the result, so a
+    caller can tell "no row" (None) from "could not look"."""
 
-    def _leg() -> Any:
-        try:
-            return read()
-        except Exception as exc:  # noqa: BLE001 — enrichment, never the turn
-            logger.info("mentor_journey: %s unavailable reason=%s", label, exc.__class__.__name__)
-            return default
+    def _soft(label: str, read: Callable[[], Any]) -> Callable[[], Any]:
+        def _leg() -> Any:
+            try:
+                return read()
+            except Exception as exc:  # noqa: BLE001 — enrichment, never the turn
+                logger.info("mentor_journey: %s unavailable reason=%s", label, exc.__class__.__name__)
+                return _UNREAD
 
-    return _leg
+        return _leg
+
+    got = run_concurrently({k: _soft(k, read) for k, read in legs.items()}, label="mentor.journey")
+    return {k: v for k, v in got.items() if v is not _UNREAD}
 
 
 def _moment(value: Any) -> datetime | None:
@@ -66,66 +77,81 @@ def _whole_months(since: datetime, now: datetime) -> int:
     return max(months, 0)
 
 
-def _experience(baseline: dict[str, Any] | None) -> list[dict[str, Any]]:
-    structured = (baseline or {}).get("cv_structured") or {}
-    rows = structured.get("experience") if isinstance(structured, dict) else None
-    return [r for r in (rows or []) if isinstance(r, dict)]
+def _structured(baseline: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The parsed CV, or None when the layout was never read. An unparsed upload
+    is still a CV: nothing may be called missing from it."""
+    structured = (baseline or {}).get("cv_structured")
+    return structured if has_content(structured) else None
+
+
+def _experience(structured: dict[str, Any] | None) -> list[dict[str, Any]]:
+    return [r for r in ((structured or {}).get("experience") or []) if isinstance(r, dict)]
+
+
+def _missing_contact(structured: dict[str, Any]) -> list[str]:
+    contact = structured.get("contact") or {}
+    return [f for f in _CONTACT_FIELDS if not str(contact.get(f) or "").strip()]
 
 
 def cv_summary(baseline: dict[str, Any] | None) -> dict[str, Any] | None:
-    """The master CV as the model may see it: structure, never contact values."""
-    if baseline is None:
+    """The master CV as the model may see it: structure, never contact values.
+
+    None without a parsed CV; `freshness.has_baseline_cv` says which it is."""
+    structured = _structured(baseline)
+    if baseline is None or structured is None:
         return None
-    structured = baseline.get("cv_structured") or {}
-    contact = structured.get("contact") or {}
+    roles = _experience(structured)
     summary_text = str(structured.get("summary") or "").strip()
     skills_line = str(structured.get("skills_line") or "")
     return {
         "created_at": baseline.get("created_at"),
-        "role_count": len(_experience(baseline)),
+        "role_count": len(roles),
         "roles": [
             {"company": r.get("company") or "", "role": r.get("role") or "", "dates": r.get("dates") or ""}
-            for r in _experience(baseline)
+            for r in roles
         ],
         "summary_snippet": summary_text[:_SNIPPET_CHARS],
         "skills_count": len([s for s in re.split(r"[,;|•]", skills_line) if s.strip()]),
-        "missing_contact_fields": [f for f in _CONTACT_FIELDS if not str(contact.get(f) or "").strip()],
+        "missing_contact_fields": _missing_contact(structured),
     }
 
 
-def _cv_tokens(baseline: dict[str, Any]) -> set[str]:
-    structured = baseline.get("cv_structured") or {}
-    parts: list[str] = [str(structured.get("summary") or ""), str(structured.get("skills_line") or "")]
-    for row in _experience(baseline):
-        parts.append(str(row.get("role") or ""))
-        parts.extend(str(b) for b in (row.get("bullets") or []))
-    return set(_WORD.findall(" ".join(parts).lower()))
+def _strings(value: Any) -> Iterator[str]:
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _strings(item)
 
 
-def _pivot_proof_gap(profile: dict[str, Any], baseline: dict[str, Any], targets: list[str]) -> bool:
-    """The person aims somewhere their CV does not yet speak to.
+def _pivot_proof_gap(structured: dict[str, Any], targets: list[str]) -> bool:
+    """The person aims somewhere their CV does not yet speak to: none of the
+    distinctive words in their target titles appear in any section of it.
 
-    True when they retargeted after the CV was written, or when none of the
-    distinctive words in their target titles appear anywhere in the CV.
+    When they last set the target is not evidence. Onboarding confirms the
+    direction minutes AFTER the upload, so "retargeted since the CV" was true of
+    192 people on 2026-12-23, 181 of them within a day of uploading.
     """
-    if not targets:
-        return False
-    retargeted = _moment(profile.get("target_updated_at"))
-    written = _moment(baseline.get("created_at"))
-    if retargeted and written and retargeted > written:
-        return True
     wanted = {w for t in targets for w in _WORD.findall(t.lower())} - _TITLE_NOISE
-    return bool(wanted) and not (wanted & _cv_tokens(baseline))
+    if not wanted:
+        return False
+    sections = {k: v for k, v in structured.items() if k != "contact"}
+    return not (wanted & set(_WORD.findall(" ".join(_strings(sections)).lower())))
 
 
 def freshness_signals(
     baseline: dict[str, Any] | None,
     profile: dict[str, Any],
-    stories: list[dict[str, Any]],
+    stories: list[dict[str, Any]] | None,
     *,
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """The CV Freshness & Catch-Up Diagnostic. Pure, $0, no model."""
+    """The CV Freshness & Catch-Up Diagnostic. Pure, $0, no model.
+
+    `stories=None` means they were not read, and the count stays None."""
     if baseline is None:
         return {
             "has_baseline_cv": False, "cv_age_months": None, "stale_cv": False,
@@ -137,12 +163,13 @@ def freshness_signals(
     age = _whole_months(written, now) if written else None
     stale = age is not None and age >= STALE_CV_MONTHS
 
-    top = (_experience(baseline) or [{}])[0]
+    structured = _structured(baseline)
+    top = (_experience(structured) or [{}])[0]
     drift = None
     if stale and _PRESENT.search(str(top.get("dates") or "")):
         drift = {"company": top.get("company") or "", "role": top.get("role") or ""}
 
-    unpromoted = sum(
+    unpromoted = None if stories is None else sum(
         1 for s in stories
         if (created := _moment(s.get("created_at"))) is not None and written is not None and created > written
     )
@@ -152,9 +179,9 @@ def freshness_signals(
         "cv_age_months": age,
         "stale_cv": stale,
         "current_role_drift": drift,
-        "missing_contact_fields": cv_summary(baseline)["missing_contact_fields"],  # type: ignore[index]
+        "missing_contact_fields": _missing_contact(structured) if structured else [],
         "unpromoted_stories_count": unpromoted,
-        "pivot_proof_gap": _pivot_proof_gap(profile, baseline, targets),
+        "pivot_proof_gap": bool(structured) and _pivot_proof_gap(structured, targets),
     }
 
 
@@ -168,17 +195,51 @@ class _Rows:
         return self._rows
 
 
-def gather(db: Any, user_id: str, profile: dict[str, Any], *, job_id: str | None = None) -> dict[str, Any]:
-    """Every non-model read the Mentor needs, concurrently, each leg fail-soft.
-
-    `profile` is passed in because the caller already holds it and track 1 is
-    built from it. Returns the `journey` dict; absent legs are simply missing.
-    """
-    from app.repositories.career_reservoir import CareerReservoirRepository
+def _core_legs(db: Any, user_id: str) -> dict[str, Callable[[], Any]]:
     from app.repositories.cv import CVVersionsRepository
     from app.repositories.job_tracks import JobTracksRepository
+
+    return {
+        "baseline": lambda: CVVersionsRepository(db).latest_baseline(user_id),
+        "track_rows": lambda: JobTracksRepository(db).list_for_user(user_id),
+    }
+
+
+def _assemble(got: dict[str, Any], user_id: str, profile: dict[str, Any]) -> dict[str, Any]:
+    from app.services import job_tracks
+
+    journey: dict[str, Any] = {}
+    if "baseline" in got:
+        journey["freshness"] = freshness_signals(got["baseline"], profile, got.get("stories"))
+        journey["cv"] = cv_summary(got["baseline"])
+    if "track_rows" in got:
+        tracks = job_tracks.tracks_for(_Rows(got["track_rows"]), user_id, profile)  # type: ignore[arg-type]
+        # An unread CV is a shut gate, the same answer `/preflight` gives.
+        can_open, _why = job_tracks.can_open_another(tracks, has_baseline_cv=bool(got.get("baseline")))
+        journey["tracks"] = {"items": [t.to_dict() for t in tracks], "can_open_another": can_open}
+    if "followed" in got:
+        names = [str(r.get("company_name")) for r in got["followed"] if r.get("company_name")]
+        journey["followed_companies"] = {"count": len(names), "names": names}
+    if got.get("job"):
+        journey["job"] = got["job"]
+    return journey
+
+
+def gather_for_opener(db: Any, user_id: str, profile: dict[str, Any]) -> dict[str, Any]:
+    """The two reads the free first screen speaks from, and no others."""
+    return _assemble(_read(_core_legs(db, user_id)), user_id, profile)
+
+
+def gather(db: Any, user_id: str, profile: dict[str, Any], *, job_id: str | None = None) -> dict[str, Any]:
+    """Every non-model read the Mentor needs, each leg fail-soft.
+
+    `profile` is passed in because the caller already holds it and track 1 is
+    built from it. Two waves, because the read contract allows a request three
+    concurrent reads (ARCHITECTURE_READ_PATH.md §2) and this needs five.
+    """
+    from app.repositories.career_reservoir import CareerReservoirRepository
     from app.repositories.users import UsersRepository
-    from app.services import cv_of_record, job_tracks
+    from app.services import cv_of_record
 
     def _job() -> dict[str, Any] | None:
         from app.repositories.jobs import JobsRepository
@@ -194,35 +255,21 @@ def gather(db: Any, user_id: str, profile: dict[str, Any], *, job_id: str | None
             "has_tailored_cv": cv_of_record.has_tailored_cv(db, user_id, str(job_id)),
         }
 
-    legs: dict[str, Callable[[], Any]] = {
-        "followed": _soft("followed", lambda: UsersRepository(db).get_followed_companies(user_id), None),
-        "track_rows": _soft("tracks", lambda: JobTracksRepository(db).list_for_user(user_id), None),
-        "baseline": _soft("baseline", lambda: CVVersionsRepository(db).latest_baseline(user_id), None),
-        "stories": _soft("stories", lambda: CareerReservoirRepository(db).list_stories(user_id), None),
+    got = _read({
+        **_core_legs(db, user_id),
+        "followed": lambda: UsersRepository(db).get_followed_companies(user_id),
+    })
+    rest: dict[str, Callable[[], Any]] = {
+        "stories": lambda: CareerReservoirRepository(db).list_stories(user_id),
     }
     if job_id:
-        legs["job"] = _soft("job", _job, None)
-    got = run_concurrently(legs, label="mentor.journey")
-
-    baseline = got.get("baseline")
-    stories = got.get("stories") or []
-    journey: dict[str, Any] = {"freshness": freshness_signals(baseline, profile, stories)}
-    journey["cv"] = cv_summary(baseline)
-    if got.get("followed") is not None:
-        names = [str(r.get("company_name")) for r in got["followed"] if r.get("company_name")]
-        journey["followed_companies"] = {"count": len(names), "names": names}
-    if got.get("track_rows") is not None:
-        tracks = job_tracks.tracks_for(_Rows(got["track_rows"]), user_id, profile)  # type: ignore[arg-type]
-        can_open, _why = job_tracks.can_open_another(tracks, has_baseline_cv=baseline is not None)
-        journey["tracks"] = {"items": [t.to_dict() for t in tracks], "can_open_another": can_open}
-    if got.get("job"):
-        journey["job"] = got["job"]
-    return journey
+        rest["job"] = _job
+    return _assemble({**got, **_read(rest)}, user_id, profile)
 
 
 def opener(journey: dict[str, Any], profile: dict[str, Any]) -> dict[str, Any]:
     """`{headline, stale_cv, chips}` from the journey alone. No model, no coins."""
-    fresh = journey.get("freshness") or {}
+    fresh = journey.get("freshness")
     chips: list[dict[str, str]] = []
     targets = [str(t) for t in (profile.get("target_role_titles") or profile.get("target_roles") or []) if t]
 
@@ -230,7 +277,10 @@ def opener(journey: dict[str, Any], profile: dict[str, Any]) -> dict[str, Any]:
         if len(chips) < MAX_CHIPS and all(c["key"] != key for c in chips):
             chips.append({"key": key, "label": label, "prompt": prompt})
 
-    if not fresh.get("has_baseline_cv"):
+    if fresh is None:
+        fresh = {}
+        headline = "What would you like to work on?"
+    elif not fresh.get("has_baseline_cv"):
         headline = "Upload your CV and I can start tailoring it to the jobs you want."
     elif fresh.get("stale_cv") or fresh.get("current_role_drift"):
         months = fresh.get("cv_age_months")

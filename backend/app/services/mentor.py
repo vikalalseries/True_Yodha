@@ -72,14 +72,15 @@ async def context(
     The profile columns, the facts and stories nearest THIS turn, and the
     `journey`: followed companies, tracks, a non-PII summary of the master CV and
     the deterministic freshness diagnostic (see `mentor_journey`). Every
-    retrieval here is fail-soft by construction — a memory outage degrades the
-    reply, it never fails the turn, because the user is mid-conversation and a
-    thinner answer beats an error.
+    retrieval beside the profile is fail-soft by construction — a memory outage
+    degrades the reply, it never fails the turn, because the user is
+    mid-conversation and a thinner answer beats an error. The profile itself is
+    not: a reply that has forgotten their target is one they would be charged for.
     """
     from app.repositories.users import UsersRepository
     from app.services import memory_recall, memory_semantic, mentor_journey
 
-    profile = await asyncio.to_thread(_profile, db, user_id, UsersRepository)
+    profile = dict(await asyncio.to_thread(UsersRepository(db).get_profile, user_id) or {})
 
     async def _facts() -> None:
         try:
@@ -111,14 +112,6 @@ async def context(
     return profile
 
 
-def _profile(db: Any, user_id: str, repo_cls: Any) -> dict[str, Any]:
-    try:
-        return dict(repo_cls(db).get_profile(user_id) or {})
-    except Exception as exc:  # noqa: BLE001
-        logger.info("mentor.context: profile unavailable reason=%s", exc.__class__.__name__)
-        return {}
-
-
 def opener(db: Any, user_id: str) -> dict[str, Any]:
     """The free first screen of the drawer: `{headline, stale_cv, chips}`.
 
@@ -129,13 +122,12 @@ def opener(db: Any, user_id: str) -> dict[str, Any]:
     from app.repositories.users import UsersRepository
     from app.services import mentor_journey
 
-    profile = _profile(db, user_id, UsersRepository)
     try:
-        journey = mentor_journey.gather(db, user_id, profile)
-    except Exception as exc:  # noqa: BLE001
-        logger.info("mentor.opener: journey unavailable reason=%s", exc.__class__.__name__)
-        journey = {}
-    return mentor_journey.opener(journey, profile)
+        profile = UsersRepository(db).get_profile(user_id) or {}
+    except Exception as exc:  # noqa: BLE001 — a free screen with general chips beats an error
+        logger.info("mentor.opener: profile unavailable reason=%s", exc.__class__.__name__)
+        profile = {}
+    return mentor_journey.opener(mentor_journey.gather_for_opener(db, user_id, profile), profile)
 
 
 def last_user_turn(messages: list[dict[str, str]]) -> str:

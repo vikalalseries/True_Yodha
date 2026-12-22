@@ -55,7 +55,7 @@ This spec deepens **Myro Mentor** into one unified, app-wide, bounded-action Car
      - `current_role_drift`: whether top experience row is marked `Present`/`Current` on a baseline ≥ 3 months old (includes top company + role name for a warm opener)
      - `missing_contact_fields`: subset of `["email", "phone", "linkedin"]` empty on `latest_baseline`
      - `unpromoted_stories_count`: count of active `career_stories` ("Dump your past") not yet reflected on `latest_baseline`
-     - `pivot_proof_gap`: true when `target_role_titles` changed after `latest_baseline.created_at` or has low keyword overlap with current Master CV bullets
+     - `pivot_proof_gap`: true when no distinctive word of `target_role_titles` appears in any section of the Master CV (corrected 2026-12-23: "target changed after the CV" was dropped, because onboarding confirms the direction minutes after the upload, so it was true of 192 people and 181 of them had only finished signing up)
    - Semantic `user_memory` facts (`k=5`) + `career_stories` (`k=3`)
    - Optional active job summary when `job_id` is passed (`job_title`, `company_name`, `location`, `match_score`, whether a tailored CV exists)
 

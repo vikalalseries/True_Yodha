@@ -491,7 +491,7 @@ export interface TracksState {
  * — so a caller never reads the profile and the table separately and stitches
  * them.
  *
- * `can_open` is false until the first search has produced a tailored CV, and
+ * `can_open` is false until the user has uploaded a CV, and
  * `blocked_reason` is the next step in words. Render the reason. Never a
  * padlock, never "Pro", never the word "locked" — there is a server-side test
  * asserting the string never contains it, and the UI must not say what the API

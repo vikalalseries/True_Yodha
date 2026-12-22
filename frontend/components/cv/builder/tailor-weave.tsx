@@ -35,7 +35,6 @@ import { Icon } from "./icons"
 import { MentorThinking, WeaveLoom } from "./mentor-thinking"
 import { TailorClaims } from "./tailor-claims"
 import { TailorInterview, type InterviewDraftState } from "./tailor-interview"
-import { useTailorGateRefresh } from "./use-tailor-gate"
 import { useWeaveLanding } from "./use-weave-landing"
 import { WeaveReview } from "./weave-review"
 import { WeaveShowcasePicker } from "./weave-showcase-picker"
@@ -104,11 +103,7 @@ export function TailorWeave({
   const selectedSectionCount = showcaseFit.selectedCount
 
   const steps = useMemo(() => buildSteps(proposal), [proposal])
-  const refreshTrackGate = useTailorGateRefresh()
-  const landing = useWeaveLanding({
-    token, jobId, steps, hiddenItems,
-    onApplied: versionId => { onApplied(versionId); refreshTrackGate() },
-  })
+  const landing = useWeaveLanding({ token, jobId, steps, hiddenItems, onApplied })
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from app.repositories.cv import CVVersionsRepository
 from app.services.career_target import MAX_TARGET_ROLES
 from app.services.job_tracks import (
     MAX_TRACKS,
@@ -17,6 +18,7 @@ from app.services.job_tracks import (
     normalise_role_titles,
     tracks_for,
 )
+from tests.supabase_fake import InMemorySupabase
 
 
 class FakeRepo:
@@ -222,45 +224,21 @@ def test_two_tracks_cost_barely_more_deep_evals_than_one_search_does():
 # ── the gate reads the fact ──────────────────────────────────────────────────
 
 
-class _CVRows:
-    def __init__(self, rows: list[dict[str, Any]]) -> None:
-        self.data = rows
-        self.calls: list[tuple[str, tuple[Any, ...]]] = []
-
-    def table(self, name: str) -> "_CVRows":
-        self.calls.append(("table", (name,)))
-        return self
-
-    def __getattr__(self, name: str):
-        def record(*args: Any) -> "_CVRows":
-            self.calls.append((name, args))
-            return self
-        return record
-
-    def execute(self) -> "_CVRows":
-        return self
+def _cv_row(kind: str, user_id: str = "u1") -> dict[str, Any]:
+    return {"id": 9, "user_id": user_id, "kind": kind}
 
 
-def test_the_gate_reads_the_tailored_cv_itself():
+def test_a_tailored_cv_is_read_from_the_cv_itself():
     """Not a stamp beside it. The stamp started after the fact did, and 8 of the
     24 people holding a tailored CV were refused for having no stamp."""
-    from app.repositories.cv import CVVersionsRepository
+    db = InMemorySupabase({"cv_versions": [_cv_row("baseline_upload"), _cv_row("job_tailored", "u2")]})
 
-    found = _CVRows([{"id": 9}])
-    assert CVVersionsRepository(found).has_tailored("u1") is True
-    assert ("table", ("cv_versions",)) in found.calls
-    assert ("eq", ("user_id", "u1")) in found.calls
-    assert ("neq", ("kind", "baseline_upload")) in found.calls
-
-    assert CVVersionsRepository(_CVRows([])).has_tailored("u1") is False
+    assert CVVersionsRepository(db).has_tailored("u2") is True
+    assert CVVersionsRepository(db).has_tailored("u1") is False
 
 
 def test_the_track_gate_reads_the_baseline_cv_not_a_tailored_one():
-    from app.repositories.cv import CVVersionsRepository
+    db = InMemorySupabase({"cv_versions": [_cv_row("baseline_upload"), _cv_row("job_tailored", "u2")]})
 
-    found = _CVRows([{"id": 3}])
-    assert CVVersionsRepository(found).has_baseline("u1") is True
-    assert ("eq", ("kind", "baseline_upload")) in found.calls
-    assert ("neq", ("kind", "baseline_upload")) not in found.calls
-
-    assert CVVersionsRepository(_CVRows([])).has_baseline("u1") is False
+    assert CVVersionsRepository(db).has_baseline("u1") is True
+    assert CVVersionsRepository(db).has_baseline("u2") is False

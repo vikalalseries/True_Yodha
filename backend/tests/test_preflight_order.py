@@ -12,6 +12,7 @@ import pytest
 from app.services.matching.targeting import MemoryFact, TargetingBrief
 from app.services.preflight import lines as ops
 from app.services.preflight import memory_import, payload, proposals
+from tests.supabase_fake import InMemorySupabase
 
 NOW = "2026-08-16T00:00:00+00:00"
 
@@ -466,61 +467,6 @@ def test_a_second_search_needs_both_a_label_and_titles():
 # ── concurrent writes ────────────────────────────────────────────────────────
 
 
-class _FakeTable:
-    """Enough Postgrest to exercise the compare-and-set path."""
-
-    def __init__(self, store: dict):
-        self._store = store
-        self._filters: dict = {}
-        self._op = None
-        self._payload = None
-
-    def select(self, *a, **kw):
-        self._op = "select"
-        return self
-
-    def update(self, payload):
-        self._op = "update"
-        self._payload = payload
-        return self
-
-    def upsert(self, payload, **kw):
-        self._op = "upsert"
-        self._payload = payload
-        return self
-
-    def eq(self, col, val):
-        self._filters[col] = val
-        return self
-
-    def limit(self, *a, **kw):
-        return self
-
-    def execute(self):
-        row = self._store.get("row")
-        if self._op == "select":
-            # Counted: the write path's whole defect was how many of these one
-            # tap issued.
-            self._store["reads"] = self._store.get("reads", 0) + 1
-            return type("R", (), {"data": [row] if row else [], "count": 0})()
-        if self._op == "upsert":
-            self._store["row"] = dict(self._payload)
-            return type("R", (), {"data": [self._store["row"]]})()
-        # update — honours the updated_at guard
-        if row and row.get("updated_at") == self._filters.get("updated_at"):
-            row.update(self._payload)
-            return type("R", (), {"data": [row]})()
-        return type("R", (), {"data": []})()
-
-
-class _FakeDB:
-    def __init__(self):
-        self.store: dict = {}
-
-    def table(self, name):
-        return _FakeTable(self.store)
-
-
 def _write_path_repo():
     """An OrderRepository over a fake row store.
 
@@ -530,10 +476,16 @@ def _write_path_repo():
     """
     from app.services.preflight import repository as repo_module
 
-    db = _FakeDB()
-    repo = repo_module.OrderRepository(db)
-    repo.store = db.store  # type: ignore[attr-defined]
-    return repo
+    return repo_module.OrderRepository(InMemorySupabase())  # type: ignore[arg-type]
+
+
+def _order_row(repo) -> dict:
+    [row] = repo._db.tables["preflight_orders"]
+    return row
+
+
+def _order_reads(repo) -> int:
+    return sum(q.op == "select" for q in repo._db.queries)
 
 
 def test_a_write_reads_the_stored_row_and_nothing_else():
@@ -543,9 +495,9 @@ def test_a_write_reads_the_stored_row_and_nothing_else():
     in the 2026-08-21 logs."""
     repo = _write_path_repo()
     repo.mutate("u1", lambda o: replace_lines(o, [line(id="a", text="A")]))
-    reads = repo.store.get("reads", 0)
+    reads = _order_reads(repo)
     repo.mutate("u1", lambda o: ops.keep(o, "a", now=NOW)[0])
-    assert repo.store.get("reads", 0) - reads == 1, "one read per write, not five"
+    assert _order_reads(repo) - reads == 1, "one read per write, not five"
 
 
 def test_a_concurrent_answer_is_replayed_not_clobbered():
@@ -586,7 +538,7 @@ def test_a_recent_run_is_reported_instead_of_charged_again():
     assert repo.recent_run("u1", within_seconds=90) == "tick-1"
 
     # Outside the window it is a genuine second search, not a double click.
-    repo.store["row"]["last_run_at"] = (
+    _order_row(repo)["last_run_at"] = (
         datetime.now(timezone.utc) - timedelta(seconds=600)
     ).isoformat()
     assert repo.recent_run("u1", within_seconds=90) is None
@@ -722,9 +674,9 @@ def test_a_second_open_learns_nothing_and_writes_nothing(monkeypatch):
     _stub_brief(monkeypatch, [("constraint", "No large corporations")])
 
     repo.load_bundle("u1")
-    stamped = repo.store["row"]["updated_at"]
+    stamped = _order_row(repo)["updated_at"]
     repo.load_bundle("u1")
-    assert repo.store["row"]["updated_at"] == stamped, "a second open rewrote the row"
+    assert _order_row(repo)["updated_at"] == stamped, "a second open rewrote the row"
 
 
 # ── seeding the order from the stored profile ────────────────────────────────

@@ -868,11 +868,12 @@ Exists because `compute_job_matches` persisted once, at the end, and the run is 
 - **It reads final by saying NOTHING, not by saying "Checking fit…".** `verdictLabel` returns `null` for `checking`, so no surface can print a word for a verdict that does not exist. The old string was a loading state, and Job Tracks made the state permanent: a run keeps `TRACK_QUOTA` (20) rows per search and deep-evaluates `TRACK_DEEP` (8), so twelve rows in twenty are unread until someone opens one. The market card had side-stepped this by falling back to the overlap view; the mobile row rendered the word, so one surface claimed a check was in progress while the feed's own divider above it said "Not read yet". Returning null makes the rule the compiler's, not a convention each caller has to remember.
 - **A read row outranks an unread one, whatever the overlap says.** `match_score` is the brain's `overall_score / 5 * 100` after the brain runs and RAW `overlap_score` before it — one field, two scales. `_rank_feed_rows` therefore sorts on `(which search, has an eval, match_score)`; without the middle term an unevaluated row with 82% overlap floated over one the brain read and scored 3.5/5, which is the "82% shouts but it's a bad match" defect the brain spine exists to fix, reappearing in the ordering. The term tests PRESENCE of an eval, never its value — grade and `overall_score` may not enter a sort key.
 - **The feed groups by search before it ranks.** Cross-search ranking answers a question nobody asked: a consulting job and a marketing job were never competing for one slot, so interleaving them by score is what would make "Best fit" a lie for someone running two searches. For the 83% with one search every `track_id` is NULL, the first term is constant, and the sort is what it was before tracks existed.
-- **The gate reads the tailored CV itself.** `can_open_another` takes
-  `has_tailored_cv`, answered by `CVVersionsRepository.has_tailored` from
-  `cv_versions`: any `kind != "baseline_upload"`, which `_validate_kind_job_id`
-  guarantees carries a job. It used to read a stamp, `tailored_cv_created_at`,
-  and a stamp beside the fact failed twice. For Job Tracks' first life nothing
+- **The gate reads the baseline CV itself** (#79 A5, 2026-12-23). `can_open_another`
+  takes `has_baseline_cv`, answered by `CVVersionsRepository.has_baseline` from
+  `cv_versions`: any `kind == "baseline_upload"`. It asked for a tailored CV
+  before, which locked out the person running two searches who had not tailored
+  for the first. Read the row, never a stamp: the old gate read
+  `tailored_cv_created_at`, and a stamp beside the fact failed twice. For Job Tracks' first life nothing
   wrote it, so every `POST /tracks` 409'd and three shipped slices were silently
   unreachable. Stamped at the write, it still began later than the fact: 8 of the
   24 people holding a tailored CV stayed refused (2026-11-01).

@@ -34,10 +34,8 @@ export function useTracks(token: string | null, enabled = true) {
      *  a single-track user's screen has no track chrome anyway, so "not loaded"
      *  and "one search" are deliberately the same picture. */
     tracks: query.data?.tracks ?? [],
-    /** Has this user earned another search? False until they have tailored a CV
-     *  for a job in their first one — the moment the whole loop closes. Read by
-     *  the tailor's done panel and nothing else: before that moment the second
-     *  search is not advertised at all. */
+    /** May this user open another search? False until they have uploaded a CV.
+     *  A second search stays off /market until it is opened. */
     canOpen: query.data?.can_open ?? false,
     loading: query.isLoading,
   }
