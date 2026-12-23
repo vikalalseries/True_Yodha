@@ -9,7 +9,7 @@
 
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
-import { InlineWordDiff } from "./word-diff-view"
+import { InlineWordDiff, SkillsLineDiff } from "./word-diff-view"
 
 export function WeaveExtrasCard({
   summary,
@@ -129,7 +129,7 @@ export function WeaveExtrasCard({
           ) : (
             <p className="tw-role-text">
               {currentSkillsLine.trim() ? (
-                <InlineWordDiff before={currentSkillsLine} after={shownSkills} />
+                <SkillsLineDiff before={currentSkillsLine} after={shownSkills} />
               ) : (
                 shownSkills
               )}

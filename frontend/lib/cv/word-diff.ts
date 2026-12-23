@@ -143,6 +143,30 @@ export function diffWords(before: string, after: string): DiffToken[] {
   return polished
 }
 
+export interface SkillItem {
+  text: string
+  changed: boolean
+}
+
+/** Commas, semicolons, pipes, bullets and new lines separate skills, except
+ *  inside brackets: "AWS (S3, EC2)" is one skill. */
+const SKILL_SEPARATOR = /[,;|•\n]+(?![^()]*\))/
+
+/** Compare two skills lines skill by skill. A word diff interleaves two lists
+ *  until neither can be read, so each side stays whole and only the skills the
+ *  other side lacks are marked. Order and case do not count as a change. */
+export function diffSkillLines(before: string, after: string): { before: SkillItem[]; after: SkillItem[] } {
+  const split = (line: string) => line.split(SKILL_SEPARATOR).map(s => s.trim()).filter(Boolean)
+  const key = (skill: string) => skill.replace(/\s+/g, " ").toLowerCase()
+  const mark = (items: string[], other: string[]) => {
+    const kept = new Set(other.map(key))
+    return items.map(text => ({ text, changed: !kept.has(key(text)) }))
+  }
+  const a = split(before)
+  const b = split(after)
+  return { before: mark(a, b), after: mark(b, a) }
+}
+
 function escapeRegExp(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }

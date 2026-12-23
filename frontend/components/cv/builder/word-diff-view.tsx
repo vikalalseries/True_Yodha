@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import {
+  diffSkillLines,
   diffWords,
   highlightTerms,
   splitJdParagraphs,
@@ -53,6 +54,31 @@ export function InlineWordDiff({
         </span>
       )}
     </span>
+  )
+}
+
+/** Two readable lists: the line on the CV now, then the proposed one. */
+export function SkillsLineDiff({ before, after }: { before: string; after: string }) {
+  const lines = useMemo(() => diffSkillLines(before, after), [before, after])
+  const rows = [
+    { label: "Yours", items: lines.before, Mark: "del" as const },
+    { label: "New", items: lines.after, Mark: "ins" as const },
+  ]
+
+  return (
+    <>
+      {rows.map(({ label, items, Mark }) => (
+        <span key={label} className="cvb-skills-line">
+          <span className="cvb-skills-line-label">{label}</span>
+          {items.map((item, i) => (
+            <span key={i}>
+              {i > 0 && ", "}
+              {item.changed ? <Mark className={`cvb-diff-${Mark}`}>{item.text}</Mark> : item.text}
+            </span>
+          ))}
+        </span>
+      ))}
+    </>
   )
 }
 
