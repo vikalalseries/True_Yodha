@@ -14,7 +14,7 @@
   "virtualizerOutsideFeed": 0,
   "virtualRowIdentity": 1,
   "mutationWithoutBusyState": 0,
-  "disabledOnPending": 1,
+  "disabledOnPending": 0,
   "rawButtonElement": 485,
   "busyLabelThreeDots": 0,
   "definedTokensOnly": 0,
