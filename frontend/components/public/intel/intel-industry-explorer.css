@@ -137,6 +137,11 @@
     padding: 14px;
   }
 
+  .tm-industry-chips {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+
   .tm-industry-explorer-head > span {
     display: none;
   }

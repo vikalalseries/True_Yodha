@@ -900,7 +900,7 @@
   .tm-intel-co-row { grid-template-columns: 32px 1fr auto; gap: 10px; padding: 12px 14px; }
   .tm-intel-co-spark { display: none; }
   .tm-intel-co-industry { display: none; }
-  .tm-intel-tabs { padding: 16px 0 12px; }
+  .tm-intel-tabs { flex-wrap: wrap; padding: 16px 0 12px; }
   .tm-intel-sort-lbl { display: none; }
   .tm-intel-fit-drawer {
     width: 100vw;
