@@ -177,9 +177,8 @@ export function TaxonomyBrowser() {
                     >
                       <div className="tx-skill-chips">
                         {tx.inDemand.slice(0, LEAD_COUNT).map((s) => (
-                          <span key={`${s.domain}/${s.cluster}/${s.name}`} className="tx-skill-chip tx-skill-chip--demand">
+                          <span key={`${s.domain}/${s.cluster}/${s.name}`} className="tx-skill-chip">
                             {s.name}
-                            <DemandBadge band={s.band} />
                           </span>
                         ))}
                       </div>
