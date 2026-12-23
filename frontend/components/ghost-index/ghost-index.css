@@ -281,3 +281,29 @@
     padding: 32px 0;
   }
 }
+
+/* A six-column ledger does not fit a phone: each row becomes a block and every
+   figure carries its column's name. */
+@media (max-width: 640px) {
+  .gi-table.gi-table-stack { display: block; min-width: 0; }
+  .gi-table-stack .gi-caption,
+  .gi-table-stack tbody { display: block; }
+  .gi-table-stack thead { display: none; }
+  .gi-table-stack tbody tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 12px;
+    padding: 14px 16px;
+    border-top: 1px solid var(--tm-border-faint);
+  }
+  .gi-table-stack tbody th,
+  .gi-table-stack tbody td { display: block; padding: 0; border: 0; }
+  .gi-table-stack tbody th { grid-column: 1 / -1; font-weight: 600; }
+  .gi-table-stack tbody td::before {
+    content: attr(data-label);
+    display: block;
+    font-family: var(--tm-font-sans);
+    font-size: var(--tm-fs-caption);
+    color: var(--tm-text-muted);
+  }
+}

@@ -26,7 +26,7 @@ function Rate({ rate }: { rate: number | null }) {
   )
 }
 
-function ScopeTable({
+export function ScopeTable({
   rows,
   caption,
   label,
@@ -38,7 +38,7 @@ function ScopeTable({
   if (rows.length === 0) return null
   return (
     <div className="gi-table-wrap">
-      <table className="gi-table">
+      <table className="gi-table gi-table-stack">
         <caption className="gi-caption">{caption}</caption>
         <thead>
           <tr>
@@ -54,13 +54,13 @@ function ScopeTable({
           {rows.map((r) => (
             <tr key={r.scope_key}>
               <th scope="row">{r.scope_key}</th>
-              <td className="gi-num"><Rate rate={r.still_advertised_rate} /></td>
-              <td className="gi-num">
+              <td className="gi-num" data-label="Still advertised"><Rate rate={r.still_advertised_rate} /></td>
+              <td className="gi-num" data-label="Closed roles watched">
                 {formatCount(r.still_advertised)} of {formatCount(r.feed_overlap)}
               </td>
-              <td className="gi-num">{days(r.avg_days_still_advertised)}</td>
-              <td className="gi-num">{formatCount(r.ad_pulled_after_close)}</td>
-              <td className="gi-num">{days(r.median_days_to_pull)}</td>
+              <td className="gi-num" data-label="Days up since close">{days(r.avg_days_still_advertised)}</td>
+              <td className="gi-num" data-label="Ads pulled">{formatCount(r.ad_pulled_after_close)}</td>
+              <td className="gi-num" data-label="Days to pull">{days(r.median_days_to_pull)}</td>
             </tr>
           ))}
         </tbody>
