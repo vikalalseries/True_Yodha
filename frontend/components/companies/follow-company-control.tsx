@@ -33,8 +33,10 @@ export function FollowCompanyControl({ company, action, showLabel = false, class
         {action.pending || action.loading ? <Loader2 className="size-4 animate-spin" aria-hidden /> : action.following ? "★" : "☆"}
         {showLabel ? <span>{label}</span> : null}
       </button>
+      {/* A full cap is said by the disabled star, its title, and the page's
+          own slot counter. Printed beside every star it ran down each card of
+          /companies at 10/10 and cut the names to "EY I…" (2026-12-23). */}
       {action.error ? <span className="fc-message" role="alert">{action.error}</span> : null}
-      {!action.error && action.disabledReason && !action.following ? <span className="fc-message">{action.disabledReason}</span> : null}
     </span>
   )
 }
