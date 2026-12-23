@@ -21,10 +21,13 @@ from app.services.github_learning_repos import project_learning_repos
 from app.services.job_eligibility import adjacent_source_bands
 
 
-def assemble(db: Client, user_id: str) -> dict[str, Any]:
-    snapshot = current_snapshot(db, user_id)
+def assemble(db: Client, user_id: str, *, own: Client) -> dict[str, Any]:
+    """`db` reads the market and the skill catalogue; `own` is the caller's
+    token client for their snapshot, CV, profile, skills and certificates
+    (DECISIONS OQ2)."""
+    snapshot = current_snapshot(own, user_id)
     if not snapshot:
-        target_flow, missing = _target_flow(db, user_id)
+        target_flow, missing = _target_flow(db, own, user_id)
         return {
             "needs_target": True,
             # What to ask: the whole Direction journey, or — for a role already
@@ -43,7 +46,7 @@ def assemble(db: Client, user_id: str) -> dict[str, Any]:
     anchor_band = str(snapshot.get("seniority") or "")
     lower_band, higher_band = adjacent_source_bands(anchor_band)
 
-    certs = _certs_by_key(SkillCertificates(db).for_user(user_id))
+    certs = _certs_by_key(SkillCertificates(own).for_user(user_id))
 
     snapshot_out = {
         "id": str(snapshot["id"]),
@@ -63,7 +66,7 @@ def assemble(db: Client, user_id: str) -> dict[str, Any]:
         for kind, band in (("anchor", anchor_band), ("lower", lower_band), ("higher", higher_band))
         if family and band
     ]
-    maps, learning_repos = _band_maps(db, user_id, family, bands, certs)
+    maps, learning_repos = _band_maps(db, own, user_id, family, bands, certs)
 
     anchor_cards = (maps.get("anchor") or {}).get("cards") or []
     return {
@@ -107,6 +110,7 @@ def _training(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def _band_maps(
     db: Client,
+    own: Client,
     user_id: str,
     family: str,
     bands: list[tuple[str, str]],
@@ -156,8 +160,8 @@ def _band_maps(
     skill_ids = sorted({int(s["id"]) for s in skills.values() if s.get("id")})
     state = run_concurrently(
         {
-            "user_rows": lambda: _user_skills(db, user_id, skill_ids),
-            "assessed": lambda: _assessed(db, user_id, skill_ids),
+            "user_rows": lambda: _user_skills(own, user_id, skill_ids),
+            "assessed": lambda: _assessed(own, user_id, skill_ids),
         },
         label="career.skill_path.skills",
     )
@@ -203,7 +207,7 @@ def _market_reader(db: Client, family: str, band: str) -> Callable[[], list[dict
     return read
 
 
-def _target_flow(db: Client, user_id: str) -> tuple[dict[str, Any] | None, Missing | None]:
+def _target_flow(db: Client, own: Client, user_id: str) -> tuple[dict[str, Any] | None, Missing | None]:
     from app.repositories.cv import CVVersionsRepository
     from app.repositories.users import UsersRepository
     from app.services import onboarding_service
@@ -212,8 +216,8 @@ def _target_flow(db: Client, user_id: str) -> tuple[dict[str, Any] | None, Missi
     # in turn at ~310ms each on the /market gate path.
     reads = run_concurrently(
         {
-            "baseline": lambda: CVVersionsRepository(db).latest_baseline(user_id),
-            "profile": lambda: UsersRepository(db).get_profile(user_id),
+            "baseline": lambda: CVVersionsRepository(own).latest_baseline(user_id),
+            "profile": lambda: UsersRepository(own).get_profile(user_id),
         },
         label="career.target_flow",
     )
@@ -222,7 +226,7 @@ def _target_flow(db: Client, user_id: str) -> tuple[dict[str, Any] | None, Missi
     baseline = reads["baseline"]
     if not baseline:
         return None, missing
-    return onboarding_service._awaiting_target_payload(db, user_id, profile, baseline), missing
+    return onboarding_service._awaiting_target_payload(db, user_id, profile, baseline, own=own), missing
 
 def _certs_by_key(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}

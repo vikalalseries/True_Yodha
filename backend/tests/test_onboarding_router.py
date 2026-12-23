@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from app.deps import Principal, get_principal
+from app.deps import Principal, get_principal, get_user_db
 from app.main import app
 from app.routers import onboarding
 from app.repositories.jobs import get_token_jobs_repository
@@ -37,6 +37,7 @@ class _StateRepo:
 def _client(monkeypatch, repo: _StateRepo) -> TestClient:
     app.dependency_overrides[get_principal] = lambda: Principal(id="u1")
     app.dependency_overrides[get_token_jobs_repository] = lambda: object()
+    app.dependency_overrides[get_user_db] = lambda: object()
     monkeypatch.setattr(onboarding, "get_supabase_admin", lambda: object())
     monkeypatch.setattr(onboarding, "OnboardingRepository", lambda _db: repo)
     # The journey position is derived in the service, so the state read goes

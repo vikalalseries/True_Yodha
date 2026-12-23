@@ -19,8 +19,10 @@ def _auth_override() -> None:
         id="user-1",
         email="native@himyro.com",
     )
+    app.dependency_overrides[myrology_router.get_user_db] = lambda: object()
     yield
     app.dependency_overrides.pop(myrology_router.get_principal, None)
+    app.dependency_overrides.pop(myrology_router.get_user_db, None)
 
 
 class _FakeExec:
@@ -50,7 +52,7 @@ class _FakeAdmin:
 
 def test_intake_accessible_before_payment(monkeypatch: pytest.MonkeyPatch) -> None:
     # Intake is now collected before payment, so a not-unlocked user can read it.
-    monkeypatch.setattr(myrology_router, "_fetch_intake", lambda user_id: None)
+    monkeypatch.setattr(myrology_router, "_fetch_intake", lambda user_id, _db=None: None)
 
     with TestClient(app) as client:
         response = client.get("/myrology/intake", headers={"Authorization": "Bearer token"})
@@ -62,7 +64,7 @@ def test_intake_accessible_before_payment(monkeypatch: pytest.MonkeyPatch) -> No
 def test_save_intake_normalizes_unknown_time(monkeypatch: pytest.MonkeyPatch) -> None:
     captured: dict[str, Any] = {}
 
-    monkeypatch.setattr(myrology_router, "_require_unlocked", lambda user_id: None)
+    monkeypatch.setattr(myrology_router, "_require_unlocked", lambda user_id, _db=None: None)
 
     def _upsert(user_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         captured.update(payload)
@@ -100,11 +102,11 @@ def test_save_intake_normalizes_unknown_time(monkeypatch: pytest.MonkeyPatch) ->
 def test_create_booking_persists_and_emails_astrologer(monkeypatch: pytest.MonkeyPatch) -> None:
     sent: dict[str, Any] = {}
 
-    monkeypatch.setattr(myrology_router, "_require_unlocked", lambda user_id: None)
+    monkeypatch.setattr(myrology_router, "_require_unlocked", lambda user_id, _db=None: None)
     monkeypatch.setattr(
         myrology_router,
         "_fetch_intake",
-        lambda user_id: {
+        lambda user_id, _db=None: {
             "dob": "1996-10-07",
             "birth_time": None,
             "birth_time_unknown": True,
@@ -148,8 +150,8 @@ def test_create_booking_persists_and_emails_astrologer(monkeypatch: pytest.Monke
 
 
 def test_create_booking_survives_email_failure(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(myrology_router, "_require_unlocked", lambda user_id: None)
-    monkeypatch.setattr(myrology_router, "_fetch_intake", lambda user_id: None)
+    monkeypatch.setattr(myrology_router, "_require_unlocked", lambda user_id, _db=None: None)
+    monkeypatch.setattr(myrology_router, "_fetch_intake", lambda user_id, _db=None: None)
     monkeypatch.setattr(
         myrology_router,
         "_insert_booking",
@@ -297,11 +299,11 @@ def test_order_promises_a_date_four_working_days_from_payment(
 ) -> None:
     # Thursday 2026-08-06 + 4 working days = Wednesday 2026-08-12 (skips the
     # weekend). The promise must come off the verified payment, not "now".
-    monkeypatch.setattr(myrology_router, "_require_unlocked", lambda user_id: None)
+    monkeypatch.setattr(myrology_router, "_require_unlocked", lambda user_id, _db=None: None)
     monkeypatch.setattr(
         myrology_router,
         "_fetch_paid_at",
-        lambda user_id: datetime(2026, 8, 6, 9, 40, tzinfo=timezone.utc),
+        lambda user_id, _db=None: datetime(2026, 8, 6, 9, 40, tzinfo=timezone.utc),
     )
 
     with TestClient(app) as client:
@@ -319,8 +321,8 @@ def test_order_is_null_when_the_unlock_has_no_billing_row(
 ) -> None:
     # A hand-granted entitlement has nothing in billing_payments. The surface
     # must drop the dated promise, not fail the whole panel.
-    monkeypatch.setattr(myrology_router, "_require_unlocked", lambda user_id: None)
-    monkeypatch.setattr(myrology_router, "_fetch_paid_at", lambda user_id: None)
+    monkeypatch.setattr(myrology_router, "_require_unlocked", lambda user_id, _db=None: None)
+    monkeypatch.setattr(myrology_router, "_fetch_paid_at", lambda user_id, _db=None: None)
 
     with TestClient(app) as client:
         response = client.get("/myrology/order", headers={"Authorization": "Bearer token"})
@@ -330,7 +332,7 @@ def test_order_is_null_when_the_unlock_has_no_billing_row(
 
 
 def test_order_stays_behind_the_paid_gate(monkeypatch: pytest.MonkeyPatch) -> None:
-    def _locked(user_id: str) -> None:
+    def _locked(user_id: str, _db: Any = None) -> None:
         raise HTTPException(status_code=403, detail="Myrology is locked.")
 
     monkeypatch.setattr(myrology_router, "_require_unlocked", _locked)

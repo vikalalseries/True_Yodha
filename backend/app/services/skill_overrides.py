@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import HTTPException, status
 from supabase import Client
 
+from app.database import server_writer
 from app.repositories.cv import CVVersionsRepository
 from app.repositories.onboarding import OnboardingRepository
 from app.repositories.scores import ScoresRepository
@@ -54,7 +55,7 @@ def apply_skill_overrides(
     included = [item for item in overrides if item["action"] == "include"]
     if excluded:
         (
-            db.table("user_skills")
+            server_writer(db).table("user_skills")
             .delete()
             .eq("user_id", user_id)
             .in_("skill_id", excluded)

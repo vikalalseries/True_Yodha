@@ -21,14 +21,16 @@ URL = "https://www.linkedin.com/in/someone-real/"
 @pytest.fixture(autouse=True)
 def _auth() -> None:
     app.dependency_overrides[router_mod.get_principal] = lambda: router_mod.Principal(id="u1", email="u1@example.com")
+    app.dependency_overrides[router_mod.get_user_db] = lambda: object()
     yield
     app.dependency_overrides.pop(router_mod.get_principal, None)
+    app.dependency_overrides.pop(router_mod.get_user_db, None)
 
 
 @pytest.fixture()
 def store(monkeypatch: pytest.MonkeyPatch) -> InMemoryChecks:
     s = InMemoryChecks()
-    monkeypatch.setattr(router_mod, "_store", lambda: s)
+    monkeypatch.setattr(router_mod, "_store", lambda *_a: s)
     monkeypatch.setattr(human_check, "notify_reviewer", lambda _row: None)
     monkeypatch.setattr(human_check, "notify_user", lambda _row: None)
     return s

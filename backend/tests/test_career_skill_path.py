@@ -100,9 +100,9 @@ def test_assemble_gates_without_a_snapshot(monkeypatch) -> None:
     )
     monkeypatch.setattr(
         "app.services.career_skill_path_read._target_flow",
-        lambda _db, _uid: ({"kind": "awaiting_target"}, "role"),
+        lambda _db, _own, _uid: ({"kind": "awaiting_target"}, "role"),
     )
-    out = assemble(object(), "u1")
+    out = assemble(object(), "u1", own=object())
     assert out["needs_target"] is True
     assert out["snapshot"] is None
     assert out["next_action"]["kind"] == "choose_target"

@@ -143,7 +143,7 @@ def test_onboarding_result_recovers_saved_receipt_after_reload(monkeypatch) -> N
         "CVVersionsRepository",
         lambda _db: type("CV", (), {"latest_baseline": lambda _self, _uid: {"id": 17}})(),
     )
-    monkeypatch.setattr(onboarding_service, "JobsRepository", lambda _db: object())
+    monkeypatch.setattr(onboarding_service, "JobsRepository", lambda _db, *_a: object())
     monkeypatch.setattr(
         onboarding_first_role,
         "saved_first_role",
@@ -183,7 +183,7 @@ def _returning_with_a_saved_job(monkeypatch, profile: dict[str, Any], saved: dic
             "latest_baseline": lambda _self, _uid: {"id": 17, "skills_confirmed_at": "now"},
         })(),
     )
-    monkeypatch.setattr(onboarding_service, "JobsRepository", lambda _db: object())
+    monkeypatch.setattr(onboarding_service, "JobsRepository", lambda _db, *_a: object())
     monkeypatch.setattr(onboarding_first_role, "saved_first_role", lambda _repo, _uid: saved)
 
 
@@ -236,7 +236,7 @@ def test_completed_without_a_direction_falls_through_to_direction(monkeypatch) -
         onboarding_service, "CVVersionsRepository",
         lambda _db: type("CV", (), {"latest_baseline": lambda _self, _uid: None})(),
     )
-    monkeypatch.setattr(onboarding_service, "JobsRepository", lambda _db: object())
+    monkeypatch.setattr(onboarding_service, "JobsRepository", lambda _db, *_a: object())
 
     result = onboarding_service._current_result(object(), "u1")
 
@@ -263,7 +263,7 @@ def test_a_completed_user_with_a_real_direction_still_lands_on_market(monkeypatc
         onboarding_service, "CVVersionsRepository",
         lambda _db: type("CV", (), {"latest_baseline": lambda _self, _uid: {"id": 1}})(),
     )
-    monkeypatch.setattr(onboarding_service, "JobsRepository", lambda _db: object())
+    monkeypatch.setattr(onboarding_service, "JobsRepository", lambda _db, *_a: object())
 
     result = onboarding_service._current_result(object(), "u1")
 

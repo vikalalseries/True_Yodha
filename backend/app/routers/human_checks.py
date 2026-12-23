@@ -15,12 +15,13 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
+from supabase import Client
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from app.config import settings
 from app.database import get_supabase_admin
-from app.deps import Principal, get_principal
+from app.deps import Principal, get_principal, get_user_db
 from app.repositories.cv import CVRepository, CVVersionWriteSpec
 from app.routers.cv.structured import CVStructuredResponse
 from app.security.admin_auth import require_admin
@@ -121,8 +122,10 @@ class ReviewerCVSaveIn(BaseModel):
     cv_structured: CVStructuredResponse
 
 
-def _store() -> human_check.HumanCheckStore:
-    return human_check.SupabaseHumanCheckStore()
+def _store(db: Any = None) -> human_check.HumanCheckStore:
+    """The service role by default: a check's state is the server's. A read of
+    the caller's own checks passes their token client (DECISIONS OQ2)."""
+    return human_check.SupabaseHumanCheckStore(db)
 
 
 def _out(row: dict[str, Any]) -> CheckOut:
@@ -189,8 +192,13 @@ def _reviewer_name() -> str:
 
 
 @router.get("/human-checks", response_model=CheckList)
-async def list_my_checks(principal: Principal = Depends(get_principal)) -> CheckList:
-    rows = await run_in_threadpool(_store().for_user, principal.id)
+async def list_my_checks(
+    principal: Principal = Depends(get_principal),
+    db: Client = Depends(get_user_db),
+) -> CheckList:
+    # Their own checks, through their token (DECISIONS OQ2). Every change of a
+    # check's state below stays on the service role: the server owns it.
+    rows = await run_in_threadpool(_store(db).for_user, principal.id)
     return CheckList(checks=[_out(r) for r in rows])
 
 
@@ -276,10 +284,12 @@ async def mark_job_landed(
 
 @router.get("/human-checks/{check_id}/file")
 async def download_my_delivered_cv(
-    check_id: str, principal: Principal = Depends(get_principal)
+    check_id: str,
+    principal: Principal = Depends(get_principal),
+    db: Client = Depends(get_user_db),
 ) -> Response:
     """Download the reviewer-uploaded PDF/DOCX for a delivered CV check."""
-    row = await run_in_threadpool(_store().by_id, check_id)
+    row = await run_in_threadpool(_store(db).by_id, check_id)
     if row is None or str(row.get("user_id")) != principal.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Check not found")
     storage_path = row.get("delivered_file_path")

@@ -69,7 +69,7 @@ def _claim(name: str, user_id: str) -> bool:
     return debounce.claim(f"forward_pass:{name}:{user_id}", CLAIM_TTL_SECONDS)
 
 
-def bank_existing_baseline(user_id: str) -> bool:
+def bank_existing_baseline(user_id: str, *, db: Any = None) -> bool:
     """Bank the CV a user uploaded before the upload bridge existed.
 
     `a191350a` made every NEW upload mint Career Stories. It did nothing for the
@@ -88,7 +88,9 @@ def bank_existing_baseline(user_id: str) -> bool:
         from app.database import get_supabase_admin
         from app.services import career_reservoir
 
-        db = get_supabase_admin()
+        # A signed-in read passes the caller's token client: these rows are
+        # theirs (DECISIONS OQ2). A worker passes nothing and reads as itself.
+        db = db if db is not None else get_supabase_admin()
         # Already banked? The inflow ledger IS the record that this pass ran —
         # every door into the reservoir leaves a row here, so a user who dumped
         # their CV by hand is correctly treated as already forward.
@@ -139,7 +141,7 @@ def bank_existing_baseline(user_id: str) -> bool:
         return False
 
 
-def drop_stray_cv_skills(user_id: str) -> bool:
+def drop_stray_cv_skills(user_id: str, *, db: Any = None) -> bool:
     """Employer-header and nameless-metric skills come off on the next CV visit.
 
     Extraction now refuses them. People who uploaded before that still carry
@@ -151,7 +153,7 @@ def drop_stray_cv_skills(user_id: str) -> bool:
     try:
         from app.services.cv_stray_heal import enqueue_if_behind
 
-        return enqueue_if_behind(user_id)
+        return enqueue_if_behind(user_id, db=db)
     except Exception as exc:  # noqa: BLE001 — a read must never fail on a forward pass
         logger.warning(
             "metric forward_pass.failed pass=stray_skills user=%s reason=%s",
@@ -160,7 +162,7 @@ def drop_stray_cv_skills(user_id: str) -> bool:
         return False
 
 
-def retag_file_billed_as_text(user_id: str) -> bool:
+def retag_file_billed_as_text(user_id: str, *, db: Any = None) -> bool:
     """A PDF billed as a paste is retagged the next time they open their CV.
 
     Claim + two existence reads + a cheap write. The historical ledger stays;
@@ -174,12 +176,15 @@ def retag_file_billed_as_text(user_id: str) -> bool:
         from app.repositories.onboarding import OnboardingRepository
         from app.services.cv_entry_heal import heal_loaded
 
-        db = get_supabase_admin()
+        admin = get_supabase_admin()
+        reader = db if db is not None else admin
+        # Read as the caller, write as the server: the retag is a correction
+        # the server makes to its own record of how the CV arrived.
         return heal_loaded(
-            db,
+            admin,
             user_id,
-            OnboardingRepository(db).get_state(user_id),
-            CVVersionsRepository(db).latest_baseline(user_id),
+            OnboardingRepository(reader).get_state(user_id),
+            CVVersionsRepository(reader).latest_baseline(user_id),
         )
     except Exception as exc:  # noqa: BLE001 — a read must never fail on a forward pass
         logger.warning(
@@ -189,7 +194,7 @@ def retag_file_billed_as_text(user_id: str) -> bool:
         return False
 
 
-def read_years_from_banked_cv(user_id: str) -> float | None:
+def read_years_from_banked_cv(user_id: str, *, db: Any = None) -> float | None:
     """Years of experience, read off the CV they already uploaded. Returns what it
     wrote, so the surface that called it can show that number in the same response.
 
@@ -231,9 +236,10 @@ def read_years_from_banked_cv(user_id: str) -> float | None:
         from app.services import targeting_write
         from app.services.experience_years import seniority_from_cv
 
-        db = get_supabase_admin()
-        users = UsersRepository(db)
-        profile = users.get_profile(user_id) or {}
+        admin = get_supabase_admin()
+        reader = db if db is not None else admin
+        users = UsersRepository(admin)
+        profile = UsersRepository(reader).get_profile(user_id) or {}
         # Cheap check: two fields already in hand. Absent is not the same as
         # corrected — only a `user` source stops us.
         if profile.get("years_experience") is not None:
@@ -241,7 +247,7 @@ def read_years_from_banked_cv(user_id: str) -> float | None:
         if profile.get("years_experience_source") == "user":
             return None
 
-        baseline = CVVersionsRepository(db).latest_baseline(user_id)
+        baseline = CVVersionsRepository(reader).latest_baseline(user_id)
         if not baseline:
             return None
         years = seniority_from_cv(baseline).get("years")
@@ -299,6 +305,8 @@ def _baseline_age_seconds(created_at: Any) -> float | None:
 def enrich_missing_structured(
     user_id: str,
     baseline: dict[str, Any] | None = None,
+    *,
+    db: Any = None,
 ) -> bool:
     """Rebuild `cv_structured` from `body_text` for a baseline that has none.
 
@@ -324,7 +332,8 @@ def enrich_missing_structured(
             from app.database import get_supabase_admin
             from app.repositories.cv import CVVersionsRepository
 
-            baseline = CVVersionsRepository(get_supabase_admin()).latest_baseline(user_id)
+            reader = db if db is not None else get_supabase_admin()
+            baseline = CVVersionsRepository(reader).latest_baseline(user_id)
             if not baseline or has_content(baseline.get("cv_structured")):
                 return False
 
@@ -385,10 +394,10 @@ PASSES: tuple[tuple[str, Any], ...] = (
 )
 
 
-def on_story_reservoir_needed(user_id: str) -> bool:
+def on_story_reservoir_needed(user_id: str, *, db: Any = None) -> bool:
     """Lazy seam for Career Story Reservoir banking: triggered the first time a
     seeker opens Tailor / JD Coverage, Prep Brief, or the Stories Reservoir."""
-    return bank_existing_baseline(user_id)
+    return bank_existing_baseline(user_id, db=db)
 
 
 # Cheap skip for the /users/me door. The write path reads is_catch_all; this is
@@ -808,7 +817,7 @@ def _promote_catch_all_primary(user_id: str, profile: dict[str, Any]) -> bool:
         return False
 
 
-def on_cv_read(user_id: str) -> None:
+def on_cv_read(user_id: str, *, db: Any = None) -> None:
     """The user opened their CV. Bring them up to whatever we have since built.
 
     Called from the CV reads a returning CV-holder actually lands on. Every pass
@@ -817,7 +826,7 @@ def on_cv_read(user_id: str) -> None:
     """
     for name, run in PASSES:
         try:
-            run(user_id)
+            run(user_id, db=db)
         except Exception as exc:  # noqa: BLE001 — one bad pass must not stop the rest
             logger.warning(
                 "metric forward_pass.raised pass=%s user=%s reason=%s",

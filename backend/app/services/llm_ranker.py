@@ -32,6 +32,7 @@ from typing import Any
 
 from supabase import Client
 
+from app.database import server_writer
 from app.services import deal_breakers, reader_voice
 from app.services.listing_description import has_description
 from app.services.llm_provider import LLMProvider, LLMProviderError
@@ -878,7 +879,7 @@ def persist_matches(
         # Permanent per-(user,job) identity (Backlog #36 de-weekly; migration
         # 20260710) — re-evaluating a job upserts the same row instead of
         # stacking a duplicate per week.
-        db.table("user_job_matches").upsert(
+        server_writer(db).table("user_job_matches").upsert(
             rows, on_conflict="user_id,job_id"
         ).execute()
         verdict_ids = [r["job_id"] for r in rows if r.get("overall_score") is not None]

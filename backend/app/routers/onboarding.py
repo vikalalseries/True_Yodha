@@ -1,10 +1,11 @@
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from supabase import Client
 from pydantic import BaseModel, Field, model_validator
 
 from app.database import get_supabase_admin
-from app.deps import Principal, get_principal
+from app.deps import Principal, get_principal, get_user_db
 from app.repositories.cv import CVVersionsRepository
 from app.repositories.jobs import JobsRepository, get_token_jobs_repository
 from app.repositories.onboarding import OnboardingRepository
@@ -123,14 +124,17 @@ class FirstRoleRequest(BaseModel):
 
 
 @router.get("/state")
-def get_state(principal: Principal = Depends(get_principal)) -> dict[str, Any]:
+def get_state(
+    principal: Principal = Depends(get_principal),
+    db: Client = Depends(get_user_db),
+) -> dict[str, Any]:
     """The journey's position plus the facts a screen needs to resume.
 
     `position` is DERIVED (see `journey_position`) — it is not a column. A user
     with no row at all is simply at `experience`, which falls out of the same
     derivation rather than needing a separate default shape here.
     """
-    return onboarding_service.journey_position(get_supabase_admin(), principal.id)
+    return onboarding_service.journey_position(get_supabase_admin(), principal.id, own=db)
 
 
 @router.put("/experience", status_code=status.HTTP_204_NO_CONTENT)
@@ -230,10 +234,11 @@ def reset_target(principal: Principal = Depends(get_principal)) -> None:
 def get_result(
     step: int | None = Query(default=None, ge=1, le=3),
     principal: Principal = Depends(get_principal),
+    db: Client = Depends(get_user_db),
 ) -> dict[str, Any]:
     """The step to render. `step` looks BACK at completed ground only — a value
     at or beyond the user's furthest is ignored, so it can never skip work."""
-    return onboarding_service.get_result(get_supabase_admin(), principal.id, step=step)
+    return onboarding_service.get_result(get_supabase_admin(), principal.id, own=db, step=step)
 
 
 @router.post("/direction-read")
@@ -364,10 +369,12 @@ def dismiss_checklist(principal: Principal = Depends(get_principal)) -> None:
 
 
 @router.get("/checklist")
-def get_checklist(principal: Principal = Depends(get_principal)) -> dict[str, Any]:
-    return onboarding_service.get_first_success_checklist(
-        get_supabase_admin(), principal.id
-    )
+def get_checklist(
+    principal: Principal = Depends(get_principal),
+    db: Client = Depends(get_user_db),
+) -> dict[str, Any]:
+    # Every fact on the checklist is the caller's own (DECISIONS OQ2).
+    return onboarding_service.get_first_success_checklist(db, principal.id)
 
 
 @router.post("/start-over", status_code=status.HTTP_204_NO_CONTENT)

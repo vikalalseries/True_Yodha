@@ -6,7 +6,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from app.deps import CurrentUser, get_current_user
+from app.deps import CurrentUser, get_current_user, get_user_db
+from tests.supabase_fake import InMemorySupabase
 from app.main import app
 from app.repositories.career_reservoir import get_career_reservoir_repository
 from app.repositories.connections import get_token_connections_repository
@@ -123,6 +124,7 @@ def _override(
     connections: _FakeConnectionsRepo | None = None,
 ):
     app.dependency_overrides[get_current_user] = lambda: CurrentUser(id="u1", email=None, token="t1")
+    app.dependency_overrides[get_user_db] = lambda: InMemorySupabase(strict_filters=False)
     app.dependency_overrides[get_token_connections_repository] = lambda: connections or _FakeConnectionsRepo()
     if dump is not None:
         app.dependency_overrides[get_cv_dump_repository] = lambda: dump

@@ -22,6 +22,10 @@ class _Admin:
     def table(self, name: str) -> "_Admin":
         return self
 
+    def rpc(self, name: str, params: dict) -> "_Admin":
+        self._select = "rpc"
+        return self
+
     def select(self, cols: str) -> "_Admin":
         self._select = cols
         return self
@@ -40,7 +44,7 @@ class _Admin:
             if self._raise:
                 raise RuntimeError("db down")
             return type("R", (), {"data": self._profile})()
-        return type("R", (), {"data": []})()  # availability: nothing taken
+        return type("R", (), {"data": False})()  # availability: nothing taken
 
 
 def test_claimed_name_is_returned_untouched() -> None:

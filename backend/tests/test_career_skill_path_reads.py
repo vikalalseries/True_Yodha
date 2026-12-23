@@ -108,7 +108,7 @@ class _RecordingClient:
 
 def _assemble(monkeypatch=None) -> tuple[dict[str, Any], list[str]]:
     db = _RecordingClient()
-    return assemble(db, "u1"), db.reads
+    return assemble(db, "u1", own=db), db.reads
 
 
 def _assemble_with_waves(monkeypatch) -> tuple[list[str], list[int]]:
@@ -122,7 +122,7 @@ def _assemble_with_waves(monkeypatch) -> tuple[list[str], list[int]]:
 
     monkeypatch.setattr(read_module, "run_concurrently", _spy)
     db = _RecordingClient()
-    assemble(db, "u1")
+    assemble(db, "u1", own=db)
     return db.reads, widths
 
 

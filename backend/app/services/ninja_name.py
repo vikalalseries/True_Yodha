@@ -157,7 +157,7 @@ def slugify_full_name(full_name: str) -> Optional[str]:
     return s[:24]
 
 
-def generate_from_full_name(full_name: Optional[str], admin: Client) -> str:
+def generate_from_full_name(full_name: Optional[str], db: Client) -> str:
     """Try slugified full name + suffix first; fall back to random adjective-noun.
 
     Prefers names the user recognizes (e.g. "shivam-pathak-9k2v") so the onboarding
@@ -167,31 +167,27 @@ def generate_from_full_name(full_name: Optional[str], admin: Client) -> str:
     if slug:
         for _ in range(5):
             candidate = f"{slug}-{_random_suffix()}"
-            if is_valid(candidate) and is_available(candidate, admin=admin):
+            if is_valid(candidate) and is_available(candidate, db=db):
                 return candidate
-    return generate_unique(admin=admin)
+    return generate_unique(db=db)
 
 
 # ── Availability + retry ────────────────────────────────────────────────────
 
-def is_available(name: str, admin: Client) -> bool:
-    """Returns False if a user_profiles row already holds this ninja_name."""
-    result = (
-        admin.table("user_profiles")
-        .select("id")
-        .eq("ninja_name", name)
-        .limit(1)
-        .execute()
-    )
-    rows = result.data or []
-    return len(rows) == 0
+def is_available(name: str, db: Client) -> bool:
+    """False when any profile already holds this ninja_name.
+
+    `ninja_name_taken` answers that one question across every profile, so a
+    signed-in caller's token client can ask it without reading anyone's row
+    (DECISIONS OQ2)."""
+    return not bool(db.rpc("ninja_name_taken", {"p_name": name}).execute().data)
 
 
-def generate_unique(admin: Client, max_attempts: int = 25) -> str:
+def generate_unique(db: Client, max_attempts: int = 25) -> str:
     """Generate a name that survives an availability check. Retry on collision."""
     for _ in range(max_attempts):
         candidate = generate()
-        if is_available(candidate, admin=admin):
+        if is_available(candidate, db=db):
             return candidate
     raise RuntimeError(
         f"ninja_name.generate_unique exhausted {max_attempts} attempts without finding "
@@ -214,7 +210,7 @@ def claim(user_id: str, name: str, admin: Client) -> None:
     ).eq("id", user_id).execute()
 
 
-def suggestion_for(user_id: str, admin: Client) -> dict:
+def suggestion_for(user_id: str, admin: Client, *, own: Client | None = None) -> dict:
     """→ {"ninja_name": str, "claimed": bool} — the whole naming decision.
 
     Callers (the suggest endpoint, the onboarding moment) need to know two
@@ -234,9 +230,13 @@ def suggestion_for(user_id: str, admin: Client) -> dict:
     the naming moment is a nice-to-have and must never break the screen it sits
     on.
     """
+    # `own` is the caller's token client when a signed-in route asks: their
+    # profile is theirs to read (DECISIONS OQ2). Whether a name is taken spans
+    # every user, so that check stays on `admin`.
+    reader = own if own is not None else admin
     try:
         result = (
-            admin.table("user_profiles")
+            reader.table("user_profiles")
             .select("ninja_name, full_name, ninja_name_claimed_at")
             .eq("id", user_id)
             .maybe_single()
@@ -251,7 +251,7 @@ def suggestion_for(user_id: str, admin: Client) -> dict:
         return {"ninja_name": existing, "claimed": True}
 
     return {
-        "ninja_name": generate_from_full_name(row.get("full_name"), admin=admin),
+        "ninja_name": generate_from_full_name(row.get("full_name"), db=reader),
         "claimed": False,
     }
 

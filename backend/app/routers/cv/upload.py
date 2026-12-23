@@ -4,11 +4,12 @@ from urllib.parse import quote
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, UploadFile, status
+from supabase import Client
 from pydantic import BaseModel, Field
 
 from app.config import settings
 from app.database import get_supabase_admin
-from app.deps import Principal, get_principal
+from app.deps import Principal, get_principal, get_user_db
 from app.repositories.cv import CVRepository, get_token_cv_repository
 from app.schemas import (
     CVUploadDoneResponse,
@@ -162,9 +163,10 @@ async def submit_cv_text(
 async def upload_status(
     job_id: str,
     principal: Principal = Depends(get_principal),
+    db: Client = Depends(get_user_db),
 ) -> CVUploadStatusResponse:
     """Poll terminal state of an async CV upload job (ADR-0004)."""
-    payload = await cv_workflow.get_cv_upload_status(job_id, principal.id)
+    payload = await cv_workflow.get_cv_upload_status(job_id, principal.id, db=db)
     return CVUploadStatusResponse(**payload)
 
 

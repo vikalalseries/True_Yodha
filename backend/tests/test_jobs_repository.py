@@ -470,15 +470,16 @@ def test_record_apply_intent_uses_authenticated_identity_scoped_rpc() -> None:
 
 
 def test_context_refresh_clears_old_recommendations() -> None:
-    user_db = _FakeDB()
-    repo = JobsRepository(user_db, _FakeDB())  # type: ignore[arg-type]
+    admin_db = _FakeDB()
+    repo = JobsRepository(_FakeDB(), admin_db)  # type: ignore[arg-type]
 
     repo.clear_recommendations("user-1")
 
-    assert user_db.tape["table"] == "user_job_matches"
-    assert user_db.tape["payload"] == {"is_recommended": False}
-    assert ("user_id", "user-1") in user_db.tape["eq"]
-    assert ("is_recommended", True) in user_db.tape["eq"]
+    # Matches are the server's to write (DECISIONS OQ2).
+    assert admin_db.tape["table"] == "user_job_matches"
+    assert admin_db.tape["payload"] == {"is_recommended": False}
+    assert ("user_id", "user-1") in admin_db.tape["eq"]
+    assert ("is_recommended", True) in admin_db.tape["eq"]
 
 
 class _Raises204Builder:

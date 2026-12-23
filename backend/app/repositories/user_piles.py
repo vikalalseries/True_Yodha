@@ -12,6 +12,8 @@ from typing import Any
 
 from supabase import Client
 
+from app.database import server_writer
+
 
 class UserPilesRepository:
     def __init__(self, db: Client) -> None:
@@ -52,7 +54,7 @@ class UserPilesRepository:
             "built_at": datetime.now(timezone.utc).isoformat(),
         }
         result = (
-            self._db.table("user_piles")
+            server_writer(self._db).table("user_piles")
             .upsert(payload, on_conflict="user_id,track_key")
             .execute()
         )
@@ -66,7 +68,7 @@ class UserPilesRepository:
         track_id: int | None = None,
         all_tracks: bool = False,
     ) -> None:
-        query = self._db.table("user_piles").delete().eq("user_id", user_id)
+        query = server_writer(self._db).table("user_piles").delete().eq("user_id", user_id)
         if not all_tracks:
             track_key = int(track_id) if track_id is not None else 0
             query = query.eq("track_key", track_key)

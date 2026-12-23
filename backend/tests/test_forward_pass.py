@@ -115,12 +115,12 @@ def test_a_broken_pass_never_touches_the_read_it_rode_in_on(monkeypatch):
 def test_one_bad_pass_does_not_stop_the_others(monkeypatch):
     ran: list[str] = []
 
-    def _bad(_uid):
+    def _bad(_uid, **_kw):
         raise RuntimeError("nope")
 
     monkeypatch.setattr(
         forward_pass, "PASSES",
-        (("bad", _bad), ("good", lambda uid: ran.append(uid))),
+        (("bad", _bad), ("good", lambda uid, **_kw: ran.append(uid))),
     )
     forward_pass.on_cv_read("u1")
     assert ran == ["u1"]

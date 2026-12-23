@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from app.database import server_writer
 from app.services import background, scoring
 from app.services.cv_skill_evidence import stray_skill_ids
 
@@ -56,12 +57,13 @@ def _load(db: Any, user_id: str) -> tuple[str, list[dict[str, Any]]]:
     return str(baseline.get("body_text") or ""), _receipts(skill_rows.data or [])
 
 
-def enqueue_if_behind(user_id: str) -> bool:
-    """Cheap check, then enqueue. Caller owns the claim."""
+def enqueue_if_behind(user_id: str, *, db: Any = None) -> bool:
+    """Cheap check, then enqueue. Caller owns the claim. A signed-in read passes
+    the caller's token client (DECISIONS OQ2)."""
     from app.database import get_supabase_admin
 
-    db = get_supabase_admin()
-    cv_text, receipts = _load(db, user_id)
+    reader = db if db is not None else get_supabase_admin()
+    cv_text, receipts = _load(reader, user_id)
     if not stray_skill_ids(receipts, cv_text):
         return False
     background.enqueue(
@@ -82,7 +84,7 @@ def heal_stray_cv_skills(user_id: str) -> int:
     if not ids:
         return 0
     (
-        db.table("user_skills")
+        server_writer(db).table("user_skills")
         .delete()
         .eq("user_id", user_id)
         .in_("skill_id", ids)

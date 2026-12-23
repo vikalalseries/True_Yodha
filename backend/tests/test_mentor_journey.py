@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from app.deps import Principal, get_principal
+from app.deps import Principal, get_principal, get_user_db
 from app.main import app
 from app.services import mentor, mentor_journey
 from app.services.concurrent_reads import READ_CONTRACT_MAX_SECTIONS
@@ -242,12 +242,11 @@ def test_no_wave_is_wider_than_the_read_contract(monkeypatch) -> None:
 
 @pytest.fixture
 def open_drawer(monkeypatch):
-    from app.routers import mentor as router_mod
-
     app.dependency_overrides[get_principal] = lambda: Principal(id=USER, token="t")
 
     def _open(db: _Db) -> Any:
-        monkeypatch.setattr(router_mod, "get_supabase_admin", lambda: db)
+        # The opener reads the caller's own rows through their token (OQ2).
+        app.dependency_overrides[get_user_db] = lambda: db
         with TestClient(app) as client:
             return client.get("/mentor/opener")
 

@@ -15,11 +15,12 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
+from supabase import Client
 from fastapi.concurrency import run_in_threadpool
 
 from app.config import settings
 from app.database import get_supabase_admin
-from app.deps import Principal, get_principal
+from app.deps import Principal, get_principal, get_user_db
 from app.schemas.myrology import (
     BookingListResponse,
     BookingRequest,
@@ -65,9 +66,9 @@ def require_myrology_admin(x_myro_admin_token: str | None = Header(default=None)
         )
 
 
-def _require_unlocked(user_id: str) -> None:
+def _require_unlocked(user_id: str, db: Client) -> None:
     result = (
-        get_supabase_admin()
+        db
         .table("user_profiles")
         .select("myrology_unlocked")
         .eq("id", user_id)
@@ -82,9 +83,9 @@ def _require_unlocked(user_id: str) -> None:
         )
 
 
-def _fetch_intake(user_id: str) -> dict[str, Any] | None:
+def _fetch_intake(user_id: str, db: Client) -> dict[str, Any] | None:
     result = (
-        get_supabase_admin()
+        db
         .table("myrology_intake")
         .select("*")
         .eq("user_id", user_id)
@@ -119,9 +120,9 @@ def _insert_booking(user_id: str, payload: dict[str, Any]) -> dict[str, Any]:
     return result.data[0]
 
 
-def _list_bookings(user_id: str) -> list[dict[str, Any]]:
+def _list_bookings(user_id: str, db: Client) -> list[dict[str, Any]]:
     result = (
-        get_supabase_admin()
+        db
         .table("myrology_bookings")
         .select("*")
         .eq("user_id", user_id)
@@ -201,10 +202,13 @@ def _notify_astrologer(*, user_email: str, intake: dict[str, Any] | None, bookin
 
 
 @router.get("/intake", response_model=IntakeResponse | None)
-async def get_intake(principal: Principal = Depends(get_principal)) -> IntakeResponse | None:
+async def get_intake(
+    principal: Principal = Depends(get_principal),
+    db: Client = Depends(get_user_db),
+) -> IntakeResponse | None:
     # Intake is now collected BEFORE payment, so it is auth-gated only — no
     # unlock requirement. Bookings stay behind the paid gate below.
-    row = await run_in_threadpool(_fetch_intake, principal.id)
+    row = await run_in_threadpool(_fetch_intake, principal.id, db)
     if not row:
         return None
     return IntakeResponse(**row)
@@ -233,7 +237,7 @@ async def save_intake(
 MAP_DELIVERY_WORKING_DAYS = 4
 
 
-def _fetch_paid_at(user_id: str) -> datetime | None:
+def _fetch_paid_at(user_id: str, db: Client) -> datetime | None:
     """When this native's Myrology unlock was verified.
 
     Reads the canonical `billing_payments` row rather than a second timestamp on
@@ -242,7 +246,7 @@ def _fetch_paid_at(user_id: str) -> datetime | None:
     payment, not the newest row.
     """
     result = (
-        get_supabase_admin()
+        db
         .table("billing_payments")
         .select("verified_at")
         .eq("user_id", user_id)
@@ -263,15 +267,18 @@ def _fetch_paid_at(user_id: str) -> datetime | None:
 
 
 @router.get("/order", response_model=OrderResponse | None)
-async def get_order(principal: Principal = Depends(get_principal)) -> OrderResponse | None:
+async def get_order(
+    principal: Principal = Depends(get_principal),
+    db: Client = Depends(get_user_db),
+) -> OrderResponse | None:
     """Delivery promise for a paid native. None when no verified payment exists.
 
     Returns None rather than 404 for the unlocked-but-unreconciled case: an
     entitlement granted by hand has no billing row, and the surface should drop
     the dated promise instead of erroring the whole panel.
     """
-    await run_in_threadpool(_require_unlocked, principal.id)
-    paid_at = await run_in_threadpool(_fetch_paid_at, principal.id)
+    await run_in_threadpool(_require_unlocked, principal.id, db)
+    paid_at = await run_in_threadpool(_fetch_paid_at, principal.id, db)
     if paid_at is None:
         return None
     return OrderResponse(
@@ -282,9 +289,12 @@ async def get_order(principal: Principal = Depends(get_principal)) -> OrderRespo
 
 
 @router.get("/bookings", response_model=BookingListResponse)
-async def get_bookings(principal: Principal = Depends(get_principal)) -> BookingListResponse:
-    await run_in_threadpool(_require_unlocked, principal.id)
-    rows = await run_in_threadpool(_list_bookings, principal.id)
+async def get_bookings(
+    principal: Principal = Depends(get_principal),
+    db: Client = Depends(get_user_db),
+) -> BookingListResponse:
+    await run_in_threadpool(_require_unlocked, principal.id, db)
+    rows = await run_in_threadpool(_list_bookings, principal.id, db)
     return BookingListResponse(bookings=[BookingResponse(**row) for row in rows])
 
 
@@ -292,9 +302,10 @@ async def get_bookings(principal: Principal = Depends(get_principal)) -> Booking
 async def create_booking(
     body: BookingRequest,
     principal: Principal = Depends(get_principal),
+    db: Client = Depends(get_user_db),
 ) -> BookingResponse:
-    await run_in_threadpool(_require_unlocked, principal.id)
-    intake = await run_in_threadpool(_fetch_intake, principal.id)
+    await run_in_threadpool(_require_unlocked, principal.id, db)
+    intake = await run_in_threadpool(_fetch_intake, principal.id, db)
     booking = await run_in_threadpool(
         _insert_booking,
         principal.id,

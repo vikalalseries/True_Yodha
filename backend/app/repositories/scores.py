@@ -9,7 +9,7 @@ from fastapi import Depends
 from postgrest.exceptions import APIError
 from supabase import Client
 
-from app.database import get_supabase_admin
+from app.database import get_supabase_admin, server_writer
 from app.deps import get_user_db
 from app.repositories.job_skills_read_model import fetch_all_rows, fetch_job_skill_rows, group_job_skill_rows
 
@@ -211,7 +211,7 @@ class ScoresRepository:
         return rows[0] if rows else None
 
     def delete_user_skill(self, user_id: str, skill_id: int) -> None:
-        self._db.table("user_skills").delete().eq("user_id", user_id).eq(
+        server_writer(self._db).table("user_skills").delete().eq("user_id", user_id).eq(
             "skill_id", skill_id
         ).execute()
 
@@ -438,7 +438,7 @@ class ScoresRepository:
 
         payload = rows_for_user_skills_write(rows, cv_text)
         if payload:
-            self._db.table("user_skills").upsert(
+            server_writer(self._db).table("user_skills").upsert(
                 payload, on_conflict="user_id,skill_id",
             ).execute()
 
@@ -453,13 +453,13 @@ class ScoresRepository:
         return bool(result and result.data)
 
     def update_mirror_score(self, user_id: str, payload: dict[str, Any]) -> None:
-        self._db.table("mirror_scores").update(payload).eq("user_id", user_id).execute()
+        server_writer(self._db).table("mirror_scores").update(payload).eq("user_id", user_id).execute()
 
     def insert_mirror_score(self, user_id: str, payload: dict[str, Any]) -> None:
-        self._db.table("mirror_scores").insert({"user_id": user_id, **payload}).execute()
+        server_writer(self._db).table("mirror_scores").insert({"user_id": user_id, **payload}).execute()
 
     def update_percentile(self, user_id: str, percentile: float) -> None:
-        self._db.table("mirror_scores").update({"percentile": percentile}).eq(
+        server_writer(self._db).table("mirror_scores").update({"percentile": percentile}).eq(
             "user_id", user_id
         ).execute()
 
@@ -507,7 +507,7 @@ class ScoresRepository:
         return out
 
     def append_score_history(self, user_id: str, total_score: float) -> None:
-        self._db.table("mirror_score_history").insert(
+        server_writer(self._db).table("mirror_score_history").insert(
             {
                 "user_id": user_id,
                 "total_score": total_score,

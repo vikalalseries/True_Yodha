@@ -19,6 +19,7 @@ from typing import Any
 from fastapi import Depends
 from supabase import Client
 
+from app.database import server_writer
 from app.db_safe import safe_read
 from app.deps import get_user_db
 
@@ -378,7 +379,7 @@ class CareerReservoirRepository:
         self, user_id: str, role_a: str, role_b: str, verdict: str, decided_by: str,
     ) -> None:
         a, b = (role_a, role_b) if role_a < role_b else (role_b, role_a)
-        self._db.table("role_merge_verdicts").upsert(
+        server_writer(self._db).table("role_merge_verdicts").upsert(
             {"user_id": user_id, "role_a": a, "role_b": b, "verdict": verdict, "decided_by": decided_by},
             on_conflict="user_id,role_a,role_b",
         ).execute()

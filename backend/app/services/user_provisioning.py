@@ -145,7 +145,7 @@ def ensure_user_provisioned(
 
     # Fresh row — generate slug + resolve referrer.
     try:
-        ninja = nn.generate_unique(admin=admin)
+        ninja = nn.generate_unique(db=admin)
     except RuntimeError:  # pragma: no cover — slug space exhausted is operational alarm
         logger.exception("ninja_name generation exhausted on first-insert for %s", user_id)
         ninja = None

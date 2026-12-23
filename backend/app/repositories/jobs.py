@@ -2960,7 +2960,7 @@ class JobsRepository:
     def clear_recommendations(self, user_id: str) -> None:
         """Remove promotion status before a new CV/target context is ranked."""
         (
-            self._db.table("user_job_matches")
+            self._admin_db.table("user_job_matches")
             .update({"is_recommended": False})
             .eq("user_id", user_id)
             .eq("is_recommended", True)

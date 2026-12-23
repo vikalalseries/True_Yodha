@@ -11,9 +11,9 @@ policy that returns the caller's own rows, so a token read works today.
 `test_private_reads_use_user_token.py` drives every signed-in GET route and
 fails when one of these is read through the admin client.
 
-Writes are not covered: several of these tables give users SELECT only, and
-their writes are charges, settlements or worker output that must stay
-server-side.
+Writes are a separate rule. A value the server computes (score, skills,
+matches, piles, persona, merge verdicts) is written only by the service role
+(`app.database.server_writer`); a person's own input stays theirs to write.
 """
 
 from __future__ import annotations

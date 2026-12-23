@@ -32,7 +32,7 @@ _PILE_READ = 150  # ids per `in_` read: a URL-length bound, not a quality one
 _FRESH_READ = 20
 
 
-def _gone_role(db: Any, user_id: str, job_id: str) -> dict[str, Any] | None:
+def _gone_role(db: Any, own: Any, user_id: str, job_id: str) -> dict[str, Any] | None:
     rows = (
         db.table("jobs").select("job_id, role_family, role_domain")
         .eq("job_id", job_id).limit(1).execute().data or []
@@ -40,7 +40,7 @@ def _gone_role(db: Any, user_id: str, job_id: str) -> dict[str, Any] | None:
     if rows:
         return rows[0]
     snaps = (
-        db.table("cv_versions").select("job_snapshot")
+        own.table("cv_versions").select("job_snapshot")
         .eq("user_id", user_id).eq("job_id", job_id).limit(1).execute().data or []
     )
     snapshot = (snaps[0].get("job_snapshot") if snaps else None) or {}
@@ -86,20 +86,24 @@ def _card(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def for_job(db: Any, user_id: str, job_id: str) -> dict[str, Any] | None:
+def for_job(db: Any, user_id: str, job_id: str, *, own: Any) -> dict[str, Any] | None:
     """`{"roles": [...], "cluster": role_domain}`, or None when Myro cannot say
-    what the gone role was (the caller links the whole market instead)."""
-    gone = _gone_role(db, user_id, job_id)
+    what the gone role was (the caller links the whole market instead).
+
+    `db` reads listings, including closed ones a token cannot see; `own` is the
+    caller's token client for their CVs, piles, dismissals and applications
+    (DECISIONS OQ2)."""
+    gone = _gone_role(db, own, user_id, job_id)
     if gone is None:
         return None
     family = gone.get("role_family") or None
     domain = gone.get("role_domain") or None
     column, value = ("role_family", family) if family else ("role_domain", domain)
-    skip = _not_for_them(db, user_id) | {job_id}
+    skip = _not_for_them(own, user_id) | {job_id}
     picked: list[dict[str, Any]] = []
 
     fields = "job_id, job_title, company_name, location, location_city, role_family"
-    pile = [jid for jid in _pile_ids(db, user_id) if jid not in skip][:_PILE_READ]
+    pile = [jid for jid in _pile_ids(own, user_id) if jid not in skip][:_PILE_READ]
     if pile:
         rows = live_only(
             db.table("jobs").select(fields).in_("job_id", pile).eq(column, value)

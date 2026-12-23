@@ -18,6 +18,7 @@ from typing import Any
 from fastapi import Depends
 from supabase import Client
 
+from app.database import server_writer
 from app.db_safe import safe_read
 from app.deps import get_user_db
 from app.services.story_identity_rules import FoldPlan, Pair, UnfoldPlan, pair_key
@@ -153,7 +154,7 @@ class StoryIdentityRepository:
         """A user ruling overwrites. A judge ruling never does: a row that
         appeared after the sweep read the ledger is left exactly as it is."""
         a, b = pair_key(story_a, story_b)
-        self._db.table("story_merge_verdicts").upsert(
+        server_writer(self._db).table("story_merge_verdicts").upsert(
             {
                 "user_id": user_id, "story_a": a, "story_b": b,
                 "verdict": verdict, "decided_by": decided_by, "keep_id": None, "moved": None,
@@ -173,7 +174,7 @@ class StoryIdentityRepository:
     # ── atomic fold / undo (SQL applies the plan in one transaction) ─────────
 
     def fold(self, user_id: str, plan: FoldPlan, *, verdict: str, decided_by: str) -> None:
-        self._db.rpc("story_identity_fold", {
+        server_writer(self._db).rpc("story_identity_fold", {
             "p_user_id": user_id, "p_keep": plan.keep_id, "p_dup": plan.dup_id,
             "p_verdict": verdict, "p_decided_by": decided_by,
             "p_move_pointers": plan.move_pointers, "p_archive_pointers": plan.archive_pointers,
@@ -182,7 +183,7 @@ class StoryIdentityRepository:
         }).execute()
 
     def unfold(self, user_id: str, plan: UnfoldPlan) -> None:
-        self._db.rpc("story_identity_unfold", {
+        server_writer(self._db).rpc("story_identity_unfold", {
             "p_user_id": user_id, "p_keep": plan.keep_id, "p_dup": plan.dup_id,
             "p_back_canonical": plan.back_canonical, "p_back_variant": plan.back_variant,
             "p_reactivate": plan.reactivate, "p_keep_metrics": plan.keep_metrics,

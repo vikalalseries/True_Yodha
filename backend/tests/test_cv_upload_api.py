@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from app.deps import CurrentUser, get_current_user
+from app.deps import CurrentUser, get_current_user, get_user_db
 from app.main import app
 from app.repositories.cv import get_token_cv_repository
 from app.services import cv_workflow
@@ -63,6 +63,7 @@ def _reads_as(text_of):  # type: ignore[no-untyped-def]
 def _override_principal_and_repo(repo) -> None:
     app.dependency_overrides[get_current_user] = lambda: CurrentUser(id="u1", email=None, token="t1")
     app.dependency_overrides[get_token_cv_repository] = lambda: repo
+    app.dependency_overrides[get_user_db] = lambda: object()
 
 
 def _patch_async_workflow(monkeypatch, *, captured: dict[str, Any] | None = None) -> None:
@@ -87,11 +88,9 @@ def _patch_xp(monkeypatch, *, balance: int = 3000) -> dict[str, Any]:
         state["balance"] += amount
         state["refunded"] += amount
         return state["balance"]
-    async def _balance(user_id):
-        return state["balance"]
     monkeypatch.setattr(cv_workflow, "charge_or_raise", _charge)
     monkeypatch.setattr(cv_workflow, "refund", _refund)
-    monkeypatch.setattr(cv_workflow, "get_xp_balance", _balance)
+    monkeypatch.setattr(cv_workflow, "read_balance", lambda _db, _user_id: state["balance"])
     return state
 
 
@@ -570,8 +569,7 @@ def test_status_endpoint_returns_polled_row(monkeypatch) -> None:
         },
     )
 
-    async def _balance(_user_id): return 2800
-    monkeypatch.setattr(cv_workflow, "get_xp_balance", _balance)
+    monkeypatch.setattr(cv_workflow, "read_balance", lambda _db, _user_id: 2800)
 
     try:
         with TestClient(app) as client:
@@ -680,7 +678,7 @@ def test_upload_status_surfaces_current_phase(monkeypatch) -> None:
 
     monkeypatch.setattr(
         cv_upload_jobs, "fetch_status_for_owner",
-        lambda _job, _user: {
+        lambda _job, _user, **_k: {
             "id": "job-1", "status": "processing", "current_phase": "structuring_cv",
             "skills_detected": None, "score": None, "error_code": None,
             "error_detail": None, "xp_charged": 50, "xp_refunded": False,
@@ -694,10 +692,10 @@ def test_upload_status_surfaces_current_phase(monkeypatch) -> None:
         },
     )
 
-    async def _bal(_user): return 2950
-    monkeypatch.setattr(cv_workflow, "get_xp_balance", _bal)
+    def _bal(_user): return 2950
+    monkeypatch.setattr(cv_workflow, "read_balance", lambda _db, user: _bal(user))
 
-    payload = asyncio.run(cv_workflow.get_cv_upload_status("job-1", "u1"))
+    payload = asyncio.run(cv_workflow.get_cv_upload_status("job-1", "u1", db=object()))
     assert payload["current_phase"] == "structuring_cv"
     assert payload["status"] == "processing"
     assert payload["started_at"] == "2026-05-30T10:00:00+00:00"
@@ -726,7 +724,7 @@ def test_upload_status_sweeps_stale_queued_job_before_returning(monkeypatch) -> 
     ]
     reads = {"count": 0}
 
-    def _fetch(_job, _user):
+    def _fetch(_job, _user, **_k):
         idx = min(reads["count"], len(rows) - 1)
         reads["count"] += 1
         return rows[idx]
@@ -735,11 +733,11 @@ def test_upload_status_sweeps_stale_queued_job_before_returning(monkeypatch) -> 
     monkeypatch.setattr(cv_upload_jobs, "fetch_status_for_owner", _fetch)
     monkeypatch.setattr(cv_upload_jobs, "sweep_stale_processing_jobs", lambda minutes=5: swept.append(minutes) or [])
 
-    async def _bal(_user): return 3000
-    monkeypatch.setattr(cv_workflow, "get_xp_balance", _bal)
+    def _bal(_user): return 3000
+    monkeypatch.setattr(cv_workflow, "read_balance", lambda _db, user: _bal(user))
     monkeypatch.setattr(cv_workflow, "_now_utc", lambda: cv_workflow._parse_utc_datetime("2026-05-30T10:07:00+00:00"))
 
-    payload = asyncio.run(cv_workflow.get_cv_upload_status("job-stale", "u1"))
+    payload = asyncio.run(cv_workflow.get_cv_upload_status("job-stale", "u1", db=object()))
 
     assert swept == [5]
     assert reads["count"] == 2
@@ -774,17 +772,17 @@ def test_upload_status_does_not_sweep_an_active_job_with_a_live_lease(monkeypatc
         lambda minutes=5: swept.append(minutes) or [],
     )
 
-    async def _bal(_user):
+    def _bal(_user):
         return 2800
 
-    monkeypatch.setattr(cv_workflow, "get_xp_balance", _bal)
+    monkeypatch.setattr(cv_workflow, "read_balance", lambda _db, user: _bal(user))
     monkeypatch.setattr(
         cv_workflow,
         "_now_utc",
         lambda: cv_workflow._parse_utc_datetime("2026-05-30T10:07:00+00:00"),
     )
 
-    payload = asyncio.run(cv_workflow.get_cv_upload_status("job-active", "u1"))
+    payload = asyncio.run(cv_workflow.get_cv_upload_status("job-active", "u1", db=object()))
 
     assert swept == []
     assert payload["status"] == "processing"
@@ -813,23 +811,23 @@ def test_processing_poll_does_not_read_the_coin_balance(monkeypatch) -> None:
     `user_profiles` round trips per upload, all discarded, during exactly the
     window a signup burst competes for connection capacity.
 
-    Falsify by restoring the unconditional `await get_xp_balance(user_id)`:
+    Falsify by restoring the unconditional `read_balance(db, user_id)`:
     `reads` becomes 1 and this fails.
     """
     from app.repositories import cv_upload_jobs
 
     monkeypatch.setattr(
-        cv_upload_jobs, "fetch_status_for_owner", lambda _job, _user: _live_job_row(),
+        cv_upload_jobs, "fetch_status_for_owner", lambda _job, _user, **_k: _live_job_row(),
     )
     reads: list[str] = []
 
-    async def _bal(user):
+    def _bal(user):
         reads.append(user)
         return 2950
 
-    monkeypatch.setattr(cv_workflow, "get_xp_balance", _bal)
+    monkeypatch.setattr(cv_workflow, "read_balance", lambda _db, user: _bal(user))
 
-    payload = asyncio.run(cv_workflow.get_cv_upload_status("job-1", "u1"))
+    payload = asyncio.run(cv_workflow.get_cv_upload_status("job-1", "u1", db=object()))
 
     assert reads == [], "a processing poll must not pay for a balance nobody reads"
     assert payload["new_coin_balance"] is None
@@ -844,15 +842,15 @@ def test_terminal_poll_still_carries_the_coin_balance(monkeypatch, terminal_stat
 
     monkeypatch.setattr(
         cv_upload_jobs, "fetch_status_for_owner",
-        lambda _job, _user: _live_job_row(status=terminal_status, current_phase=None),
+        lambda _job, _user, **_k: _live_job_row(status=terminal_status, current_phase=None),
     )
 
-    async def _bal(_user):
+    def _bal(_user):
         return 2800
 
-    monkeypatch.setattr(cv_workflow, "get_xp_balance", _bal)
+    monkeypatch.setattr(cv_workflow, "read_balance", lambda _db, user: _bal(user))
 
-    payload = asyncio.run(cv_workflow.get_cv_upload_status("job-1", "u1"))
+    payload = asyncio.run(cv_workflow.get_cv_upload_status("job-1", "u1", db=object()))
 
     assert payload["new_coin_balance"] == 2800
 

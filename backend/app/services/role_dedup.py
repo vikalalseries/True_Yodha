@@ -33,6 +33,7 @@ import logging
 import re
 from typing import Any
 
+from app.database import server_writer
 from app.services.llm_provider import LLMProvider, LLMProviderError, get_judgment_provider
 from app.services.pair_judge import judge_messages, pair_key, parse_verdicts
 
@@ -231,7 +232,7 @@ def record_verdict(
     db: Any, user_id: str, role_a: str, role_b: str, verdict: str, decided_by: str = "judge",
 ) -> None:
     a, b = pair_key(role_a, role_b)
-    db.table("role_merge_verdicts").upsert(
+    server_writer(db).table("role_merge_verdicts").upsert(
         {
             "user_id": user_id, "role_a": a, "role_b": b,
             "verdict": verdict, "decided_by": decided_by,

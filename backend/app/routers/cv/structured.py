@@ -1,9 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, status
+from supabase import Client
 from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from app.deps import Principal, get_principal
+from app.deps import Principal, get_principal, get_user_db
 from app.repositories.cv import CVRepository, get_token_cv_repository
 from app.services import background, cv_compose, cv_skill_edit, cv_workflow, forward_pass
 
@@ -76,12 +77,13 @@ class MasterRevisionListResponse(BaseModel):
 def get_cv_structured(
     principal: Principal = Depends(get_principal),
     cv_repo: CVRepository = Depends(get_token_cv_repository),
+    db: Client = Depends(get_user_db),
 ) -> CVStructuredResponse:
     """Return stored cv_structured. Durable Answer — never a model."""
     # The user came back to their CV. Bring them up to whatever Myro has learned
     # to do since they last uploaded — claim-gated, enqueue-only, and it cannot
     # change this response (see services/forward_pass: Myro does not backfill).
-    forward_pass.on_cv_read(principal.id)
+    forward_pass.on_cv_read(principal.id, db=db)
     payload = cv_workflow.get_stored_cv_structured(cv_repo, principal.id)
     if payload is None:
         raise HTTPException(

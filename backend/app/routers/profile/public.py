@@ -23,7 +23,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from supabase import Client
 
 from app.database import get_supabase_admin
-from app.deps import Principal, get_principal
+from app.deps import Principal, get_principal, get_user_db
 from app.schemas import (
     JobOverlapResponse,
     JobOverlapRow,
@@ -214,7 +214,7 @@ def update_ninja_name(
         .execute()
     )
     current_name = (current.data or {}).get("ninja_name") if current else None
-    if current_name != name and not nn.is_available(name, admin=admin):
+    if current_name != name and not nn.is_available(name, db=admin):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="That name is taken.")
     nn.claim(principal.id, name, admin=admin)
     return UpdateNinjaNameResponse(ninja_name=name)
@@ -223,6 +223,7 @@ def update_ninja_name(
 @router.get("/ninja-name/suggest", response_model=SuggestNinjaNameResponse)
 def suggest_ninja_name(
     principal: Principal = Depends(get_principal),
+    db: Client = Depends(get_user_db),
 ) -> SuggestNinjaNameResponse:
     """Seed for the naming moment. The decision lives in ninja_name.suggestion_for."""
-    return SuggestNinjaNameResponse(**nn.suggestion_for(principal.id, admin=_admin()))
+    return SuggestNinjaNameResponse(**nn.suggestion_for(principal.id, admin=_admin(), own=db))

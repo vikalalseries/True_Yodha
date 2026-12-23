@@ -9,6 +9,10 @@ from tests.supabase_fake import InMemorySupabase
 USER = "user-1"
 
 
+
+def _for_job(db, user_id, job_id):
+    return similar_open.for_job(db, user_id, job_id, own=db)
+
 def _job(job_id: str, *, family: str | None = "Business Intelligence", domain: str = "Data & Analytics",
          live: bool = True, verified: str = "2026-12-20T00:00:00+00:00") -> dict[str, Any]:
     return {
@@ -43,7 +47,7 @@ def test_their_own_list_comes_first_then_the_freshest_open_roles() -> None:
         _job("other-family", family="Financial Analysis"),
     ]
 
-    out = similar_open.for_job(_db(jobs, pile=["pile-1", "other-family", "pile-2"]), USER, "gone")
+    out = _for_job(_db(jobs, pile=["pile-1", "other-family", "pile-2"]), USER, "gone")
 
     assert out is not None
     assert [r["job_id"] for r in out["roles"]] == ["pile-1", "pile-2", "fresh-new"]
@@ -56,7 +60,7 @@ def test_their_own_list_comes_first_then_the_freshest_open_roles() -> None:
 def test_never_the_gone_role_a_dismissed_card_or_one_already_applied_to() -> None:
     jobs = [_job("gone"), _job("dismissed"), _job("applied"), _job("closed-too", live=False), _job("ok")]
 
-    out = similar_open.for_job(
+    out = _for_job(
         _db(jobs, pile=["gone", "dismissed", "applied", "closed-too", "ok"],
             dismissed=["dismissed"], applied=["applied"]),
         USER, "gone",
@@ -70,7 +74,7 @@ def test_a_role_with_no_family_is_matched_on_its_domain() -> None:
     jobs = [_job("gone", family=None), _job("same-domain", family=None),
             _job("elsewhere", family=None, domain="Finance")]
 
-    out = similar_open.for_job(_db(jobs), USER, "gone")
+    out = _for_job(_db(jobs), USER, "gone")
 
     assert out is not None
     assert [r["job_id"] for r in out["roles"]] == ["same-domain"]
@@ -79,7 +83,7 @@ def test_a_role_with_no_family_is_matched_on_its_domain() -> None:
 def test_an_unloaded_role_is_read_from_the_cv_tailored_for_it() -> None:
     jobs = [_job("same-domain", family=None)]
 
-    out = similar_open.for_job(
+    out = _for_job(
         _db(jobs, tailored_snapshot={"job_id": "gone", "role_domain": "Data & Analytics"}), USER, "gone",
     )
 
@@ -88,4 +92,4 @@ def test_an_unloaded_role_is_read_from_the_cv_tailored_for_it() -> None:
 
 
 def test_a_role_myro_cannot_place_is_no_answer() -> None:
-    assert similar_open.for_job(_db([]), USER, "gone") is None
+    assert _for_job(_db([]), USER, "gone") is None

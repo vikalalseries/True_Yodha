@@ -162,7 +162,7 @@ def test_update_ninja_name_conflict_on_taken(monkeypatch: Any, _clear_overrides:
 
     # is_available looks up user_profiles for the candidate; force "taken".
     monkeypatch.setattr(public_router, "_admin", fake_admin)
-    monkeypatch.setattr(public_router.nn, "is_available", lambda name, admin=None: False)
+    monkeypatch.setattr(public_router.nn, "is_available", lambda name, db=None: False)
 
     with TestClient(app) as client:
         response = client.post("/profile/ninja-name", json={"ninja_name": "taken-name-ab12"})

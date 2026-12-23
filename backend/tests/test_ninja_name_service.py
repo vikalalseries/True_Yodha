@@ -66,15 +66,16 @@ def test_is_valid_rejects_reserved(name):
 
 
 def test_is_available_true_when_no_row():
-    admin = MagicMock()
-    admin.table.return_value.select.return_value.eq.return_value.limit.return_value.execute.return_value.data = []
-    assert ninja_name.is_available("brand-new-name", admin=admin) is True
+    db = MagicMock()
+    db.rpc.return_value.execute.return_value.data = False
+    assert ninja_name.is_available("brand-new-name", db=db) is True
+    db.rpc.assert_called_once_with("ninja_name_taken", {"p_name": "brand-new-name"})
 
 
 def test_is_available_false_when_row_exists():
-    admin = MagicMock()
-    admin.table.return_value.select.return_value.eq.return_value.limit.return_value.execute.return_value.data = [{"id": "x"}]
-    assert ninja_name.is_available("taken-name-ab12", admin=admin) is False
+    db = MagicMock()
+    db.rpc.return_value.execute.return_value.data = True
+    assert ninja_name.is_available("taken-name-ab12", db=db) is False
 
 
 def test_generate_unique_retries_on_collision(monkeypatch):
@@ -82,17 +83,17 @@ def test_generate_unique_retries_on_collision(monkeypatch):
     admin = MagicMock()
     calls = {"n": 0}
 
-    def fake_is_available(name: str, admin=None) -> bool:
+    def fake_is_available(name: str, db=None) -> bool:
         calls["n"] += 1
         return calls["n"] >= 3  # third attempt wins
 
     monkeypatch.setattr(ninja_name, "is_available", fake_is_available)
-    name = ninja_name.generate_unique(admin=admin)
+    name = ninja_name.generate_unique(db=admin)
     assert ninja_name.is_valid(name)
     assert calls["n"] == 3
 
 
 def test_generate_unique_raises_after_max_attempts(monkeypatch):
-    monkeypatch.setattr(ninja_name, "is_available", lambda name, admin=None: False)
+    monkeypatch.setattr(ninja_name, "is_available", lambda name, db=None: False)
     with pytest.raises(RuntimeError):
-        ninja_name.generate_unique(admin=MagicMock(), max_attempts=5)
+        ninja_name.generate_unique(db=MagicMock(), max_attempts=5)

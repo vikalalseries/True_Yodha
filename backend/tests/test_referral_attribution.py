@@ -97,7 +97,7 @@ def test_fresh_signup_writes_ninja_and_referrer(monkeypatch: Any) -> None:
     spy = _Spy(existing_user_ids=set(), ninja_to_user={"alpha-fox-1234": "owner-u"})
     monkeypatch.setattr(user_provisioning, "get_supabase_admin", lambda: spy)
     # Bypass random generation so the assertion is deterministic.
-    monkeypatch.setattr(user_provisioning.nn, "generate_unique", lambda admin: "brand-new-name-zzzz")
+    monkeypatch.setattr(user_provisioning.nn, "generate_unique", lambda db: "brand-new-name-zzzz")
 
     user_provisioning.ensure_user_provisioned(
         "new-u", "a@b.co", full_name="A", myro_ref="alpha-fox-1234",
@@ -113,7 +113,7 @@ def test_fresh_signup_writes_ninja_and_referrer(monkeypatch: Any) -> None:
 def test_self_referral_is_dropped(monkeypatch: Any) -> None:
     spy = _Spy(existing_user_ids=set(), ninja_to_user={"my-own-name-1234": "self-u"})
     monkeypatch.setattr(user_provisioning, "get_supabase_admin", lambda: spy)
-    monkeypatch.setattr(user_provisioning.nn, "generate_unique", lambda admin: "gen-name-xxxx")
+    monkeypatch.setattr(user_provisioning.nn, "generate_unique", lambda db: "gen-name-xxxx")
 
     user_provisioning.ensure_user_provisioned(
         "self-u", "s@b.co", full_name="S", myro_ref="my-own-name-1234",
@@ -126,7 +126,7 @@ def test_self_referral_is_dropped(monkeypatch: Any) -> None:
 def test_unknown_referrer_is_dropped(monkeypatch: Any) -> None:
     spy = _Spy(existing_user_ids=set(), ninja_to_user={})  # no match
     monkeypatch.setattr(user_provisioning, "get_supabase_admin", lambda: spy)
-    monkeypatch.setattr(user_provisioning.nn, "generate_unique", lambda admin: "gen-name-xxxx")
+    monkeypatch.setattr(user_provisioning.nn, "generate_unique", lambda db: "gen-name-xxxx")
 
     user_provisioning.ensure_user_provisioned(
         "new-u", "n@b.co", full_name=None, myro_ref="ghost-name-zzzz",
@@ -139,7 +139,7 @@ def test_unknown_referrer_is_dropped(monkeypatch: Any) -> None:
 def test_existing_user_never_gets_ninja_overwritten(monkeypatch: Any) -> None:
     spy = _Spy(existing_user_ids={"old-u"}, ninja_to_user={})
     monkeypatch.setattr(user_provisioning, "get_supabase_admin", lambda: spy)
-    monkeypatch.setattr(user_provisioning.nn, "generate_unique", lambda admin: "should-never-be-called")
+    monkeypatch.setattr(user_provisioning.nn, "generate_unique", lambda db: "should-never-be-called")
 
     user_provisioning.ensure_user_provisioned("old-u", "o@b.co", full_name="O")
 
@@ -160,7 +160,7 @@ def test_invalid_cookie_name_is_dropped(monkeypatch: Any) -> None:
     """A malformed myro_ref cookie must never poison the insert."""
     spy = _Spy(existing_user_ids=set(), ninja_to_user={})
     monkeypatch.setattr(user_provisioning, "get_supabase_admin", lambda: spy)
-    monkeypatch.setattr(user_provisioning.nn, "generate_unique", lambda admin: "gen-name-xxxx")
+    monkeypatch.setattr(user_provisioning.nn, "generate_unique", lambda db: "gen-name-xxxx")
 
     user_provisioning.ensure_user_provisioned(
         "new-u", "n@b.co", full_name=None, myro_ref="ADMIN; DROP TABLE",
@@ -174,7 +174,7 @@ def test_invalid_cookie_name_is_dropped(monkeypatch: Any) -> None:
 def test_empty_cookie_paths(monkeypatch: Any, cookie: Any) -> None:
     spy = _Spy(existing_user_ids=set(), ninja_to_user={})
     monkeypatch.setattr(user_provisioning, "get_supabase_admin", lambda: spy)
-    monkeypatch.setattr(user_provisioning.nn, "generate_unique", lambda admin: "gen-name-xxxx")
+    monkeypatch.setattr(user_provisioning.nn, "generate_unique", lambda db: "gen-name-xxxx")
 
     user_provisioning.ensure_user_provisioned(
         "new-u", "n@b.co", full_name=None, myro_ref=cookie,

@@ -2,11 +2,13 @@
 
 Clients:
   - get_supabase_for_token(token) — anon key plus the caller's JWT; RLS applies.
-    DECISIONS.md OQ2: user endpoints use this.
-  - get_supabase_admin() — service role; RLS does NOT apply. OQ2 reserves it
-    for admin and internal work, but routers call it too (90 calls in 33 files
-    on 2026-12-23). A route that uses it must filter by the verified caller
-    itself, because nothing in the database will.
+    DECISIONS.md OQ2: a person's own data (`app.private_tables`) is read with
+    this, and `test_private_reads_use_user_token.py` holds every signed-in GET
+    route to it.
+  - get_supabase_admin() — service role; RLS does NOT apply. Shared reference
+    data, workers, webhooks, internal and admin routes, and every write of a
+    value the server owns (`server_writer`). A route that reads with it must
+    filter by the verified caller itself, because nothing in the database will.
   - get_supabase_admin_batch() — the service role with a 120s read timeout,
     for offline sweeps only.
   - get_supabase() — anon key, no user; the base of get_supabase_for_token.
@@ -312,8 +314,24 @@ def get_supabase() -> Client:
     )
 
 
+_TOKEN_SCOPED = "_myro_token_scoped"
+
+
 def get_supabase_for_token(token: str) -> Client:
     """Anon client with the user's JWT attached for RLS-protected PostgREST calls."""
     client = get_supabase()
     client.postgrest.auth(token)
+    setattr(client, _TOKEN_SCOPED, True)
     return client
+
+
+def server_writer(db: Client) -> Client:
+    """The client that writes a value the server owns (DECISIONS OQ2).
+
+    A person may read their own score, skills, matches, piles, persona and merge
+    verdicts, but only the server computes them, so RLS gives `authenticated`
+    no write on those tables. A repository that was handed the caller's token
+    to read still writes these through the service role; any other client
+    (a worker's, a test's) writes as itself.
+    """
+    return get_supabase_admin() if getattr(db, _TOKEN_SCOPED, False) is True else db

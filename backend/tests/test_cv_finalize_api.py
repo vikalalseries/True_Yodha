@@ -92,11 +92,9 @@ def _patch_xp(monkeypatch, *, balance: int = 3000) -> dict[str, Any]:
         state["balance"] += amount
         state["refunded"] += amount
         return state["balance"]
-    async def _balance(user_id):
-        return state["balance"]
     monkeypatch.setattr(cv_workflow, "charge_or_raise", _charge)
     monkeypatch.setattr(cv_workflow, "refund", _refund)
-    monkeypatch.setattr(cv_workflow, "get_xp_balance", _balance)
+    monkeypatch.setattr(cv_workflow, "read_balance", lambda _db, _user_id: state["balance"])
     return state
 
 

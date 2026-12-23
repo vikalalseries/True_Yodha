@@ -744,6 +744,8 @@ def _reviewable_step(
     profile: dict[str, Any],
     baseline: dict[str, Any],
     step: int,
+    *,
+    own: Client | None = None,
 ) -> dict[str, Any] | None:
     """Re-render an already-completed step, with the user's answers restored.
 
@@ -764,10 +766,12 @@ def _reviewable_step(
     if step == 2:
         from app.services import ninja_name as nn
 
+        own = own if own is not None else db
         families_repo = RoleFamiliesRepository(db)
+        skill_ids = RoleFamiliesRepository(own).user_skill_ids(user_id)
         chosen_keys = [str(key) for key in (profile.get("target_roles") or []) if str(key).strip()]
-        selected = families_repo.resolve_families(user_id, chosen_keys)
-        suggested = families_repo.list_families(user_id)
+        selected = families_repo.resolve_families(user_id, chosen_keys, skill_ids=skill_ids)
+        suggested = families_repo.list_families(user_id, skill_ids=skill_ids)
         chosen = {str(row.get("family")) for row in selected}
         return {
             "kind": "awaiting_target",
@@ -785,8 +789,8 @@ def _reviewable_step(
                     if str(value).strip()
                 ],
             },
-            "direction": _direction_answer(db, user_id, profile),
-            "ninja": nn.suggestion_for(user_id, db),
+            "direction": _direction_answer(own, user_id, profile),
+            "ninja": nn.suggestion_for(user_id, db, own=own),
             "journey_step": 2,
         }
     return None
@@ -796,6 +800,7 @@ def get_result(
     db: Client,
     user_id: str,
     *,
+    own: Client | None = None,
     step: int | None = None,
     profile: dict[str, Any] | None = None,
     baseline: dict[str, Any] | None = None,
@@ -810,7 +815,11 @@ def get_result(
     holds both; reading them again was two of the twelve reads on the
     has-target branch (2026-10-03).
     """
-    result = _current_result(db, user_id, profile=profile, baseline=baseline)
+    # `own` reads the person's rows through their token (DECISIONS OQ2); `db`
+    # reads shared data and makes the server's writes. One client serves both
+    # for a caller that has only one.
+    own = own if own is not None else db
+    result = _current_result(db, user_id, own=own, profile=profile, baseline=baseline)
     furthest = int(result.get("journey_step") or 0) or (
         2 if result.get("kind") in ("onboarding_complete", "first_role_saved") else 0
     )
@@ -820,12 +829,12 @@ def get_result(
         return result
 
     if profile is None:
-        profile = UsersRepository(db).get_profile(user_id) or {}
+        profile = UsersRepository(own).get_profile(user_id) or {}
     if baseline is None:
-        baseline = CVVersionsRepository(db).latest_baseline(user_id)
+        baseline = CVVersionsRepository(own).latest_baseline(user_id)
     if not baseline:
         return result
-    review = _reviewable_step(db, user_id, profile, baseline, step)
+    review = _reviewable_step(db, user_id, profile, baseline, step, own=own)
     if review is None:
         return result
     review["furthest_step"] = furthest
@@ -914,7 +923,7 @@ def journey_finished(state: dict[str, Any], profile: dict[str, Any]) -> bool:
     )
 
 
-def journey_position(db: Client, user_id: str) -> dict[str, Any]:
+def journey_position(db: Client, user_id: str, *, own: Client | None = None) -> dict[str, Any]:
     """Where this user is in onboarding, and the durable facts a screen needs.
 
     ONE answer, derived. There used to be two: `user_onboarding_state.status` and
@@ -935,11 +944,14 @@ def journey_position(db: Client, user_id: str) -> dict[str, Any]:
     """
     from app.services.career_target import is_canonical_direction
 
-    repo = OnboardingRepository(db)
+    # The person's rows through their token (DECISIONS OQ2); the heal below is
+    # the server's write.
+    own = own if own is not None else db
+    repo = OnboardingRepository(own)
     facts = _parallel(db, {
         "state": lambda: repo.get_state(user_id),
-        "baseline": lambda: CVVersionsRepository(db).latest_baseline(user_id),
-        "profile": lambda: UsersRepository(db).get_profile(user_id),
+        "baseline": lambda: CVVersionsRepository(own).latest_baseline(user_id),
+        "profile": lambda: UsersRepository(own).get_profile(user_id),
     })
     state = facts["state"] or {}
     try:
@@ -989,6 +1001,7 @@ def _awaiting_target_payload(
     profile: dict[str, Any],
     baseline: dict[str, Any],
     *,
+    own: Client | None = None,
     include_families: bool = True,
     replacing_cv: bool = False,
 ) -> dict[str, Any]:
@@ -1006,7 +1019,8 @@ def _awaiting_target_payload(
     # It is claim-gated to once a day, costs date arithmetic plus one narrow
     # update, and returns what it wrote so the field below is filled in the SAME
     # response rather than one visit later.
-    written_years = read_years_from_banked_cv(user_id)
+    own = own if own is not None else db
+    written_years = read_years_from_banked_cv(user_id, db=own)
 
     families_repo = RoleFamiliesRepository(db)
     chosen_keys = [
@@ -1039,8 +1053,8 @@ def _awaiting_target_payload(
         """
         if not include_families:
             return [], [], []
-        # One `user_skills` read feeds all three lookups.
-        skill_ids = families_repo.user_skill_ids(user_id)
+        # One `user_skills` read, the person's own, feeds all three lookups.
+        skill_ids = RoleFamiliesRepository(own).user_skill_ids(user_id)
         # Suggestions narrow to the bands the person already chose on first-run.
         # On a replaced Main CV (#363), do not lock suggestions to the old CV's
         # career band — a cross-discipline CV switch (e.g. Sales -> Video Editing)
@@ -1060,8 +1074,8 @@ def _awaiting_target_payload(
     reads = run_concurrently(
         {
             "families": _family_reads,
-            "direction": lambda: _direction_answer(db, user_id, profile),
-            "ninja": lambda: nn.suggestion_for(user_id, db),
+            "direction": lambda: _direction_answer(own, user_id, profile),
+            "ninja": lambda: nn.suggestion_for(user_id, db, own=own),
         },
         label="onboarding.awaiting_target",
     )
@@ -1113,17 +1127,19 @@ def _current_result(
     db: Client,
     user_id: str,
     *,
+    own: Client | None = None,
     profile: dict[str, Any] | None = None,
     baseline: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    own = own if own is not None else db
     reads: dict[str, Any] = {
-        "state": lambda: OnboardingRepository(db).get_state(user_id),
+        "state": lambda: OnboardingRepository(own).get_state(user_id),
     }
     if profile is None:
-        users_repo = UsersRepository(db)
+        users_repo = UsersRepository(own)
         reads["profile"] = lambda: users_repo.get_profile(user_id)
     if baseline is None:
-        reads["baseline"] = lambda: CVVersionsRepository(db).latest_baseline(user_id)
+        reads["baseline"] = lambda: CVVersionsRepository(own).latest_baseline(user_id)
     facts = _parallel(db, reads)
     state = facts["state"] or {}
     if profile is None:
@@ -1157,7 +1173,7 @@ def _current_result(
             "journey_step": 1,
         }
     if baseline and baseline_owes_direction_confirm(baseline, state, profile):
-        return _awaiting_target_payload(db, user_id, profile, baseline, replacing_cv=True)
+        return _awaiting_target_payload(db, user_id, profile, baseline, own=own, replacing_cv=True)
 
     if journey_finished(state, profile):
         if is_canonical_direction(profile):
@@ -1168,7 +1184,7 @@ def _current_result(
             }
         from app.services.onboarding_first_role import saved_first_role
 
-        saved = saved_first_role(JobsRepository(db), user_id)
+        saved = saved_first_role(JobsRepository(own, db), user_id)
         if saved:
             return {"kind": "first_role_saved", **saved}
         # They removed the job and never chose a direction — fall through to Direction.
@@ -1192,7 +1208,7 @@ def _current_result(
         if upload_job_id:
             from app.repositories.cv_upload_jobs import fetch_status_for_owner
 
-            job = fetch_status_for_owner(str(upload_job_id), user_id, db)
+            job = fetch_status_for_owner(str(upload_job_id), user_id, own)
         if job and job.get("status") == "failed":
             return {
                 "kind": "terminal_failure",
@@ -1234,14 +1250,16 @@ def _current_result(
         # Direction is the last onboarding page. Target and claimed ninja name
         # are both required before Market. If a target was saved without a claim
         # (legacy / race), keep them on Direction until the name is claimed.
-        payload = _awaiting_target_payload(db, user_id, profile, baseline)
+        payload = _awaiting_target_payload(db, user_id, profile, baseline, own=own)
         has_partial = direction.of(profile).is_set
         if has_partial:
             families_repo = RoleFamiliesRepository(db)
             chosen_keys = [
                 str(key) for key in (profile.get("target_roles") or []) if str(key).strip()
             ]
-            selected = families_repo.resolve_families(user_id, chosen_keys)
+            selected = families_repo.resolve_families(
+                user_id, chosen_keys, skill_ids=RoleFamiliesRepository(own).user_skill_ids(user_id),
+            )
             stored_seniority = str(profile.get("target_seniority") or "")
             payload["selected"] = {
                 "families": selected,

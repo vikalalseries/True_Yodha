@@ -25,6 +25,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from app.database import server_writer
 from app.services import myro_voice, reader_voice
 from app.services.llm_provider import LLMProvider, LLMProviderError
 from app.services.persona_signals import allowed_numbers, numbers_in, render_block
@@ -248,7 +249,7 @@ async def _run(user_id: str, force: bool) -> bool:
         return False
 
     merged = merge_pinned(paragraphs, old_paragraphs)
-    db.table("user_persona").upsert(
+    server_writer(db).table("user_persona").upsert(
         {
             "user_id": user_id,
             "paragraphs": merged,

@@ -9,11 +9,12 @@ personality. One voice, four jobs (see myro_voice, mentor).
 from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends
+from supabase import Client
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from app.database import get_supabase_admin
-from app.deps import Principal, get_principal
+from app.deps import Principal, get_principal, get_user_db
 from app.repositories.search_queries import SearchQueriesRepository
 from app.services import mentor, mentor_learn, press
 from app.services.llm_provider import LLMProvider, get_click_provider
@@ -87,11 +88,16 @@ class MentorOpenerResponse(BaseModel):
 
 
 @router.get("/opener", response_model=MentorOpenerResponse)
-async def opener(principal: Principal = Depends(get_principal)) -> MentorOpenerResponse:
+async def opener(
+    principal: Principal = Depends(get_principal),
+    db: Client = Depends(get_user_db),
+) -> MentorOpenerResponse:
     """The drawer's first screen. 0 coins, 0 LLM calls (#79 A7): it never calls
-    `press.admit`, so opening Myro costs nothing until a chip is tapped."""
+    `press.admit`, so opening Myro costs nothing until a chip is tapped. Every
+    read is the caller's own profile, CV and tracks, through their token
+    (DECISIONS OQ2)."""
     return MentorOpenerResponse(
-        **await run_in_threadpool(mentor.opener, get_supabase_admin(), principal.id)
+        **await run_in_threadpool(mentor.opener, db, principal.id)
     )
 
 

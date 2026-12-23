@@ -17,6 +17,7 @@ import zipfile
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from supabase import Client
 from pydantic import BaseModel, Field
 
 from app.deps import CurrentUser, get_current_user, get_user_db
@@ -233,11 +234,12 @@ class ProfileView(BaseModel):
 def reservoir_profile(
     user: CurrentUser = Depends(get_current_user),
     repo: CareerReservoirRepository = Depends(get_career_reservoir_repository),
+    db: Client = Depends(get_user_db),
 ) -> ProfileView:
     # Opening Stories brings an unbanked baseline CV into the reservoir lazily
     # (claim-gated, enqueue-only).
-    forward_pass.on_cv_read(user.id)
-    forward_pass.on_story_reservoir_needed(user.id)
+    forward_pass.on_cv_read(user.id, db=db)
+    forward_pass.on_story_reservoir_needed(user.id, db=db)
     career_reservoir.retry_stale_ingests(repo, user.id)  # heal dead ingest jobs
     roles = repo.list_roles(user.id)
     career_reservoir.maybe_enqueue_role_dedup(user.id, roles)  # lazy #38 sweep

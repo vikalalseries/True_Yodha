@@ -15,6 +15,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from pydantic import ValidationError
 from supabase import Client
 
+from app.database import server_writer
 from app.deps import CurrentUser, get_current_user, get_user_db
 from app.repositories.user_memory import (
     UserMemoryRepository,
@@ -102,14 +103,13 @@ def _valid_paragraphs(raw: Any) -> list[PersonaParagraph]:
     return out
 
 
-def _cosmos_state(user_id: str) -> str:
-    """Birth details on file? myrology_intake has no user-facing RLS policy, so
-    this existence check (own id only) goes through the admin client."""
-    from app.database import get_supabase_admin
+def _cosmos_state(db: Client, user_id: str) -> str:
+    """Birth details on file? Read through the caller's token: the intake is
+    theirs, and `myrology_intake` lets them read their own row (DECISIONS OQ2)."""
     from app.db_safe import safe_read
 
     row = safe_read(
-        get_supabase_admin().table("myrology_intake").select("user_id").eq("user_id", user_id).maybe_single(),
+        db.table("myrology_intake").select("user_id").eq("user_id", user_id).maybe_single(),
         default=None,
         context="persona_cosmos",
     )
@@ -143,7 +143,7 @@ def get_persona(
         paragraphs=paragraphs,
         generated_at=(row or {}).get("generated_at"),
         timeline=timeline,
-        cosmos=_cosmos_state(user.id),
+        cosmos=_cosmos_state(db, user.id),
     )
 
 
@@ -175,7 +175,9 @@ def edit_persona_paragraph(
     if body.pinned is not None:
         target["pinned"] = body.pinned
 
-    db.table("user_persona").update(
+    # The persona is written by the server, even a paragraph the person
+    # rewrote: RLS gives `authenticated` read only (DECISIONS OQ2).
+    server_writer(db).table("user_persona").update(
         {"paragraphs": paragraphs, "updated_at": "now()"}
     ).eq("user_id", user.id).execute()
     return PersonaParagraph(**target)

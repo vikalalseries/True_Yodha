@@ -21,7 +21,7 @@ from app.services.job_projection import last_monday
 from app.services.llm_provider import get_click_provider
 from app.services.model_outcome import retry_transient
 from app.services.xp_policy import CV_REPLACE_MATCH_COINS, price
-from app.services.xp_service import InsufficientXPError, charge_or_raise, get_xp_balance, refund
+from app.services.xp_service import InsufficientXPError, charge_or_raise, read_balance, refund
 
 _log = logging.getLogger(__name__)
 
@@ -1049,8 +1049,10 @@ async def _fail_and_refund(
 
 # ── Status read ───────────────────────────────────────────────────────────────
 
-async def get_cv_upload_status(job_id: str, user_id: str) -> dict[str, Any]:
-    row = upload_jobs_repo.fetch_status_for_owner(job_id, user_id)
+async def get_cv_upload_status(job_id: str, user_id: str, *, db: Any) -> dict[str, Any]:
+    """`db` is the caller's token client: the job and the balance are theirs
+    (DECISIONS OQ2). Recovering a stalled job below is the server's work."""
+    row = upload_jobs_repo.fetch_status_for_owner(job_id, user_id, db=db)
     if not row:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -1070,7 +1072,7 @@ async def get_cv_upload_status(job_id: str, user_id: str) -> dict[str, Any]:
     # A refund only happens on the failure path, and that path is terminal, so
     # nothing observable is lost by not reading it mid-flight.
     terminal = row["status"] in ("done", "failed")
-    balance = await get_xp_balance(user_id) if terminal else None
+    balance = read_balance(db, user_id) if terminal else None
     return {
         "status": row["status"],
         "current_phase": _status_phase(row),

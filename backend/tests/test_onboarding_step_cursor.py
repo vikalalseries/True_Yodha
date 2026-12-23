@@ -76,7 +76,7 @@ def at_furthest(monkeypatch):
     monkeypatch.setattr(
         onboarding_service,
         "RoleFamiliesRepository",
-        lambda _db: _Repo(resolve_families=[_FAMILY], list_families=[_FAMILY]),
+        lambda _db: _Repo(resolve_families=[_FAMILY], list_families=[_FAMILY], user_skill_ids=[]),
     )
     monkeypatch.setattr(
         onboarding_service,

@@ -164,7 +164,7 @@ def _assemble(monkeypatch: pytest.MonkeyPatch, profile: dict[str, Any]) -> dict[
         onboarding_service, "_awaiting_target_payload",
         lambda *_a, **_k: {"kind": "awaiting_target"},
     )
-    return career_skill_path_read.assemble(object(), "u1")
+    return career_skill_path_read.assemble(object(), "u1", own=object())
 
 
 def test_a_role_without_a_level_is_missing_the_level(monkeypatch: pytest.MonkeyPatch) -> None:
