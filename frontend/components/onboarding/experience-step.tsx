@@ -105,7 +105,7 @@ export function ExperienceStep({ token, busy, error, errorCode = null, retryable
           No CV?{" "}
           <button
             type="button"
-            className="tm-link tm-control-focus cursor-pointer rounded underline-offset-4 hover:underline"
+            className="tm-link tm-control-focus inline-flex min-h-11 cursor-pointer items-center rounded px-1 align-middle underline-offset-4 hover:underline"
             onClick={() => {
               note("upload_describe")
               setDescribing(true)
