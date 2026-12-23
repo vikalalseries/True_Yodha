@@ -9,15 +9,17 @@
 /* Static floors — verified Engine-corpus values confirmed in the design handoff
    (DEC-L2). Rendered whenever live data is unavailable; live values are floored
    so the public numbers only ever grow. These describe the SCRAPED CORPUS (jobs,
-   companies, skills) — real engine scale, safe to floor.
+   companies) — real engine scale, safe to floor.
    NOTE: there is deliberately NO `seekers` floor here. The user count is real-
    but-small (<400) and must never be inflated into fake social proof (PV1 /
    no-fabrication). It is env-gated, not floored. */
 export const LANDING_FLOORS = {
   jobs: 4000,
   companies: 150,
-  skills: 32000,
 } as const
+
+/** Leaf skills in public/data/skill_taxonomy.json, the figure /taxonomy states. */
+export const TAXONOMY_SKILL_COUNT = 35108
 
 export function floorTo(n: number, step: number): number {
   return Math.floor(n / step) * step
