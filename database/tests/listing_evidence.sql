@@ -32,6 +32,16 @@ begin
   insert into expected select 'a sighting of an unknown job inserts nothing',
     not exists (select 1 from public.jobs where job_id = 'zz-test-nobody');
 
+  -- A posting whose description could not be read still brings its new link.
+  perform public.ingest_job_observations(jsonb_build_array(
+    jsonb_build_object('job_id', 'zz-test-sight', 'apply_url', 'https://new.invalid/1', 'last_seen', 20261224, 'batch_date', 20261224),
+    jsonb_build_object('job_id', 'zz-test-nobody', 'apply_url', 'https://new.invalid/2', 'last_seen', 20261224, 'batch_date', 20261224)));
+  insert into expected select 'a partial row updates the link and keeps the text',
+    exists (select 1 from public.jobs where job_id = 'zz-test-sight' and apply_url = 'https://new.invalid/1'
+              and job_description = 'Real text' and last_seen = 20261224);
+  insert into expected select 'a partial row for an unknown job inserts nothing',
+    not exists (select 1 from public.jobs where job_id = 'zz-test-nobody');
+
   -- A new job is live in the write that saved it.
   perform public.ingest_job_observations(jsonb_build_array(jsonb_build_object(
     'job_id', 'zz-test-new', 'job_title', 'Analyst', 'job_description', 'Text', 'company_name', 'ZZ Test Co',
