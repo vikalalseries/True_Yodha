@@ -59,6 +59,7 @@ export function TailoredCVPanel({
               detail={jobTitle && company ? company : undefined}
               onEdit={() => onEditInPlayground(jobId)}
               actions={actions}
+              variant="tailored"
             />
           )}
         />
