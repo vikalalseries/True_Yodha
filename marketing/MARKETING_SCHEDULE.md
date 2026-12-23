@@ -39,6 +39,23 @@ because the old brand guide named weekend mornings as the student segment's best
 X is off the schedule (Shivam, 2026-11-02): 1 post, 0 followers, and every thread
 is posted by hand. Revisit once LinkedIn and Instagram hold for a month.
 
+## The monthly hiring list
+
+Asked for by Shivam 2026-12-23, after [@interview_prep_here's October list](COMPETITORS.md)
+(11.7K likes). Top five companies in each of five tracks (software and IT, data and AI,
+core engineering, finance and risk, sales and marketing), and who hires at 3 years or less.
+
+- **When:** the first week of the month, Instagram and the LinkedIn company page, not on the
+  same day. December 2026 went late because the format was new.
+- **Then one track a week** in the Wednesday Instagram slot: the same data, ten companies deep.
+- **Data:** the month's all-band snapshot (`~/Myro-local/marketing/data/YYYY-MM/`: `snapshot.py`
+  one band per run, then `figures.py`). Count only roles seen on the employer's page that
+  month. In December that dropped Accenture: 99% of its roles were last seen in November.
+- **Page invites go out the same week** ([OUTREACH.md](OUTREACH.md)), so the people invited
+  land on a page whose top post is the list.
+- **Copy:** `scripts/newsletter-carousel-specs/YYYY-MM-top-hirers-distribution.md`. Links carry
+  `utm_campaign=hiring-YYYY-MM`.
+
 This is the floor: two LinkedIn, two Instagram, one issue a week. The brand guide
 allows more. Add slots only once these hold for a month.
 
@@ -59,6 +76,8 @@ allows more. Add slots only once these hold for a month.
 - **Copy:** [BRAND.md](BRAND.md) for the channel, then
   write-like-human. Both lints in BRAND.md pass (`ai-tells-lint.mjs`, `scripts/lint-vocab.sh`).
   No prices, no counts except `loop_reach.py` with its date, no auto-apply.
+  A video's caption adds what the video does not show, never its storyline. Say "we track
+  the career pages", never "we read". Name the month, never the day (Shivam, 2026-12-23).
 - **Links go to the product, never the newsletter** (Shivam, 2026-11-22). Every
   post sends people to the CV upload on `himyro.com`'s home page; the issue is
   the proof, the upload is the ask. Through 22 Nov, while posts pointed at the
@@ -72,6 +91,8 @@ allows more. Add slots only once these hold for a month.
   post), the OG image or the video. The company page is
   posted from `linkedin.com/company/118214305/admin/` (the `himyro` slug
   redirected to an unavailable page when checked on 2026-06-02).
+- **Instagram stories** go out from Shivam's phone: instagram.com has no story option
+  (checked 2026-12-23). Open the post, paper plane, Add to story.
 - **Instagram:** a carousel is posted from the laptop in Chrome
   (INSTAGRAM_PROFILE.md, "Posting"). Its caption is the slides'
   story, one line per slide and in slide order, folded into one caption. Its last

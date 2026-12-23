@@ -40,6 +40,7 @@ Two separate lanes — never mix their messages or offers:
   audience above.
 - Load the full list ("Show more results" until it ends), sort by headline,
   then pick: students first, then the most recent graduating year backwards.
+- Send them in the week the monthly hiring list goes out ([MARKETING_SCHEDULE.md](MARKETING_SCHEDULE.md)), and before the refill on the 30th.
 - Sent from the company page's admin screen in Shivam's Chrome; the built-in
   browser is not signed in to LinkedIn.
 
