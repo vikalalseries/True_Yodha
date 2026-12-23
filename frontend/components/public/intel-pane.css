@@ -889,10 +889,6 @@
   opacity: 0.5;
 }
 
-/* ── Open data commons strip ───────────────────────────────────── */
-/* "Open by default" commons strip + footer → <PublicFooter commons />
-   (mounted by app/intel/page.tsx). Styles live in public-footer.css. */
-
 /* ── Mobile polish ─────────────────────────────────────────────── */
 @media (max-width: 720px) {
   .tm-intel-page { padding: var(--tm-page-py) var(--tm-page-px) 64px; }

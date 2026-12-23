@@ -6,6 +6,17 @@
 
 ---
 
+## 2026-12-24 — Intern UX & UI-Drift Bug-Fix Batch Merged (`#394`–`#413`)
+
+- **UI Drift `disabledOnPending: 7 → 0` (`#402`–`#405`, Ashwani):** shared `<DecisionButtons>` (`applicant-view.tsx`, `internship-review.tsx`), `MyrologyOptInPrompt` stays open until save settles with inline error (`OptInActions`), `SkillProvenance` optimistic strike/restore in tab order (`aria-busy` / `aria-disabled`), and `<TailorRows>` `<Button loading>` in CV stories (`reservoir-profile.tsx`). Aligns with `ANTI_SLOP.md` Four Beats of a Click and `ADR-0028` SSR interface tests.
+- **Core-loop & trust/legal/mobile UX fixes (`#394`–`#401`, `#406`–`#413`, Ashwani):**
+  - `UX-02` (`#400`): `/market` starts `/jobs/feed` beside `<RequiresCareerTarget>` (`useEarlyFeed` + shared `jobFeedQuery`, respecting `useLaneYields()`) and caps stalled `useFeedWarm` polls after 8 unchanged reads (~2 min); aligned with `ADR-0027` and `ADR-0028`.
+  - `UX-35` (`#401`): CV weave review compares the skills line as whole `"Yours"` / `"New"` lists via pure `diffSkillLines` (`ADR-0028` pure-domain locality).
+  - `UX-05`/`06`/`07` (`#395`, `#396`, `#394`): `/signup/institutions` reads live `/public/stats` (`MarketStatsCard`), drops unlinked press mentions, replaces `no_contract` with `No contract`, and removes dead CSS (`PV1`, `ADR-0005`, `#80 §8`).
+  - `UX-08`/`24`/`25` (`#397`, `#398`, `#399`): `/privacy` and `/security` list Railway (Vercel retired 2026-12-02), `/terms` §07 uses Myro Coins (`ADR-0004` / `ENG2`), and `PublicFooter` removes the internal model-chain strip and stale CSS/comments.
+  - `UX-12`/`13`/`15`/`20`/`21`/`22`/`26`/`27` (`#406`–`#413`): 375px phone layouts for `/ghost-index` stacked tables, `/docs` skill levels, `/companies` folded directory (`ShowAllCompanies`), and `/intel` wrapped chips/tabs; `/companies` heading says `"MNCs hiring now."`; newsletter `ProofPanel` shows live taxonomy leaf count `35,108` (`TAXONOMY_SKILL_COUNT`, guarded against `skill_taxonomy.json`); `/taxonomy` drops redundant `"Very high demand"` chip badges; `CompanyAvatar` initials use `var(--tm-text)` for contrast.
+- **Held (not merged):** `#392` (`#79 MA2`) — backend feature PR, stale against `get_click_provider` (`407cea14`) and `BACKLOG.md` `L5(3)` (`career-agent` owns conversation; only `/mentor/commit` stays to be extracted once active OQ2 backend work lands).
+
 ## 2026-12-23 — Closed: `L3` CV Builder & Tailor, `L4` Apply; shipped history moved out of BACKLOG
 
 Shivam, 2026-12-23: every backlog item tied to the funnel work of 12-22/23 (blank CV, Direction, closed listings, similar open roles, notifications) is evaluated and closed, and the cockpit rule "closed work leaves" is applied to every row. Each row's full text as of this date, verbatim:
