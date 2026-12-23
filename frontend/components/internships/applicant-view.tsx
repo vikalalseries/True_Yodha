@@ -8,6 +8,7 @@ import { useAuth } from "@/lib/hooks/use-auth"
 import { formatDate } from "@/lib/format"
 import { PdfPage } from "@/components/cv/builder/pdf-page"
 import { EMPLOYER_STATUS_WORD } from "@/lib/jobs/employer-status"
+import { DecisionButtons } from "./decision-buttons"
 import { MY_INTERNSHIPS_KEY, applicantKey, applicantsKey } from "./keys"
 import "@/app/(authed)/cv/cv-sheet.css"
 import "@/app/(authed)/cv/cv-builder.css"
@@ -67,24 +68,14 @@ export function ApplicantView({ jobId, applicationId }: { jobId: string; applica
           {a.skills.map((s) => <li key={s}>{s}</li>)}
         </ul>
       ) : null}
-      <div className="intern-actions">
-        <button
-          type="button"
-          className="intern-submit"
-          disabled={decide.isPending || a.employer_status === "shortlisted"}
-          onClick={() => decide.mutate("shortlisted")}
-        >
-          Shortlist
-        </button>
-        <button
-          type="button"
-          className="intern-secondary"
-          disabled={decide.isPending || a.employer_status === "passed"}
-          onClick={() => decide.mutate("passed")}
-        >
-          Pass
-        </button>
-      </div>
+      <DecisionButtons
+        options={[
+          { value: "shortlisted", label: "Shortlist", settled: a.employer_status === "shortlisted" },
+          { value: "passed", label: "Pass", settled: a.employer_status === "passed" },
+        ]}
+        deciding={decide.isPending ? decide.variables : null}
+        onDecide={(status) => decide.mutate(status)}
+      />
       {hasStructure(structured) ? (
         <div className="cvb-scope intern-cv">
           <PdfPage

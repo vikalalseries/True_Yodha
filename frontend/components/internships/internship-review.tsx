@@ -9,6 +9,7 @@ import { getAccessToken } from "@/lib/session"
 import { formatDate } from "@/lib/format"
 import { FeedCard } from "@/components/jobs/feed-card"
 import { feedDataFromFeedItem } from "@/lib/jobs/card-view"
+import { DecisionButtons } from "./decision-buttons"
 import "./internships.css"
 
 const QUEUE_KEY = ["internship-review-queue"] as const
@@ -27,14 +28,11 @@ function Held({ item, token }: { item: HostedReviewItem; token: string }) {
       </p>
       <FeedCard data={{ ...feedDataFromFeedItem(item, { hasCv: false }), fit: null }} variant="row" />
       <p className="intern-review-text">{item.job_description}</p>
-      <div className="intern-actions">
-        <button type="button" className="intern-submit" disabled={decide.isPending} onClick={() => decide.mutate("clear")}>
-          Clear
-        </button>
-        <button type="button" className="intern-secondary" disabled={decide.isPending} onClick={() => decide.mutate("refuse")}>
-          Refuse
-        </button>
-      </div>
+      <DecisionButtons
+        options={[{ value: "clear", label: "Clear" }, { value: "refuse", label: "Refuse" }]}
+        deciding={decide.isPending ? decide.variables : null}
+        onDecide={(decision) => decide.mutate(decision)}
+      />
       {decide.isError ? (
         <p className="intern-error">{decide.error instanceof ApiError ? decide.error.message : "Could not save"}</p>
       ) : null}
