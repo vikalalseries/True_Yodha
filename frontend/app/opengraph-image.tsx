@@ -62,7 +62,9 @@ export default function OpenGraphImage(): ImageResponse {
           justifyContent: "space-between",
           padding: "68px 80px",
           background:
-            `radial-gradient(1100px 700px at 18% 8%, #12131a 0%, ${INK} 58%, #060709 100%)`,
+            // Satori parses no explicit gradient size ("1100px 700px"); ellipse
+            // keeps the same corner light.
+            `radial-gradient(ellipse at 18% 8%, #12131a 0%, ${INK} 58%, #060709 100%)`,
           color: TEXT,
           fontFamily: "sans-serif",
         }}
@@ -74,7 +76,9 @@ export default function OpenGraphImage(): ImageResponse {
               width: 56,
               height: 56,
               borderRadius: 14,
-              background: `conic-gradient(from 210deg, ${TEAL}, #34ffe6, ${TEAL})`,
+              // Satori (next/og) has no conic-gradient: it threw "Unexpected
+              // token type: function" and every /opengraph-image was a 502.
+              background: `linear-gradient(210deg, ${TEAL}, #34ffe6, ${TEAL})`,
               boxShadow: "0 0 48px rgba(0,245,212,0.45)",
             }}
           />
