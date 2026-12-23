@@ -12,7 +12,7 @@ Offline renders, benchmark captures, and interactive prototypes live in `~/Myro-
 | # | Logged | Competitor | URL | Stage | Core Pitch | Signature UX / Visual Hook | Real Asset vs. Myro | Queued Myro Counter-Move |
 |---|---|---|---|---|---|---|---|---|
 | 01 | `2026-12-15` | **SeekWise** (`Novi` + `WiseGuides`) | https://www.seekwise.si/#story | Pre-launch waitlist (`#join` form only; India) | AI career & education decision assistant (`Novi`) + human expert calls (`WiseGuides`) + adaptive milestone plan | **11-chapter "Jake's Story" viewport-locked dark stage** (`#12162a`, `Newsreader` italic serif + `Figtree` sans, 4 vanilla HTML5 2D `<canvas>` particle stages, `120ms` staggered messy-quote → signal-chip extraction, inline SVG `stroke-dashoffset` adaptive plan spline, 3D `1400px` journey carousel) | **Packaging leads product today.** Zero live jobs, zero CV parser/rewriter on page, zero named alumni outcomes. Myro already runs **64,990+ verified MNC openings (271 employers)**, anonymous CV gap read, red/green inline CV Tailor, 4-step Prep Room, Shivam's 24h ₹199 Human Check, verified alumni (`LandingOutcomes`), and `/myrology` (`Two Lenses · Never Averaged`). | **Queued post-outreach (`#66 L10–L12`):** Interactive Student Story + `120ms` Live CV Surgery stage, web-only Two-Lens Myrology × Live MNC Compass chapter, and `Newsreader` display contrast on `/`. |
-| 02 | `2026-12-23` | **@interview_prep_here** (Mployee Me) | https://www.instagram.com/p/DeHNCYZk801/ | 468K followers, 889 posts | Resume-writing service; free job lists feed it | Seven plain slides, posted 5 October: "Companies hiring in the month of October with high package", one company a slide (photo, headcount, city, roles), last slide sends people to a list of 80+ career-page links in the bio. 11.7K likes, 743 comments, most of them one emoji | **Reach is theirs, data is ours.** Their list is hand-made from news and postings. Ours ranks 266 career pages by track and by years asked. @myrojobs had 52 followers the day this was logged, so the format alone will not bring their numbers | The monthly hiring list ([MARKETING_SCHEDULE.md](MARKETING_SCHEDULE.md)), in the first week of each month as theirs is |
+| 02 | `2026-12-23` | **Instagram career accounts**: @interview_prep_here, @career__adit, @internshala, @unstop.world | https://www.instagram.com/interview_prep_here/ | 468K · 818K · 122K · 148K followers | Free lists, CV fixes and office humour that feed a CV service, brand deals or a job board | Hiring lists, a CV marked up by hand, comment-a-word-for-the-file | **Reach is theirs, data is ours.** Their lists are hand-made; ours ranks 266 career pages by track and years asked | [Section 4](#4--entry-02--instagram-career-accounts) and the four weeks in [MARKETING_SCHEDULE.md](MARKETING_SCHEDULE.md) |
 
 ---
 
@@ -52,3 +52,57 @@ All Nano Banana 16:9 UI renders and the clickable HTML prototype (Desktop + `375
 5. **`seekwise_benchmark_story_ch6.png` & `seekwise_teardown_and_myro_playbook.md`:** Reference capture and full teardown notes.
 
 **Execution timing (Shivam, 2026-12-15):** Held behind the active Branding & Outreach exercise; tracked in [BACKLOG.md](../BACKLOG.md) (`L1` / `G3`) and [ARCHITECTURE_LANDING_STORY.md](../specs/ARCHITECTURE_LANDING_STORY.md) (`#66 L10–L12`).
+
+---
+
+## 4 · Entry 02 — Instagram career accounts
+
+Read from the live pages on 2026-12-23. Every post, with its link and numbers, is in
+`~/Myro-local/marketing/competitors/2026-12-23_instagram_career_accounts/reference-posts.csv`;
+the weekly read adds rows there.
+
+| Account | Followers | Typical recent reel | Best pinned reel |
+|---|---|---|---|
+| @career__adit | 818K | 33.5K views (4% of followers) | 7.7M: "HR rounds in corporates", a 56s skit made with another creator |
+| @interview_prep_here | 468K, joined May 2021 | 27.1K (6%) | 11.4M: two CVs and their ATS scores, 3 seconds, looping |
+| @internshala | 122K | 20.8K (17%) | None pinned |
+| @unstop.world | 148K | 7.9K (5%) | 315K: a sad-hamster meme, their one animal character |
+| **@myrojobs** | **52** | **258 and 436, our two reels** | |
+
+"Typical" is the median of the 9 to 14 newest reels, pinned ones left out.
+
+### What brings the reach
+
+1. **The hiring list is their best carousel.** Three lists: 3,483, 11,700 and 4,929 likes. Ten
+   other carousels: a median of 345. They run it twice in a month ("Companies hiring in
+   October", then "in the last 15 days of October").
+2. **The cover is one plain sentence with the month in it.** All three lists open on text
+   alone; in the October one the photos sit on the slides inside. Their covers that open on a photo got 182, 324 and 604.
+3. **One word in the comments gets the file.** "Comment list": 3,249 comments on 1,134 likes,
+   an 11-second reel. "HR questions PDF": 71,300 comments on 7.7M views.
+4. **A CV on screen beats a talking head.** Their 11.4M reel and one of their three pins are a
+   CV being scored or marked with a pen.
+5. **A person, a joke or a character, never a branded template.** Unstop's designed posters
+   sit near 8K views on 148K followers. Internshala's phone-shot office jokes get 21K on 122K.
+6. **They run winners again.** "If you think your job is stressful" went out twice a month
+   apart: 2,807 likes, then 2,274.
+7. **Volume.** 21 posts in 24 days: 12 carousels, 8 reels, 1 image. We post one or two a week.
+
+### Format by format
+
+| Format | Theirs | Ours today | What we do |
+|---|---|---|---|
+| Hiring list, carousel | One company a slide, office photo, three facts | Five tracks, ranked, with who hires at 3 years or less | Month in the hook, tracks as bullets, a picture on each track slide |
+| Hiring list, reel | 11 to 26 seconds, comment a word | None | The list as an 8 to 12 second reel, "Comment LIST" |
+| CV on screen | Pen on a tablet, a score | None, though this is the product | A fictional CV fixed for one job, red to green |
+| Character | One hamster meme | The owl, 64 seconds | Keep the owl, cut it to 35 to 45 seconds |
+| Person on camera | Most of @career__adit | None | Shivam, one question a week, if he records |
+| Sound | Film songs | Our own Suno track | Our own track; a business account may not use film songs |
+
+### What we leave alone
+
+- "High package" with no pay data, "World's 1st", "guaranteed shortlist".
+- Forum screenshots where a commenter recommends their own tool.
+- Applying on a person's behalf. Myro never does.
+- Office pictures that pass for a real company's office. Ours are city or generic scenes, with
+  no company logo, and carry Instagram's AI label when they are generated.

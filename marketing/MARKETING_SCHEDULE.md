@@ -39,6 +39,29 @@ because the old brand guide named weekend mornings as the student segment's best
 X is off the schedule (Shivam, 2026-11-02): 1 post, 0 followers, and every thread
 is posted by hand. Revisit once LinkedIn and Instagram hold for a month.
 
+## The next four weeks (proposed 2026-12-23, waiting on Shivam)
+
+What the reference accounts do is in [COMPETITORS.md](COMPETITORS.md), section 4. This runs
+over the week above: about five Instagram posts a week, three reels and two carousels.
+Targets are what we aim for, set from our two reels at 258 and 436 views. None is a forecast.
+
+| Week | Goes out | Aim by its end |
+|---|---|---|
+| 1 · 24–30 Dec | December list with the new cover · list reel, "Comment LIST" · CV fixed on screen · Owl EP 02 · one question on camera. The bio, three pinned posts, the 50 LinkedIn page invites (before the refill on the 30th) | One post past 1,000 views, 100 followers |
+| 2 · 31 Dec–6 Jan | **January list**, carousel and reel · two CV reels · the software track, ten companies deep | One post past 5,000, 250 followers |
+| 3 · 7–13 Jan | The best hook so far, run again with new data · two joint posts with a college club or a creator · the finance track · ghost jobs reel | One post past 10,000, 500 followers |
+| 4 · 14–20 Jan | "Companies hiring in the last 15 days of January" · the best post again · Owl EP 03 | One post past 25,000, 1,000 followers, 20 tracked signups |
+
+- **Every Monday:** read the four accounts and our own posts, add rows to `reference-posts.csv`,
+  and write down which hook won. Two posts under 500 views in one format, and it changes.
+- **"Comment LIST"** gets `himyro.com/companies`. Replies are by hand up to about 50 a post;
+  past that Shivam connects a reply tool to the account.
+- **The January list needs** the stale-jobs fix and a clean scrape first: Accenture could not
+  be counted in December, and `/companies` still shows its old roles.
+- **Only Shivam can do:** the bio and pins, stories, one filming session a week, invites to
+  creators he knows.
+- **After week 4** we keep the two formats with the most sends and signups and drop the rest.
+
 ## The monthly hiring list
 
 Asked for by Shivam 2026-12-23, after [@interview_prep_here's October list](COMPETITORS.md)
