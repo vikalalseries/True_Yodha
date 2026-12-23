@@ -3327,113 +3327,147 @@ same numbers.
 (BACKLOG R14, Shivam's call) drops the 5 columns and 4 partial indexes from
 `jobs`.
 
-## 47. Company pages: crawlers, and a cache that lived on the web's disk (2026-12-23)
+## 47. Company pages: cached in Redis, fresh for a day (2026-12-23)
 
-The 12-23 digest led with company pages: `capacity_queue` (n=34,567, blocked)
-last named `/companies/Asian Paints/jobs`, `db_stall` (1,493) last on
-`/companies/Unilever/jobs`, `fetch_company_jobs_page` failed-close (1,231),
-`_company_has_listing` (149), `companies.py:<lambda>` (79), and two 12-21
-MoEngage read timeouts.
+**Problem.** The 12-23 digest's largest rows were company pages:
+`slow_200:capacity_queue` (34,567 sightings, last on
+`/companies/Asian Paints/jobs`), `slow_200:db_stall` (1,493, last on
+`/companies/Unilever/jobs`), `slow_read:…fetch_company_jobs_page` (1,231,
+failed close), `_company_has_listing` (149), `companies.py:<lambda>` (79), and
+two read timeouts on MoEngage on 12-21.
 
-**Who reads them.** The frontend moved to Railway on 12-02, so its HTTP log is
-readable now (§30 could not see Vercel's). RailQL, 12-22 10:00Z → 12-23 10:47Z:
-3,356 web renders of `/companies/*` for 298 companies. `meta-webindexer` (Meta's
-crawler, four UAs) 2,550; ExaSearch, Perplexity, Seznam, Keenable and bing 305;
-the rest are browser UAs. **~85% named crawlers.** The API took 1,586 roles
-reads (p50 473ms, p95 997ms) and ~800 summary reads (p50 519ms) for 297
-companies: five a company a day, hours apart. Hourly volume 36–248.
+**Who reads them.** RailQL, 12-22 10:00Z → 12-23 10:47Z. The web's HTTP log is
+readable since the frontend moved to Railway on 12-02.
+- 3,356 web renders of `/companies/*` for 298 companies. Named crawlers made
+  2,855 of them (85%): `meta-webindexer` 2,550; ExaSearch, Perplexity, Seznam,
+  Keenable and bing 305.
+- The API served 1,586 roles reads (p50 473ms, p95 997ms) and about 800 summary
+  reads (p50 519ms) for 297 companies: about five reads per company per day,
+  hours apart. On 12-22, only 40 of 1,572 roles reads repeated a company within
+  the same hour.
 
-**Why the web's cache did not absorb them.** `revalidate = 3600` is Next's fetch
-Data Cache, on the container's disk. Every web deploy empties it; there were 20
-on 12-22/23. Web renders that hit it took 9–64ms, misses 300–1,400ms.
+**Why the web did not absorb them.** The page's `revalidate = 3600` uses Next's
+fetch cache, which lives on the web container's disk. Every web deploy empties
+it, and there were 20 web deploys on 12-22/23.
 
-**What a read costs.** `company_open_roles_page` is #2 by total time since the
-12-13 reset (1,431s, 12,620 calls, mean 113ms, max 3.0s). The plan is fine:
-inline it is 2.5ms, the generic plan 2.7ms. The first call per company in a
-session is 99–125ms and the next ones 2–3ms: the company's heap pages are cold
-(~46 blocks read). The rest of the request is the ~300ms hop (§24). A crawl
-burst of eight at 03:04:05Z ran 2.0–3.4s each.
+**What one read costs.** `company_open_roles_page` was the second-largest query
+by total time since the 12-13 stats reset: 12,620 calls, 1,431s, mean 113ms,
+max 3.0s. Its plan is fine: 2.5ms inline, 2.7ms as a generic plan. The first
+call per company reads about 46 cold heap blocks (99–125ms); later calls take
+2–3ms. The rest of each request is the ~300ms Supabase round trip (§24). When a
+crawler fetched eight pages at once (03:04:05Z), each took 2.0–3.4s.
 
-**Two instrument findings, not fixed here.**
-- **An `.rpc()` read is invisible to the read counter and the read gate.**
-  supabase-py sends RPCs as POST; `_RetryingHTTPTransport` counts and admits
-  only GET/HEAD. Slow company-roles lines log `reads=0`, so a slow request
-  whose one trip stayed under 2s files as `capacity_queue` (blocked) and its
-  read never waited for a `_read_capacity` slot. Every RPC read in the app has
-  this shape. Fixed in §48.
-- Railway stamps a batch of lines with the flush time: eight `route.slow`
-  lines at 03:04:08.228 after ten silent seconds are one flush, not one stall.
-  Read `ms=`, not the timestamp, before calling a burst a stall.
+**Fix.** `app/services/company_page_cache.py` serves `/companies/{name}` and
+page 1 of `/companies/{name}/jobs` from `shared_cache` (Redis), keyed on the
+lower-cased, trimmed company name.
+- Fresh for 24h. For the next 24h the stored answer is served at once and one
+  background refresh runs. After 48h the next read goes to the database.
+- A new review clears that company's summary (`insert_application_review`
+  calls `forget_summary`). Nothing else clears an entry, so a job that closed
+  today can show until the next refresh.
+- Pages 2 and later are not cached.
+- The web page keeps `revalidate = 3600`: a render that finds the API down
+  caches an empty page, and that must not stand for a day. Each hourly
+  re-render is a cache hit.
+- `test_company_page_cache.py` fails if a repeat visit reaches the database,
+  if a crawler's return within a day reaches it, if the page does not refresh
+  after a day, or if a new review is missed.
 
-**Fix.** `app/services/company_page_cache.py`: the summary and page 1 of the
-roles (the server-rendered page) go through `shared_cache`, keyed on
-`lower(strip(name))`. Fresh 24h, stale 24h more, served at once while one
-refresh runs on the cache's pool. Redis survives a deploy. Later pages stay
-live. `insert_application_review` forgets the company's summary, so a
-reviewer sees their review on the next render. `test_company_page_cache.py`
-fails when either read reaches the database twice, or the review is missed.
+**Why a day, not an hour.** The first version (`7e180024`, live 10:58Z) was
+fresh for one hour. Crawlers return every four to five hours, so nearly every
+return came after the hour and triggered a database read; the hour saved only
+the 40 same-hour repeats. Jobs are scraped once a day, so a day matches the
+data. Shivam chose a day on 12-23 (`cf7d5b1b`, live 14:32Z).
 
-Not chosen: blocking or throttling `meta-webindexer` (AI-search reach is
-Shivam's call, not a latency fix); a company snapshot table (one more hop at the
-floor, and it still needs a refresh rail).
+**Measured after.**
+- A cache hit takes 6–30ms on the server; before, 167–794ms.
+- A first visit is unchanged: 250–900ms, 2–2.9s during a crawl burst.
+- At 14:32Z, eight companies last refreshed 1.25–3.5h earlier answered in
+  5–26ms, and `company_open_roles_page` calls stayed at 12,893.
 
-**After, and a day instead of an hour (2026-12-23, Shivam).** Live from 10:58Z
-at fresh 1h. A hit answers in 6–30ms on the server (was 167–794ms); a first
-visit is unchanged (250–900ms, 2–2.9s in a crawl burst). The traffic shape
-made the hour the wrong window: on 12-22 the API took 1,572 roles reads for
-297 companies, and only 40 repeated a company within an hour. Crawlers return
-every four to five hours, past an hour's freshness, so each return still read
-the database through the refresh pool — off the reader's clock, but the same
-work. Jobs are scraped once a day, so the window is now a day: about one read a
-company a day. The web page keeps `revalidate = 3600`, because a render that
-found the API down caches an empty page, and an hour is the most that should
-stand; its hourly re-render is a cache hit. Money: the cache is ~2.5MB in Redis
-at full fill (~$0.03/month at Railway's $10/GB-month), and the Micro database
-is a flat price, so neither window moves the bill.
+**Cost.** Redis holds about 2.5MB at full fill (page-1 payloads 3.5–14KB,
+summaries about 120 bytes): about $0.03 a month at Railway's $10 per GB-month.
+The Micro database is a flat ~$10 a month, covered by Supabase's compute
+credit; the number of queries does not change the bill.
 
-## 48. A function read is a read (2026-12-23)
+**Not chosen.**
+- Blocking or throttling `meta-webindexer`: AI-search reach is Shivam's
+  decision, not a latency fix.
+- A company snapshot table: still one database round trip per read, and it
+  needs its own refresh job.
 
-supabase-py calls every PostgREST function with POST
-(`method = "HEAD" if head else "GET" if get else "POST"`), and
-`_RetryingHTTPTransport` told reads from writes by method. So every read made
-through `.rpc()` left the transport as a write: not counted by `read_budget`,
-not admitted through `_read_capacity`, not retried on a dead pooled
-connection. Measured 12-22 14:00Z → 12-23 14:46Z: 94 of 412 `route.slow`
-lines said `reads=0`; every one was a route whose reads are functions —
-`/companies/{name}/jobs` (86), `/roles/family-locations` (6.9s and 3.2s),
-`/public/ghost-index`, `/jobs/internships/reach` — plus three writes.
+**To verify.** In the first digest after 12-24 10:58Z, the company rows above
+stop growing.
 
-The app calls 75 functions from 81 sites. The database already says which
-ones read: 45 are STABLE and none of their bodies writes; 30 are VOLATILE and
-all of them write. Postgres refuses INSERT/UPDATE/DELETE inside a STABLE or
-IMMUTABLE function, so that declaration is safe to retry on.
+**Reading Railway logs.** Railway stamps a batch of log lines with the time it
+flushed them, not the time each happened. Eight `route.slow` lines at
+03:04:08.228 after ten silent seconds are one flush. Read each line's `ms=`
+before calling a burst a stall.
 
-**Fix.** `read_only_function_names()` (migration
-`20261223210000_read_only_function_names.sql`, service role only) lists the
-public functions whose every overload is STABLE or IMMUTABLE — 179 today,
-including all 45 the app calls and none of the 30 writes. `app/database.py`
-asks for it once per process, with GET so the question is itself a plain read,
-and `_is_read` treats a POST to `/rest/v1/rpc/<name>` on that list as a read:
-counted, gated, retried once. Until the answer arrives, or while asking fails
-(`metric db.read_only_functions_unknown`, asked again after a minute), a
-function call is a write, which is what it always was. No name list lives in
-code, so a new STABLE function is a read from the deploy after its migration.
-`test_database_function_reads.py` fails if a function read goes uncounted,
-ungated or unretried, or if a write is ever resent.
+## 48. Function calls count as reads (2026-12-23)
 
-Not chosen: `rpc(..., get=True)` at each call site. A GET puts the arguments
-in the URL: Python `None` arrives as an empty string, arrays as repeated
-keys, and `match_user_memory` would send a 1,536-float embedding as a query
-string. A name list beside the transport: the database already holds the
-answer, and a list would drift the first time someone adds a read.
+**Problem.** supabase-py sends every `.rpc()` call as POST, and
+`_RetryingHTTPTransport` decided what is a read by HTTP method (GET or HEAD).
+So every function call that only reads was handled as a write:
+- not counted by `read_budget`, so slow requests logged `reads=0`;
+- not admitted through `_read_capacity`, so a crawl burst skipped the 40-slot
+  read gate;
+- not retried on a dead pooled connection, so a dropped connection was a 500
+  instead of one silent retry.
 
-Read-gate headroom: no `ReadCapacityExceeded` in the seven days to 12-23, so
-moving function reads under the 40-slot gate is not expected to refuse any.
+From 12-22 14:00Z to 12-23 14:46Z, 94 of 412 `route.slow` lines said
+`reads=0`. 90 were routes whose only reads are function calls:
+`/companies/{name}/jobs` (86), `/roles/family-locations` (2, at 6.9s and
+3.2s), `/public/ghost-index` (1) and `/jobs/internships/reach` (1). The other 4
+made no database read at all: two telemetry POSTs, `/auth/refresh` and
+`/users/me/active-work` (which reads Redis).
 
-Still filed as `capacity_queue` after this: a slow 2xx that made no read at
-all (three in the window: telemetry and `/auth/refresh` POSTs). It never
-waited at the read gate, so the label is wrong, but naming it is a Notice
-taxonomy choice, not this fix.
+**Which functions read.** The app calls 75 functions from 81 places. The
+database already declares which ones read: 45 are STABLE and none of their
+bodies writes; the other 30 are VOLATILE and every one writes. Postgres refuses
+INSERT, UPDATE and DELETE inside a STABLE or IMMUTABLE function, so a call to
+one is safe to count, gate and retry.
+
+**Fix.**
+- Migration `20261223210000_read_only_function_names.sql` adds
+  `read_only_function_names()`: every public function whose overloads are all
+  STABLE or IMMUTABLE. 179 names on 12-23, including all 45 read functions the
+  app calls and none of the 30 writing ones. Only the service role can call it.
+- `app/database.py` fetches that list once per process, with GET, so fetching
+  it is itself an ordinary read. `_is_read` treats a POST to
+  `/rest/v1/rpc/<name>` as a read when `<name>` is on the list: it is counted,
+  gated and retried once.
+- Until the list arrives, or if fetching it fails, every function call is
+  handled as a write, which is the old behaviour. A failed fetch logs
+  `metric db.read_only_functions_unknown` and is tried again after 60s.
+- No list of function names is kept in code. A new STABLE function counts as a
+  read from the first deploy after its migration.
+- `test_database_function_reads.py` fails if a function read is not counted,
+  not gated or not retried, or if a write is ever sent twice.
+
+**Slow requests that read nothing.** Now that function reads are counted,
+`reads=0` means the request made no database read, so it never waited at the
+read gate. Such a request is filed as `slow_200:no_reads` (blocked), no longer
+as `slow_200:capacity_queue`. `test_request_timing_notice.py` covers both.
+
+**Measured after** (`3dd9f7c2`, live 14:52:58Z). Company and function routes
+log `reads=1` or more. Through 15:01Z: no `ReadCapacityExceeded` and no
+`db.read_only_functions_unknown`. The 4–8s signed-in page loads at
+14:51–14:52Z were served by the previous container (`cf7d5b1b`), before this
+change took traffic, and the same routes took about as long afterwards. That
+is R1's open slowness (`/home/bootstrap`, `/jobs/collections`), not this change.
+
+**Read-gate headroom.** No `ReadCapacityExceeded` in the seven days before the
+change, so admitting function reads through the 40-slot gate should refuse
+none. If it starts refusing, the log line is `ReadCapacityExceeded` and the
+Notice is `capacity_503:read_capacity`.
+
+**Not chosen.**
+- `rpc(..., get=True)` at each call site. GET puts the arguments in the URL:
+  Python `None` would arrive as an empty string, lists as repeated keys, and
+  `match_user_memory` would send a 1,536-number embedding in the query string.
+- A list of read functions in code. The database already holds the answer, and
+  a list goes stale the first time someone adds a function.
 
 ## 49. The rest of the 12-23 digest: one cache, one vacuum, two non-reads (2026-12-23)
 
