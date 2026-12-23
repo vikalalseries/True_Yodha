@@ -23,6 +23,7 @@ import {
   CompanySignalRow,
   SignalLabel,
 } from "@/components/companies/company-signal"
+import { ShowAllCompanies } from "./show-all-companies"
 import "./companies-directory.css"
 
 const SLOT_CAP = MYRO_COINS_POLICY.followedCompanyLimit
@@ -57,6 +58,7 @@ export function CompaniesDirectory({ companies, pool, pulses, totalCount, sector
   })
   const router = useRouter()
   const [query, setQuery] = useState("")
+  const [showAll, setShowAll] = useState(false)
   const [sector, setSector] = useState<string | null>(null)
   const [sort, setSort] = useState<SortMode>("pulse")
   const directoryState = resolveCompaniesDirectoryState({
@@ -128,7 +130,7 @@ export function CompaniesDirectory({ companies, pool, pulses, totalCount, sector
   }
 
   return (
-    <div className="cd-root">
+    <div className={`cd-root${showAll || query ? "" : " is-folded"}`}>
       <div className="cd-masthead">
         <div className="cd-masthead-copy">
           <SignalLabel>Companies</SignalLabel>
@@ -209,18 +211,25 @@ export function CompaniesDirectory({ companies, pool, pulses, totalCount, sector
         ) : filteredAll.length === 0 ? (
           <p className="cd-empty">No company matches &ldquo;{query}&rdquo;.</p>
         ) : (
-          <div className="cd-all-list cs-row-list">
-            {filteredAll.map((c) => (
-              <CompanySignalRow
-                key={c.name}
-                name={c.name}
-                meta={`${formatCount(c.count)} open`}
-                followed={follow.followedNames.includes(c.name)}
-                href={`/companies/${encodeURIComponent(c.name)}`}
-                followAction={followAction(c.name)}
-              />
-            ))}
-          </div>
+          <>
+            <div className="cd-all-list cs-row-list">
+              {filteredAll.map((c) => (
+                <CompanySignalRow
+                  key={c.name}
+                  name={c.name}
+                  meta={`${formatCount(c.count)} open`}
+                  followed={follow.followedNames.includes(c.name)}
+                  href={`/companies/${encodeURIComponent(c.name)}`}
+                  followAction={followAction(c.name)}
+                />
+              ))}
+            </div>
+            <ShowAllCompanies
+              total={filteredAll.length}
+              folded={!showAll && !query}
+              onShow={() => setShowAll(true)}
+            />
+          </>
         )}
       </div>
     </div>
