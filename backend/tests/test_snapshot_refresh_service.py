@@ -40,60 +40,42 @@ class _DB:
 
 def test_request_is_one_fast_persisted_rpc() -> None:
     db = _DB()
-    service = SnapshotRefreshService(
-        db,
-        analytics_refresh=lambda *_: {},
-        skill_refresh=lambda: {},
-        search_refresh=lambda: {},
-    )
+    service = SnapshotRefreshService(db, analytics_refresh=lambda *_: {})
 
-    assert service.request(trigger="batch-finalize", force=True) == db.requested
+    assert service.request(trigger="batch-finalize", force=True) == ["analytics"]
     assert db.calls == [(
         "request_snapshot_refresh",
         {"p_trigger": "batch-finalize", "p_force": True},
     )]
 
 
-def test_one_refresh_failure_is_persisted_and_does_not_gate_the_others() -> None:
+def test_a_refresh_failure_is_persisted() -> None:
     db = _DB()
-    ran: list[str] = []
 
     def analytics(_trigger: str, _force: bool) -> dict[str, Any]:
-        ran.append("analytics")
         raise TimeoutError("analytics exceeded its batch deadline")
 
-    service = SnapshotRefreshService(
-        db,
-        analytics_refresh=analytics,
-        skill_refresh=lambda: ran.append("skill_demand") or {"rows": 374},
-        search_refresh=lambda: ran.append("job_search") or {"rows": 74379},
-    )
+    service = SnapshotRefreshService(db, analytics_refresh=analytics)
+    service.process(["analytics"], trigger="batch-finalize", force=True)
 
-    service.process(
-        ["analytics", "skill_demand", "job_search"],
-        trigger="batch-finalize",
-        force=True,
-    )
-
-    assert ran == ["analytics", "skill_demand", "job_search"]
-    assert [row["p_success"] for row in db.finished] == [False, True, True]
+    assert [row["p_success"] for row in db.finished] == [False]
     assert "batch deadline" in db.finished[0]["p_error"]
-    assert db.finished[1]["p_result"] == {"rows": 374}
 
 
 def test_the_in_database_tasks_are_never_claimed_over_postgrest() -> None:
     """A scraper finalize marks every task pending, and `request` hands all of
     them back. role_families, skill_closeness and company_pulse cannot finish
     as `authenticator` (safeupdate, 8s) — they failed that way for 26 days.
-    Their pending rows are left for pg_cron's `run_snapshot_sql_refresh`."""
+    skill_demand and job_search ran past 8s right after each batch (12-22
+    19:58Z, 12-23 15:29Z), and their failure backoff held off the pg_cron run
+    that would have succeeded. Their pending rows are left for pg_cron's
+    `run_snapshot_sql_refresh`."""
     db = _DB()
-    db.requested = ["role_families", "skill_closeness", "company_pulse", "company_directory", "ghost_index"]
-    service = SnapshotRefreshService(
-        db,
-        analytics_refresh=lambda *_: {},
-        skill_refresh=lambda: {},
-        search_refresh=lambda: {},
-    )
+    db.requested = [
+        "role_families", "skill_closeness", "company_pulse", "company_directory",
+        "ghost_index", "skill_demand", "job_search",
+    ]
+    service = SnapshotRefreshService(db, analytics_refresh=lambda *_: {})
 
     tasks = service.request(trigger="batch-finalize", force=True)
     service.process(list(db.requested), trigger="batch-finalize", force=True)

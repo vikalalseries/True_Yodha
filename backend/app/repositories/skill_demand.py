@@ -99,18 +99,6 @@ class SkillDemandRepository:
             computed_at=computed_at,
         )
 
-    def refresh(self) -> dict[str, int]:
-        """Recompute the snapshot. ~9s on the current corpus — background callers
-        only (scrape finalisation, verifier sweep). Never call from a request path.
-        """
-        result = self._db.rpc("refresh_skill_demand_snapshot", {}).execute()
-        rows = result.data or []
-        row = rows[0] if isinstance(rows, list) and rows else {}
-        return {
-            "cities": int(row.get("cities") or 0),
-            "rows_written": int(row.get("rows_written") or 0),
-        }
-
     def _select(self, query: Any) -> list[dict[str, Any]]:
         """Read the snapshot, degrading to empty rather than raising.
 

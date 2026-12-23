@@ -110,15 +110,3 @@ def test_cities_are_ordered_by_live_roles():
     out = repo.list_cities()
     assert [c.city for c in out.cities] == ["Bengaluru", "Kochi"]
     assert out.computed_at is not None
-
-
-def test_refresh_returns_counts():
-    db = MagicMock()
-    db.rpc.return_value.execute.return_value = MagicMock(
-        data=[{"cities": 12, "rows_written": 262}]
-    )
-    assert SkillDemandRepository(db).refresh() == {"cities": 12, "rows_written": 262}
-    db.rpc.assert_called_once_with("refresh_skill_demand_snapshot", {})
-
-
-
