@@ -132,7 +132,7 @@ export function InstitutionPane() {
             <span className="es-logo">50&nbsp;students</span>
             <span className="es-logo">One&nbsp;department</span>
             <span className="es-logo">Free</span>
-            <span className="es-logo es-logo-mono">no_contract</span>
+            <span className="es-logo">No&nbsp;contract</span>
           </div>
           <p className="es-trust-note">
             You tell us if the readiness picture matches the students you already know.
