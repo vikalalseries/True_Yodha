@@ -25,9 +25,7 @@ import type {
   LineKind,
   LineStatus,
   Order,
-  OrderEffect,
   OrderPrice,
-  OrderProposals,
   OrderRunResult,
   OrderState,
 } from "./preflight/types"
@@ -367,14 +365,6 @@ export const preflight = {
   price: (token: string) =>
     request<OrderPrice>("/preflight/price", { headers: { Authorization: `Bearer ${token}` } }),
 
-  /** Screen 1's one question, stored verbatim. */
-  setSaid: (token: string, said: string) =>
-    request<OrderState>("/preflight/order/said", {
-      method: "PUT",
-      headers: { Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ said }),
-    }),
-
   /** yes / no / undo. A reword goes through `rewordLine` — the server stamps it
    *  `user_reworded` and counts it as yes. */
   answerLine: (token: string, lineId: string, status: LineStatus) =>
@@ -409,28 +399,6 @@ export const preflight = {
       method: "POST",
       headers: { Authorization: `Bearer ${token}` },
       body: JSON.stringify({ entry_id: entryId }),
-    }),
-
-  /** Accept a proposal. The effects sent back are the ones the user saw. */
-  apply: (token: string, effects: OrderEffect[], origin: "preflight" | "market" = "market") =>
-    request<OrderState>("/preflight/order/apply", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ effects, origin }),
-    }),
-
-  /** Propose only — nothing lands until `apply`. One of the three inputs. */
-  proposals: (
-    token: string,
-    input: { utterance?: string; topic?: string },
-  ) =>
-    request<OrderProposals>("/preflight/proposals", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}` },
-      body: JSON.stringify(input),
-      // The utterance goes through the mentor, so this is an LLM turn, not a
-      // read. The default timeout is tuned for reads and cuts it off mid-think.
-      timeoutMs: 45_000,
     }),
 
   /** Sign off and dispatch. The server drops unanswered lines before it

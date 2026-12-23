@@ -1,34 +1,34 @@
 "use client"
 
 /**
- * Sign off — the whole order on one screen, and the door for "this is wrong".
+ * Sign off — the whole Order on one fast chip-and-Run screen, with
+ * "Something off?" routed straight into Myro Mentor (`store/mentorStore`).
  *
- * The last step, and the one a settled order opens straight onto: everything
- * Myro will run on, dense enough to read without scrolling, plus the say band
- * underneath it. The band sits below the groups rather than above them because
- * the groups answer "what will Myro search for" and the band answers "and if
- * that is wrong?" — a composer above the state it edits reads as a form; below
- * it, as a reply.
- *
- * The contract sentence and the Run button are NOT here. They live in the
- * pinned footer, which is the other half of the fix: the control that charges
- * the user was previously the last thing in a 1,100px scroll.
+ * Fast chip edits (`THE WORK`, `WHERE`, `WON'T TAKE`, `DRAWN TO`) stay 0-coin
+ * taps here. Anything conversational opens the one unified Myro Mentor panel
+ * pre-seeded with what's off, so there is never a second chatbot inside this modal.
  */
 
 import Link from "next/link"
 
-import type { LineStatus, Order, OrderLine, OrderProposal } from "@/lib/preflight/types"
-import type { SlotCopy } from "@/lib/preflight/slots"
-
 import { StepHead } from "@/components/journey/journey-chrome"
+import { MyroMark } from "@/components/myro-mark"
+import { Button } from "@/components/ui/button"
+import { mentorConfigured } from "@/lib/mentor"
+import type { StepGroup } from "@/lib/preflight/derive"
+import type { SlotCopy } from "@/lib/preflight/slots"
+import type { LineStatus, Order, OrderLine } from "@/lib/preflight/types"
 
 import { Chip } from "./chip"
 import { ChipGroup } from "./chip-group"
 import { HeardRow } from "./heard-row"
-import { SayBand } from "./say-band"
-import type { StepGroup } from "@/lib/preflight/derive"
 
-type Verdict = "kept" | "dropped" | null
+const MENTOR_TOPICS: readonly { label: string; prompt: string }[] = [
+  { label: "the work", prompt: "Something is off with the roles in my search — help me adjust them." },
+  { label: "the place", prompt: "Something is off with the locations in my search — help me adjust them." },
+  { label: "the level", prompt: "Something is off with the seniority level in my search — help me adjust it." },
+  { label: "the pay", prompt: "Something is off with the pay or expectations in my search — help me adjust them." },
+]
 
 export function StepSignoff({
   order,
@@ -36,49 +36,36 @@ export function StepSignoff({
   groups,
   facts,
   guesses,
-  proposals,
-  proposalAnswers,
-  sayFirst,
   busy,
   onAdd,
   onAnswerLine,
   onRewordLine,
-  onAnswerProposal,
-  onSaySomething,
-  onProposeTopic,
+  onAskMentor,
 }: {
   order: Order
-  /** The resolved work, in Myro's voice — "tech sales · IT Sales · TAM". */
+  /** The resolved work, in Myro's voice — "Supply Chain · Operations". */
   title: string
   groups: StepGroup[]
   facts: OrderLine[]
-  /** Anything still unanswered that no earlier step claimed. */
+  /** Unanswered inferred lines waiting for yes/no. */
   guesses: OrderLine[]
-  proposals: OrderProposal[]
-  proposalAnswers: Record<string, Verdict>
-  /** The modal was opened straight onto the say band. One door, two landings. */
-  sayFirst?: boolean
   busy?: boolean
   onAdd: (kind: SlotCopy["addKind"], text: string, roleFamily?: string) => void
   onAnswerLine: (lineId: string, status: LineStatus) => void
   onRewordLine: (lineId: string, text: string) => void
-  onAnswerProposal: (id: string, verdict: Verdict) => void
-  onSaySomething: (text: string) => void
-  onProposeTopic: (topic: string) => void
+  /** Closes MYRO SEARCH and opens Myro Mentor pre-seeded with this prompt. */
+  onAskMentor: (prompt: string) => void
 }) {
   const said = (order.said ?? "").trim()
   const cvReady = (order.cv_readiness ?? "") === "ready"
   const allLines = order.lines
-  const asks = guesses.length + proposals.length
+  const asks = guesses.length
 
   return (
     <div className="pf-step" data-step="signoff">
-      {/* The user's own sentence stays as a QUOTE, never as the heading. A user
-          who typed "sales startefy" got their own typo set at 26px as the title
-          of Myro's screen, which reads as Myro's mistake, not theirs. */}
       <StepHead
         tight
-        title={title || "Sign off"}
+        title={title || "Myro Search"}
         recall={said && said !== title ? <span className="pf-said">“{said}”</span> : undefined}
         lede={
           <Link href="/cv" className="tm-control-focus">
@@ -130,15 +117,6 @@ export function StepSignoff({
                 {asks === 1 ? "One to answer" : `${asks} to answer`}
               </h3>
             </div>
-            {proposals.map((p) => (
-              <HeardRow
-                key={p.id}
-                text={p.value}
-                sourceNote={p.why}
-                answered={proposalAnswers[p.id] ?? null}
-                onAnswer={(verdict) => onAnswerProposal(p.id, verdict)}
-              />
-            ))}
             {guesses.map((line) => (
               <HeardRow
                 key={line.id}
@@ -153,12 +131,33 @@ export function StepSignoff({
           </section>
         ) : null}
 
-        <SayBand
-          focused={sayFirst}
-          pending={!!busy}
-          onTopic={onProposeTopic}
-          onSay={onSaySomething}
-        />
+        {mentorConfigured ? (
+          <section className="pf-say" aria-label="Something off? Ask Myro Mentor">
+            <h3 className="pf-say-label">Something off?</h3>
+            <div className="pf-topics">
+              {MENTOR_TOPICS.map((topic) => (
+                <Button
+                  key={topic.label}
+                  type="button"
+                  variant="neutral"
+                  size="sm"
+                  onClick={() => onAskMentor(topic.prompt)}
+                >
+                  {topic.label}
+                </Button>
+              ))}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => onAskMentor("Help me tune my job search targets — what should we change?")}
+              >
+                <MyroMark size={14} aria-hidden />
+                Ask Myro Mentor
+              </Button>
+            </div>
+          </section>
+        ) : null}
       </div>
     </div>
   )

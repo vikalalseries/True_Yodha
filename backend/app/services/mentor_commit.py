@@ -37,7 +37,7 @@ logger = logging.getLogger(__name__)
 
 #: Scopes the client should refetch after each kind (#79 §3.2).
 SCOPES: dict[str, list[str]] = {
-    "update_targets": ["profile", "market", "tracks"],
+    "update_targets": ["profile", "market", "tracks", "preflightOrder"],
     "follow_companies": ["followedCompanies", "market", "coins"],
     "manage_track": ["tracks", "market"],
     "edit_master_cv": [

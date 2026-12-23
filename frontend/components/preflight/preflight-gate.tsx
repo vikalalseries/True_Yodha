@@ -1,32 +1,12 @@
 "use client"
 
 /**
- * Myro Search — one canvas, one modal, one order, ONE DOOR.
+ * Myro Search — one fast chip-and-Run launcher over the user's Order.
  *
- * /market carried two buttons side by side: "Not it? Tell Myro →" opened a
- * bottom sheet, "Myro Search" opened this. Both called
- * `/preflight/proposals`, both wrote the same `preflight_orders` row, both ran
- * on the same engine — and nothing on screen said so, so telling Myro what was
- * wrong and making it count were two separate errands. The sheet also priced
- * its own apply from a client constant ("Apply & re-run · 150") while the run
- * costs `MATCH_RUN_COST`.
- *
- * There is one modal now, with two landings: `intent: "review"` opens on the
- * slots ("here is what I will search for"), `intent: "say"` opens on the say
- * band ("something is off — tell me"). Same order, same proposals, same price,
- * one place to look.
- *
- * The shell owns the fewest things possible: the modal chrome, escape, the
- * three lifecycle modes (canvas · running · done), and the network turns that
- * mutate the order or dispatch a run. Every decision about a line, a guess,
- * or a conflict lives inside `<ScreenCanvas>`; every decision about the wait
- * lives inside `<ScreenRunning>` / `<ScreenDone>`.
- *
- * What this replaced: a shell that walked the user through six named screens
- * (start · proposals · confirm · ready · running · done), each state its own
- * mode, none of them the whole picture. Signing off happened four steps from
- * seeing the order. The canvas moves the review to the top; the running and
- * done overlays keep the shell's shape when a run takes over.
+ * Fast chip edits (`THE WORK`, `WHERE`, `WON'T TAKE`, `DRAWN TO`) stay 0-coin
+ * taps here, and `Run` dispatches the Job Refresh. Conversational search
+ * troubleshooting ("Something off?") hands off directly to the unified Myro
+ * Mentor panel (`store/mentorStore`), so users meet one Myro across the app.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -35,26 +15,30 @@ import { useQueryClient } from "@tanstack/react-query"
 
 import { preflight } from "@/lib/api"
 import { dataKeys } from "@/lib/domain-data"
+import { applyErrorMessage } from "@/lib/preflight/apply-error"
 import { visibleConflicts } from "@/lib/preflight/conflicts"
-import { useOrder, usePreflightPrice, invalidateOrder } from "@/lib/preflight/use-order"
+import { factsFrom, groupsFrom, groupsInStepOrder } from "@/lib/preflight/derive"
+import type { LineKind } from "@/lib/preflight/types"
+import {
+  invalidateOrder,
+  useOrder,
+  useOrderMutations,
+  usePreflightPrice,
+} from "@/lib/preflight/use-order"
+import { refreshIsLive, type UseJobRefreshResult } from "@/lib/hooks/use-job-refresh"
 import { useMatchRunStore } from "@/store/matchRunStore"
+import { useMentorStore } from "@/store/mentorStore"
 import { useRefreshGateStore } from "@/store/refreshGateStore"
 import { useXPStore } from "@/store/xpStore"
-import { refreshIsLive, type UseJobRefreshResult } from "@/lib/hooks/use-job-refresh"
 
-import { useOrderTurns } from "./use-order-turns"
-
-import { Journey } from "./journey"
+import { JourneyFooter } from "./journey-footer"
 import { PreflightHeader } from "./preflight-header"
 import { ScreenDone, ScreenRunning } from "./screen-running"
+import { StepSignoff } from "./step-signoff"
 
 import "./preflight.css"
 import "./surface.css"
 import "./journey.css"
-// Dropped by `bfd99924` (the canvas rebuild) and imported by nothing for two
-// days: `screen-running.tsx` says the shell loads it, and the shell did not.
-// Both wait screens — the hero, the streaming stack, the count, and every
-// number on "Run complete" — rendered with no rules at all.
 import "./screen-running.css"
 
 type Mode = "canvas" | "running" | "done"
@@ -70,7 +54,6 @@ export function PreflightGate({
   onSeeMatches: () => void
 }) {
   const open = useRefreshGateStore((s) => s.open)
-  const intent = useRefreshGateStore((s) => s.intent)
   const close = useRefreshGateStore((s) => s.closeRefreshGate)
   const setHold = useMatchRunStore((s) => s.setHold)
   const balance = useXPStore((s) => s.balance)
@@ -78,27 +61,18 @@ export function PreflightGate({
   const dialogRef = useRef<HTMLDivElement>(null)
 
   const { data: order } = useOrder(token, open)
-  // Its own request. The order renders the moment IT lands; only the Run button
-  // waits on this one. See `usePreflightPrice`.
   const { data: price } = usePreflightPrice(token, open)
-  const {
-    answerLine, rewordLine,
-    proposals, proposalAnswers, pending, error,
-    setError, reset: resetTurns,
-    undoLast, saySomething, proposeTopic, answerProposal, addToSlot,
-  } = useOrderTurns(token)
+  const { answerLine, rewordLine, addLine, undo } = useOrderMutations(token)
 
   const [mode, setMode] = useState<Mode>("canvas")
-  /** `order.log` length when this modal opened. Everything before it is
-   *  history; everything after it is something the user just did. */
   const [logBase, setLogBase] = useState<number | null>(null)
   const [starting, setStarting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const [canExploreWhileRunning, setCanExploreWhileRunning] = useState(false)
 
-  // Reset ephemeral state on every open — unless re-opening onto an already-live run.
   useEffect(() => {
     if (!open) return
-    resetTurns()
+    setError(null)
     setStarting(false)
     setLogBase(null)
     if (refreshVm.state === "queued" || refreshVm.state === "computing") {
@@ -113,10 +87,8 @@ export function PreflightGate({
     const t = setTimeout(() => dialogRef.current?.focus(), 30)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, resetTurns])
+  }, [open])
 
-  // Stream view stays open for 1s after clicking Run so the user sees it kick off,
-  // then unlocks "Explore Myro while I search →" (collapsing progress into TopStrip).
   useEffect(() => {
     if (!open || mode !== "running") return
     if (canExploreWhileRunning) return
@@ -124,8 +96,6 @@ export function PreflightGate({
     return () => clearTimeout(timer)
   }, [open, mode, canExploreWhileRunning])
 
-  // A refresh's own state drives the wait modes. A failure returns to the
-  // canvas so the user can try again — sitting on a frozen log was the trap.
   useEffect(() => {
     if (refreshVm.state === "queued" || refreshVm.state === "computing") setMode("running")
     else if (refreshVm.state === "done") setMode("done")
@@ -134,11 +104,8 @@ export function PreflightGate({
       setError(refreshVm.errorMessage)
       setMode("canvas")
     }
-  }, [refreshVm.state, refreshVm.errorMessage, setError])
+  }, [refreshVm.state, refreshVm.errorMessage])
 
-  // Ranking is J0 for as long as this modal is the wait. Feed/warm/rails stay
-  // paused through "Run complete" so a 73s judgment-lane call cannot start
-  // behind the glass. Lifted when they look, or when they leave the wait.
   useEffect(() => {
     setHold(open && (starting || mode === "running" || mode === "done"))
     return () => setHold(false)
@@ -176,35 +143,73 @@ export function PreflightGate({
     return () => document.removeEventListener("keydown", onKey)
   }, [open, requestClose])
 
-  // The log accumulates for the life of the order, so "the last entry" is not
-  // the same question as "the thing you just did". Baseline it on open.
   useEffect(() => {
     if (!open || !order) return
     setLogBase((base) => (base === null ? order.log.length : base))
   }, [open, order])
 
-  /**
-   * The one change this session that can be taken back.
-   *
-   * Dropping a line is otherwise a ONE-WAY DOOR: the groups render the
-   * resolver's placed lines, the asks render the unanswered ones, and a dropped
-   * line appears in neither — so a mis-tap on a statement the user wanted was
-   * unrecoverable without retyping it. The reversal machinery (`log`,
-   * `LogEntry.prev`, `lines.undo`) has existed and been tested since the order
-   * shipped; the market bottom-sheet was its only caller, and deleting that
-   * surface orphaned it.
-   *
-   * The LAST entry only. The sheet showed a running changelog; a list of
-   * everything you have done is chrome, and one step back is what a mis-tap
-   * actually needs.
-   */
   const undoable = useMemo(() => {
     if (!order || logBase === null || order.log.length <= logBase) return null
     return order.log[order.log.length - 1] ?? null
   }, [order, logBase])
 
+  const conflicts = useMemo(() => (order ? visibleConflicts(order) : []), [order])
+  const groups = useMemo(
+    () => (order ? groupsInStepOrder(groupsFrom(order, conflicts)) : []),
+    [order, conflicts],
+  )
+  const facts = useMemo(() => (order ? factsFrom(order) : []), [order])
+  const unanswered = useMemo(
+    () => (order ? order.lines.filter((l) => l.status === "unanswered") : []),
+    [order],
+  )
+  const hasRole = useMemo(
+    () => !!order?.lines.some((l) => l.status === "kept" && l.kind === "role"),
+    [order],
+  )
+  const title = useMemo(() => {
+    const roles = groups[0]?.lines.map((l) => l.text) ?? []
+    return roles.length > 0 ? roles.join(" · ") : "Myro Search"
+  }, [groups])
 
-  // ── run ────────────────────────────────────────────────────────────────────
+  const addToSlot = useCallback(
+    (kind: LineKind, text: string, roleFamily?: string) => {
+      setError(null)
+      addLine.mutate(
+        { kind, text, origin: "preflight", role_family: roleFamily },
+        {
+          onError: (err) => {
+            setError(applyErrorMessage(err))
+            void invalidateOrder(client)
+          },
+        },
+      )
+    },
+    [addLine, client],
+  )
+
+  const undoLast = useCallback(
+    (entryId: string) => {
+      setError(null)
+      undo.mutate(entryId, {
+        onError: (err) => {
+          setError(applyErrorMessage(err))
+          void invalidateOrder(client)
+        },
+      })
+    },
+    [client, undo],
+  )
+
+  const askMentor = useCallback(
+    (prompt: string) => {
+      if (!token) return
+      close()
+      void useMentorStore.getState().openWithPrompt(token, null, prompt)
+    },
+    [close, token],
+  )
+
   const run = useCallback(async () => {
     if (!token || starting) return
     if (order && visibleConflicts(order).length > 0) return
@@ -216,16 +221,15 @@ export function PreflightGate({
       await invalidateOrder(client)
       void client.invalidateQueries({ queryKey: dataKeys.profile() })
     } catch (err) {
-      // The server stamps the ticket only after the charge succeeds. Never
-      // promise "nothing was charged" for a request whose outcome we did not
-      // see — say what's true.
       setError((err as Error)?.message || "Couldn't start the search. Try again in a moment.")
     } finally {
       setStarting(false)
     }
-  }, [client, order, refreshVm, setError, starting, token])
+  }, [client, order, refreshVm, starting, token])
 
   if (!open || typeof document === "undefined") return null
+
+  const busy = addLine.isPending || undo.isPending
 
   return createPortal(
     <div className="pf-scrim" onClick={requestClose} role="presentation">
@@ -238,76 +242,71 @@ export function PreflightGate({
         className="pf-modal"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* The journey renders its own header — the ribbon is a step control,
-            not modal chrome, and the back chevron only exists while there is a
-            step to go back to. The wait screens keep the bare header. */}
+        <PreflightHeader onClose={requestClose} closable={isModalClosable} />
+
         {mode === "canvas" && order ? (
-          <Journey
-            order={order}
-            proposals={proposals}
-            proposalAnswers={proposalAnswers}
-            pending={pending}
-            intent={intent}
-            price={price ?? null}
-            balance={balance}
-            starting={starting}
-            error={error}
-            closable={isModalClosable}
-            onClose={requestClose}
-            onSaySomething={saySomething}
-            onProposeTopic={proposeTopic}
-            onAnswerLine={answerLine}
-            onRewordLine={rewordLine}
-            onAnswerProposal={answerProposal}
-            onAddLine={addToSlot}
-            undoable={undoable}
-            onUndo={undoLast}
-            onOpenCoins={close}
-            onRun={run}
-          />
-        ) : (
           <>
-            <PreflightHeader
-              onClose={requestClose}
-              closable={isModalClosable}
-            />
             <div className="pf-body">
-              {/* `/preflight/order` runs ~8s on a cold read, and the shell used
-                  to render its chrome over an empty box for all of it — a
-                  titled, closable, entirely blank modal. The outline says the
-                  same thing the real screen will: this is a list, it is
-                  coming. */}
-              {mode === "canvas" ? <StepSkeleton /> : null}
-
-              {mode === "running" ? (
-                <ScreenRunning
-                  lifecycle={refreshVm.state === "computing" ? "computing" : "queued"}
-                  label={refreshVm.progressLabel}
-                  done={refreshVm.progressDone}
-                  total={refreshVm.progressTotal}
-                  revealed={refreshVm.revealed}
-                  onExplore={canExploreWhileRunning ? minimizeToTopStrip : undefined}
-                />
-              ) : null}
-
-              {mode === "done" ? (
-                <ScreenDone
-                  matches={refreshVm.matchesWritten ?? 0}
-                  onSeeMatches={() => {
-                    releaseAfterRun()
-                    close()
-                    onSeeMatches()
-                  }}
-                  onRunAgain={() => {
-                    refreshVm.reset()
-                    setMode("canvas")
-                    resetTurns()
-                    void invalidateOrder(client)
-                  }}
-                />
-              ) : null}
+              <StepSignoff
+                order={order}
+                title={title}
+                groups={groups}
+                facts={facts}
+                guesses={unanswered}
+                busy={busy}
+                onAdd={addToSlot}
+                onAnswerLine={answerLine}
+                onRewordLine={rewordLine}
+                onAskMentor={askMentor}
+              />
             </div>
+            <JourneyFooter
+              order={order}
+              conflicts={conflicts}
+              hasRole={hasRole}
+              price={price ?? null}
+              balance={balance}
+              starting={starting}
+              pending={busy}
+              error={error}
+              undoable={undoable}
+              onUndo={undoLast}
+              onOpenCoins={close}
+              onRun={run}
+            />
           </>
+        ) : (
+          <div className="pf-body">
+            {mode === "canvas" ? <StepSkeleton /> : null}
+
+            {mode === "running" ? (
+              <ScreenRunning
+                lifecycle={refreshVm.state === "computing" ? "computing" : "queued"}
+                label={refreshVm.progressLabel}
+                done={refreshVm.progressDone}
+                total={refreshVm.progressTotal}
+                revealed={refreshVm.revealed}
+                onExplore={canExploreWhileRunning ? minimizeToTopStrip : undefined}
+              />
+            ) : null}
+
+            {mode === "done" ? (
+              <ScreenDone
+                matches={refreshVm.matchesWritten ?? 0}
+                onSeeMatches={() => {
+                  releaseAfterRun()
+                  close()
+                  onSeeMatches()
+                }}
+                onRunAgain={() => {
+                  refreshVm.reset()
+                  setMode("canvas")
+                  setError(null)
+                  void invalidateOrder(client)
+                }}
+              />
+            ) : null}
+          </div>
         )}
       </div>
     </div>,
@@ -315,7 +314,7 @@ export function PreflightGate({
   )
 }
 
-/** The first step, in outline, while the order is still in flight. */
+/** The canvas in outline while the order is still in flight. */
 function StepSkeleton() {
   return (
     <div className="pf-step" aria-hidden>

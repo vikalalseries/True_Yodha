@@ -2,7 +2,7 @@
 
 > **Built differently, 2026-12-24.** The agent is its own service (repo `career-agent`, decisions in its `docs/adr/`), and the panel follows the approved UI preview: a button top right, a floating panel, a tab on phones (`components/myro/mentor-panel.tsx`, `store/mentorStore.ts`, `lib/mentor.ts`). It replaces MA3 and MA4 below. On 2026-12-24, zero-caller `POST /mentor/converse` and `GET /mentor/opener` were retired and hardened token-scoped `POST /mentor/commit` + shared `job_tracks` helpers landed on `main` (extracted from PR `#392`, `OQ2` compliant) for `career-agent` to call on confirmed writes.
 >
-> **Status:** Locked architecture (Shivam, 2026-12-21) · Ready for end-to-end intern execution on `intern/<topic>` PRs (`MA1`–`MA4`).
+> **Status:** Merged & live on `main` (2026-12-24) — conversation runs in standalone `career-agent` service (`MentorPanel` + `useMentorStore`), `True_Yodha` owns the hardened token-scoped `POST /mentor/commit` write seam + automatic `preflight_orders` reconciliation, and `MYRO SEARCH` (`PreflightGate`) is flattened into a single chip-and-Run launcher whose `"Something off?"` handoff routes directly into `MentorPanel` (legacy `POST /preflight/proposals`, `services/mentor.py`, `intent_chat_service.py`, `SayBand`, and the 5-step preflight wizard retired 2026-12-24).
 > **Cockpit:** [CLAUDE.md](../CLAUDE.md) · **Prior Mentor design:** [MYRO_MENTOR.md](MYRO_MENTOR.md) · **Related ADRs:** [ADR-0015](../docs/adr/0015-myro-bounded-tool-router.md), [ADR-0010](../docs/adr/0010-web-mobile-platform-shell-seam.md), [ADR-0025](../docs/adr/0025-one-document-per-job.md), [ADR-0028](../docs/adr/0028-interface-testing-and-module-depth.md) · **Decisions:** [DECISIONS.md](../DECISIONS.md) (`ENG8`, `SE1`, `CVJT1`).
 
 ---

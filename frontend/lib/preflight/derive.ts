@@ -7,13 +7,20 @@
  */
 
 import { SLOT_COPY } from "./slots"
-import { STEPS } from "./journey"
 import type {
   Order,
   OrderConflict,
   OrderLine,
   SlotKey,
 } from "./types"
+
+/** Canonical display order of search slots — from what defines the search to what tilts it. */
+export const SLOT_ORDER: readonly SlotKey[] = [
+  "target_role_titles",
+  "target_locations",
+  "deal_breakers",
+  "lean",
+]
 
 export interface StepGroup {
   copy: (typeof SLOT_COPY)[SlotKey]
@@ -80,11 +87,9 @@ export function factsFrom(order: Order): OrderLine[] {
   return order.lines.filter((l) => l.status === "kept" && ids.has(l.id))
 }
 
-/** Every slot in STEP order — which is also the order running from the thing
- *  that DEFINES the search to the thing that only colours it. `journey.ts` is
- *  the single owner of that sequence. */
+/** Every slot in canonical order — from what DEFINES the search to what tilts it. */
 export function groupsInStepOrder(groups: Map<SlotKey, StepGroup>): StepGroup[] {
-  return STEPS.flatMap((step) => step.slots).flatMap((key) => {
+  return SLOT_ORDER.flatMap((key) => {
     const group = groups.get(key)
     return group ? [group] : []
   })

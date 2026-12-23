@@ -156,9 +156,15 @@ def split_lean(updates: dict[str, Any]) -> tuple[dict[str, Any], list[str] | Non
     return updates, [str(v).strip() for v in lean if str(v).strip()]
 
 
-def apply(users_repo: UsersRepository, user_id: str, patch: dict[str, Any]) -> dict[str, Any] | None:
+def apply(
+    users_repo: UsersRepository,
+    user_id: str,
+    patch: dict[str, Any],
+    *,
+    sync_order: bool = True,
+) -> dict[str, Any] | None:
     """Derive, route the lean, write the snapshot + projection, return the profile."""
-    return commit(users_repo, user_id, patch).profile
+    return commit(users_repo, user_id, patch, sync_order=sync_order).profile
 
 
 class TargetCommit:
@@ -224,7 +230,13 @@ _PILE_INVALIDATION_KEYS = _TITLE_FILTER_KEYS | frozenset(
 )
 
 
-def commit(users_repo: UsersRepository, user_id: str, patch: dict[str, Any]) -> TargetCommit:
+def commit(
+    users_repo: UsersRepository,
+    user_id: str,
+    patch: dict[str, Any],
+    *,
+    sync_order: bool = True,
+) -> TargetCommit:
     """The only direction write. Snapshot first-class; profile is the projection."""
     before = users_repo.get_profile(user_id) or {}
     updates, lean = split_lean(patch)
@@ -241,6 +253,15 @@ def commit(users_repo: UsersRepository, user_id: str, patch: dict[str, Any]) -> 
         direction_changed = bool(users_repo.update_profile(user_id, updates))
     profile = users_repo.get_profile(user_id)
     record_from_profile(user_id, profile or {})
+    if direction_changed and sync_order:
+        db = getattr(users_repo, "_db", None)
+        if db is not None:
+            try:
+                from app.services.preflight.repository import OrderRepository
+
+                OrderRepository(db).sync_from_profile_patch(user_id, updates)
+            except Exception as exc:  # noqa: BLE001 — Order reconciliation never blocks profile save
+                logger.warning("metric targeting.order_sync_failed reason=%s", exc.__class__.__name__)
     if direction_changed and (_PILE_INVALIDATION_KEYS & set(updates)):
         try:
             from app.services.matching import pile

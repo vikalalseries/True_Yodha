@@ -330,3 +330,91 @@ def merge_imports(order: Order, candidates: list[OrderLine]) -> Order:
 
 def _norm_key(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", text.strip().lower())
+
+
+def _clean_statement(text: str, *, strip_no: bool = False) -> str:
+    cleaned = " ".join(str(text or "").split()).rstrip(".")
+    if strip_no:
+        cleaned = re.sub(r"^no\s+", "", cleaned, flags=re.I).strip()
+    return cleaned
+
+
+_PROFILE_SYNC_SPECS: tuple[tuple[str, LineKind, bool], ...] = (
+    ("target_role_titles", "role", False),
+    ("target_locations", "location", False),
+    ("deal_breakers", "wont_take", True),
+)
+
+
+def reconcile_from_profile_patch(
+    order: Order,
+    patch: dict[str, Any],
+    *,
+    now: str | None = None,
+) -> Order:
+    """Reconcile stored Order lines with an external targeting write (e.g.
+    `POST /mentor/commit` or Settings) so `MYRO SEARCH` and `user_profiles`
+    never disagree.
+
+    For each targeting key present in `patch`:
+    - Existing `kept` lines of that kind are replaced by the patch's values
+      (preserving `role_family` when a role title matches an existing line).
+    - Existing `dropped` tombstones stay intact unless re-added by the patch.
+    - Existing `unanswered` guesses that duplicate a newly-kept line are dropped
+      so the modal never asks about a statement the user just confirmed.
+    - Kinds absent from `patch` are untouched.
+    """
+    present = [(key, kind, strip_no) for key, kind, strip_no in _PROFILE_SYNC_SPECS if key in patch]
+    if not present:
+        return order
+
+    touched_kinds = {kind for _, kind, _ in present}
+    # Preserve corpus role_family when a kept role title survives the patch.
+    family_by_role: dict[str, str] = {
+        _norm_key(line.text): line.role_family
+        for line in order.lines
+        if line.kind == "role" and line.role_family
+    }
+
+    new_kept_by_kind: dict[LineKind, list[OrderLine]] = {}
+    new_stamps: set[tuple[LineKind, str]] = set()
+    for key, kind, strip_no in present:
+        raw_values = patch.get(key)
+        values = raw_values if isinstance(raw_values, list) else []
+        built: list[OrderLine] = []
+        seen: set[str] = set()
+        for raw in values:
+            text = _clean_statement(raw, strip_no=strip_no)
+            norm = _norm_key(text)
+            if not norm or norm in seen:
+                continue
+            seen.add(norm)
+            new_stamps.add((kind, norm))
+            built.append(
+                OrderLine(
+                    id=new_id(),
+                    kind=kind,
+                    text=text,
+                    source="user_said",
+                    origin="preflight",
+                    status="kept",
+                    answered_at=now,
+                    role_family=family_by_role.get(norm) if kind == "role" else None,
+                )
+            )
+        new_kept_by_kind[kind] = built
+
+    survivors: list[OrderLine] = []
+    for line in order.lines:
+        stamp = (line.kind, _norm_key(line.text))
+        if line.kind in touched_kinds and line.status == "kept":
+            continue
+        if stamp in new_stamps:
+            continue
+        survivors.append(line)
+
+    appended = [line for _, kind, _ in present for line in new_kept_by_kind[kind]]
+    next_lines = [*survivors, *appended]
+    if next_lines == order.lines:
+        return order
+    return replace(order, lines=next_lines)

@@ -27,7 +27,7 @@ async def test_the_first_press_on_a_job_opens_its_pass(wallet) -> None:
 
 async def test_every_other_press_on_that_job_rides_the_pass(wallet) -> None:
     await _press("u1", "cv_weave", "j1")
-    for action in ("rewrite_bullet", "reach_pack", "filing_answers", "prep_brief", "mentor_chat", "project_rewrite"):
+    for action in ("rewrite_bullet", "reach_pack", "filing_answers", "prep_brief", "project_rewrite"):
         settled = await _press("u1", action, "j1")
         assert settled.coins == 0 and settled.balance is None, action
     assert len(wallet.charges) == 1
@@ -75,9 +75,9 @@ async def test_a_free_first_pass_still_ends_at_the_limit(wallet) -> None:
     """One cleared post is not a door to unlimited free AI."""
     wallet.first_pass_free.add(("u1", "j1"))
     for _ in range(JOB_PASS_PRESSES):
-        await _press("u1", "mentor_chat", "j1")
+        await _press("u1", "prep_brief", "j1")
     assert wallet.charges == []
-    assert (await _press("u1", "mentor_chat", "j1")).coins == JOB_PASS_COINS
+    assert (await _press("u1", "prep_brief", "j1")).coins == JOB_PASS_COINS
 
 
 async def test_a_failed_write_after_the_opening_press_refunds_the_pass(wallet) -> None:

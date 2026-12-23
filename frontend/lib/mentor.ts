@@ -29,14 +29,18 @@ export interface MentorToday {
   last_time?: { fix: string } | null
 }
 
-/** A button under an answer. `practise` and `open` act here; the rest change something in Myro. */
+/** A button under an answer. `practise`, `open`, and `run_search` act here; the rest change something in Myro. */
 export type MentorCard =
   | { kind: "practise"; title: string }
   | { kind: "open"; title: string; href: string }
+  | { kind: "run_search"; title: string }
   | { kind: "save_job"; title: string; job_id: string }
   | { kind: "follow_company"; title: string; company: string }
   | { kind: "remember"; title: string; fact: string }
   | { kind: "save_story"; title: string; job_id: string | null; requirement: string; answer?: string }
+  | { kind: "update_targets"; title: string; payload: Record<string, unknown> }
+  | { kind: "manage_track"; title: string; payload: Record<string, unknown> }
+  | { kind: "edit_master_cv"; title: string; payload: Record<string, unknown> }
 
 export interface MentorReview {
   marks: Record<MentorMark, 0 | 1 | 2>

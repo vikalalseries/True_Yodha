@@ -2080,7 +2080,7 @@ words for one thing is how that stops being true.
 
 | Term | Definition | Aliases to avoid |
 |------|------------|------------------|
-| **Order** | The whole targeting record Myro runs on. One per user, `preflight_orders`. | brief, manifest, draft, targeting |
+| **Order** | The whole targeting record Myro runs on. One per user, `preflight_orders`, automatically reconciled by `targeting_write.commit` (`OrderRepository.sync_from_profile_patch`) whenever targets change via `POST /mentor/commit`, Settings, or Onboarding so `MYRO SEARCH` and `user_profiles` never drift. Conversational `"Something off?"` adjustments hand off straight to `MentorPanel` (`career-agent`). | brief, manifest, draft, targeting |
 | **Line** | One atomic statement in the Order. Everything is a Line: a role, the location, a won't-take, a lean. | row, chip, field, filter |
 | **Guess** | A Line Myro proposed (from memory notes or the CV) that the user has not answered yet. **Code only** — in visible copy this is *Myro inferred*, matching the Source chip on every such row. A header reading "Myro guessed these" over rows chipped "Myro inferred" is the screen contradicting itself. | suggestion, prefill, inference; "guessed" in any user-facing string |
 | **Source** | Where a Line came from: `you said this` · `Myro inferred` · `from your CV` · `your words, just now`. Always rendered; never inferred by the reader. | provenance chip, origin (that is a separate field) |

@@ -111,10 +111,6 @@ AI_PRICES: dict[str, AIPrice] = {
     "project_rewrite": AIPrice(routes=("POST /cv/reservoir/project",), job_pass="press"),
     # On a job's pass, only when the writer drafted an answer; profile answers are free.
     "filing_answers": AIPrice(routes=("POST /jobs/{job_id}/filing/answers",), job_pass="press"),
-    # Myro Search's free-text utterance (`/preflight/proposals`) rides the Mentor press
-    # price once the flat Match Run charge is gone (#68 P4). `POST /mentor/converse`
-    # retired 2026-12-24 once conversation moved to `career-agent`.
-    "mentor_chat": AIPrice(routes=("POST /preflight/proposals",), coins=50, job_pass="press"),
     # Charged only when a new canvas is written; a skipped refresh is free.
     "persona_refresh": AIPrice(routes=("POST /memory/persona/refresh",), coins=50),
     # Direction's proposal: one read per uploaded CV version, cached; priced with the upload.

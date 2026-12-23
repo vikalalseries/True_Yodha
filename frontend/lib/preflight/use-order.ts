@@ -25,7 +25,7 @@ import {
   optimisticRewordPatch,
   patchOrderLine,
 } from "./order-controller"
-import type { LineKind, LineStatus, Order, OrderEffect, OrderState } from "./types"
+import type { LineKind, LineStatus, Order, OrderState } from "./types"
 
 export const preflightKeys = {
   order: () => ["preflight", "order"] as const,
@@ -155,11 +155,6 @@ export function useOrderMutations(token: string | null) {
     reword.mutate({ lineId, text, seq: sequencer.issue() })
   }
 
-  const setSaid = useMutation({
-    mutationFn: (said: string) => preflight.setSaid(token!, said),
-    onSuccess: (next) => mergeState(client, next),
-  })
-
   const addLine = useMutation({
     mutationFn: (input: {
       kind: LineKind
@@ -171,20 +166,12 @@ export function useOrderMutations(token: string | null) {
     onSuccess: (next) => mergeState(client, next),
   })
 
-  const apply = useMutation({
-    mutationFn: ({ effects, origin }: { effects: OrderEffect[]; origin?: "preflight" | "market" }) =>
-      // Defaulted to "market" while the bottom-sheet was the other caller.
-      // There is one door now, so an unstated origin is this one.
-      preflight.apply(token!, effects, origin ?? "preflight"),
-    onSuccess: (next) => mergeState(client, next),
-  })
-
   const undo = useMutation({
     mutationFn: (entryId: string) => preflight.undo(token!, entryId),
     onSuccess: (next) => mergeState(client, next),
   })
 
-  return { answerLine, rewordLine, setSaid, addLine, apply, undo, answer, reword }
+  return { answerLine, rewordLine, addLine, undo, answer, reword }
 }
 
 /** After a run the order is stamped and the guesses are settled — both surfaces

@@ -3,6 +3,7 @@ import { create } from "zustand"
 import { ApiError } from "@/lib/api-error"
 import { dataKeys } from "@/lib/domain-data"
 import { formatDate } from "@/lib/format"
+import { trackKeys } from "@/lib/hooks/use-tracks"
 import {
   jobInView,
   mentor,
@@ -11,6 +12,7 @@ import {
   type MentorQuestion,
   type MentorReview,
 } from "@/lib/mentor"
+import { preflightKeys } from "@/lib/preflight/use-order"
 import { queryClient } from "@/lib/query-client"
 
 /**
@@ -41,6 +43,8 @@ interface MentorState {
   draft: string
   setDraft: (draft: string) => void
   toggle: (token: string, firstName: string | null) => void
+  /** Open the Mentor panel and immediately send a seeded prompt (e.g. from MYRO SEARCH "Something off?"). */
+  openWithPrompt: (token: string, firstName: string | null, prompt: string) => Promise<void>
   close: () => void
   send: (token: string, text: string) => Promise<void>
   pickUp: (question: MentorQuestion | null) => void
@@ -127,6 +131,21 @@ export const useMentorStore = create<MentorState>((set, get) => {
       if (first || (onScreen && onScreen !== askedFor && !get().answering)) void get().nextQuestion(token, false)
     },
 
+    openWithPrompt: async (token, firstName, prompt) => {
+      const person = personOf(token)
+      if (person !== owner) {
+        owner = person
+        askedFor = null
+        set(EMPTY)
+      }
+      set({ open: true, answering: null })
+      if (get().entries.length === 0) {
+        const hello = firstName ? `Hi ${firstName}.` : "Hi."
+        say({ kind: "said", who: "mentor", text: `${hello} Ask me about your jobs, your CV or an interview.` })
+      }
+      await get().send(token, prompt)
+    },
+
     close: () => set({ open: false }),
 
     setDraft: (draft) => set({ draft }),
@@ -188,11 +207,36 @@ export const useMentorStore = create<MentorState>((set, get) => {
   }
 })
 
+/** Query keys that must refetch after a confirmed Mentor card lands. */
+export function refreshKeysFor(kind: MentorCard["kind"]): readonly (readonly string[])[] {
+  if (kind === "remember") return [["userMemory"], preflightKeys.order()]
+  if (kind === "follow_company") return [["followedCompanies"], dataKeys.jobs(), ["jobFeed"]]
+  if (kind === "update_targets") {
+    return [
+      preflightKeys.order(),
+      preflightKeys.price(),
+      dataKeys.profile(),
+      trackKeys.all(),
+      dataKeys.jobs(),
+      ["jobFeed"],
+    ]
+  }
+  if (kind === "manage_track") return [trackKeys.all(), dataKeys.jobs(), ["jobFeed"]]
+  if (kind === "edit_master_cv") {
+    return [
+      ["cvVersions"],
+      ["cvStructured"],
+      ["userMemory"],
+      ["careerReservoirProfile"],
+      ["personaCanvas"],
+      dataKeys.profile(),
+    ]
+  }
+  return [dataKeys.prepLadder(), dataKeys.applications(), ["jd-coverage"], ["prep-rehearsal"]]
+}
+
 /** What a change made here has to be read again elsewhere. */
 export async function refresh(kind: MentorCard["kind"]): Promise<void> {
-  const keys: readonly (readonly string[])[] =
-    kind === "remember" ? [["userMemory"]]
-    : kind === "follow_company" ? [["followedCompanies"]]
-    : [dataKeys.prepLadder(), dataKeys.applications(), ["jd-coverage"], ["prep-rehearsal"]]
+  const keys = refreshKeysFor(kind)
   await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey: [...queryKey] })))
 }

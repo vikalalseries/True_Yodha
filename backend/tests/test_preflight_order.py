@@ -7,11 +7,9 @@ because the surface promises it in writing on the review screen.
 """
 from __future__ import annotations
 
-import pytest
-
 from app.services.matching.targeting import MemoryFact, TargetingBrief
 from app.services.preflight import lines as ops
-from app.services.preflight import memory_import, payload, proposals
+from app.services.preflight import memory_import, payload
 from tests.supabase_fake import InMemorySupabase
 
 NOW = "2026-08-16T00:00:00+00:00"
@@ -224,37 +222,56 @@ def test_import_dedupes_the_same_statement_across_kinds():
     assert ("lean", "Prefers corporate functions") in texts
 
 
-# ── proposals ────────────────────────────────────────────────────────────────
+# ── profile-to-order reconciliation (one targeting truth) ───────────────────
 
 
-def test_a_topic_proposes_a_diff_against_the_saved_order():
-    order = ops.Order(lines=[line(kind="wont_take", text="Senior management roles", status="kept")])
-    proposal = proposals.from_topic("the level", order)
-    ops_taken = {(e.op, e.kind) for e in proposal.effects}
-    assert ("drop", None) in ops_taken, "the level topic must strike the line capping it"
-    assert ("add", "lean") in ops_taken
-    assert proposal.costly is True, "widening needs a fresh scan"
+def test_reconcile_replaces_kept_lines_and_preserves_role_family_and_tombstones():
+    """When Mentor or Settings updates target_role_titles / target_locations /
+    deal_breakers, an existing stored Order reconciles in place so MYRO SEARCH
+    and user_profiles never disagree."""
+    order = ops.Order(
+        lines=[
+            line(id="r1", kind="role", text="Supply Chain Manager", status="kept", role_family="Operations"),
+            line(id="r2", kind="role", text="Account Management", status="kept", role_family="Sales"),
+            line(id="l1", kind="location", text="Delhi", status="kept"),
+            line(id="w1", kind="wont_take", text="Night shifts", status="dropped"),
+            line(id="g1", kind="location", text="Mumbai", status="unanswered"),
+            line(id="ln1", kind="lean", text="Consumer goods", status="kept"),
+        ]
+    )
+    reconciled = ops.reconcile_from_profile_patch(
+        order,
+        {
+            "target_role_titles": ["Supply Chain Manager", "Program Manager"],
+            "target_locations": ["Mumbai", "Bengaluru"],
+            "deal_breakers": ["No agency roles"],
+        },
+        now=NOW,
+    )
+    kept_roles = [x for x in reconciled.lines if x.kind == "role" and x.status == "kept"]
+    assert [x.text for x in kept_roles] == ["Supply Chain Manager", "Program Manager"]
+    assert kept_roles[0].role_family == "Operations"
+    assert [x.text for x in reconciled.lines if x.kind == "location" and x.status == "kept"] == [
+        "Mumbai", "Bengaluru",
+    ]
+    assert [x.text for x in reconciled.lines if x.kind == "wont_take" and x.status == "kept"] == [
+        "agency roles",
+    ]
+    # Tombstones and untouched slots survive; duplicate unanswered guess dropped.
+    assert any(x.id == "w1" and x.status == "dropped" for x in reconciled.lines)
+    assert any(x.id == "ln1" and x.status == "kept" for x in reconciled.lines)
+    assert not any(x.id == "g1" for x in reconciled.lines)
 
 
-def test_a_topic_with_nothing_to_strike_does_not_quote_a_re_run_cost():
-    # Charging for a scan that isn't happening is how a "free" promise and a
-    # debit end up on the same screen.
-    proposal = proposals.from_topic("the level", ops.Order())
-    assert proposal.costly is False
-    assert all(e.op == "add" for e in proposal.effects)
+def test_sync_from_profile_patch_is_noop_without_existing_order_and_updates_when_present():
+    repo = _write_path_repo()
+    assert repo.sync_from_profile_patch("u1", {"target_locations": ["Mumbai"]}) is None
+    assert repo._db.tables.get("preflight_orders", []) == []
 
-
-def test_narrowing_topics_are_free():
-    for topic in ("the work", "the place", "the pay"):
-        assert proposals.from_topic(topic, ops.Order()).costly is False
-
-
-
-
-def test_a_proposal_already_on_the_order_is_not_proposed_back():
-    order = ops.Order(lines=[line(kind="location", text="Bengaluru", status="kept")])
-    built = proposals.from_utterance({"locations": ["Bengaluru"]}, order)
-    assert built == []
+    repo.mutate("u1", lambda o: replace_lines(o, [line(id="l1", kind="location", text="Delhi", status="kept")]))
+    updated = repo.sync_from_profile_patch("u1", {"target_locations": ["Mumbai", "Bengaluru"]})
+    assert updated is not None
+    assert [x.text for x in updated.kept() if x.kind == "location"] == ["Mumbai", "Bengaluru"]
 
 
 def test_a_lean_rewrite_is_two_round_trips_not_two_per_lean():
@@ -293,27 +310,6 @@ def test_a_lean_rewrite_is_two_round_trips_not_two_per_lean():
 
     assert calls == ["delete_many:19", "add_many:3"]
     assert "delete" not in calls and "add" not in calls
-
-
-def test_the_gate_extracts_it_does_not_interview():
-    # The interview prompt asks one question per reply. That question has no
-    # yes/no on this screen, so it cannot be closed. extract=True is the switch.
-    from pathlib import Path
-
-    src = (Path(__file__).resolve().parents[1] / "app/routers/preflight.py").read_text()
-    assert "extract=True" in src
-
-
-def test_an_utterance_yields_one_proposal_per_field():
-    built = proposals.from_utterance(
-        {"locations": ["Remote-first roles, anywhere in India"],
-         "deal_breakers": ["No people-management roles"],
-         "seniority": "Senior IC tracks"},
-        ops.Order(),
-    )
-    assert [p.eyebrow for p in built] == ["LOCATION", "WON'T TAKE", "DRAWN TO"]
-    # Stored bare — "Skip No people-management roles" is the bug this prevents.
-    assert built[1].value == "people-management roles"
 
 
 # ── how many questions a screen may ask ──────────────────────────────────────
@@ -373,95 +369,6 @@ def test_capping_does_not_reshuffle_what_survives():
     brief = _brief([("constraint", f"no thing {i}") for i in range(10)])
     texts = [g.text for g in memory_import.guesses_from(brief) if g.kind == "wont_take"]
     assert texts == sorted(texts, key=lambda t: int(t.split()[-1]))
-
-
-# ── a second search ──────────────────────────────────────────────────────────
-
-_TWO_SEARCHES = {
-    "add_roles": ["Consulting"],
-    "second_search": {"label": "Marketing", "role_titles": ["Product Marketing Manager"]},
-}
-
-
-def test_a_volunteered_goal_is_not_turned_into_a_slot():
-    """Yes on a goal proposal used to write the column. The slot is gone, so
-    the diff's career_goal and superpower are not questions. The role still is."""
-    built = proposals.from_utterance(
-        {
-            "career_goal": "Staff engineer",
-            "superpower": "debugging",
-            "add_roles": ["AE"],
-        },
-        ops.Order(),
-    )
-    assert [p.eyebrow for p in built] == ["THE WORK"]
-
-
-def test_a_second_search_is_never_proposed_behind_a_shut_gate():
-    """`can_open` is false until the user has a baseline CV.
-    Proposing something the server will 409 is worse than not offering it — the
-    user says yes and Myro appears to change its mind."""
-    built = proposals.from_utterance(_TWO_SEARCHES, ops.Order(), can_open_track=False)
-    assert all(p.eyebrow != "A SECOND SEARCH" for p in built)
-    # …and the FIRST search is still proposed. A shut track gate must not
-    # swallow the roles they actually named.
-    assert [p.eyebrow for p in built] == ["THE WORK"]
-
-
-def test_a_second_search_is_one_question_carrying_its_own_titles():
-    built = proposals.from_utterance(_TWO_SEARCHES, ops.Order(), can_open_track=True)
-    track = next(p for p in built if p.eyebrow == "A SECOND SEARCH")
-    assert track.value == "Marketing"
-    assert len(track.effects) == 1, "one question, not a form"
-    effect = track.effects[0]
-    assert effect.op == "open_track"
-    assert effect.role_titles == ["Product Marketing Manager"]
-    # Opening it scores nothing on its own — it runs on its own quota next time.
-    assert track.costly is False
-
-
-def test_open_track_carries_titles_through_the_wire_shape():
-    built = proposals.from_utterance(_TWO_SEARCHES, ops.Order(), can_open_track=True)
-    effect = next(p for p in built if p.eyebrow == "A SECOND SEARCH").effects[0].to_dict()
-    assert effect["role_titles"] == ["Product Marketing Manager"]
-    assert effect["kind"] is None, "a track is not a line kind"
-
-
-def test_apply_ignores_an_open_track_effect_by_construction():
-    """A track is created by `POST /tracks`, never by the order's apply loop.
-    If one ever reaches apply it must be inert rather than half-applied — the
-    loop acts on add and drop only."""
-    from pathlib import Path
-
-    src = (Path(__file__).resolve().parents[1] / "app/routers/preflight.py").read_text()
-    # The apply-EFFECTS loop specifically — the file has more than one local
-    # `apply`, and the others act on a single line id.
-    body = src[src.index("for effect in body.effects:"):]
-    body = body[: body.index("return _mutated")]
-    assert 'effect.op == "drop"' in body
-    assert 'effect.op == "add"' in body
-    assert "open_track" not in body
-
-
-def test_the_extract_prompt_says_when_two_searches_are_one():
-    """88 of 106 users with a target set exactly ONE role title, and most of the
-    18 who set more said one intent several ways. The prompt has to lean that
-    way or every "Software Engineer / Full Stack" utterance opens a track."""
-    from app.services.intent_chat_service import EXTRACT_TASK
-
-    assert "second_search" in EXTRACT_TASK
-    assert "When in doubt it is one search." in EXTRACT_TASK
-
-
-def test_a_second_search_needs_both_a_label_and_titles():
-    from app.services.intent_chat_service import _second_search
-
-    assert _second_search({"label": "Marketing", "role_titles": []}) is None
-    assert _second_search({"label": "", "role_titles": ["PMM"]}) is None
-    assert _second_search("Marketing") is None
-    assert _second_search({"label": " Marketing ", "role_titles": [" PMM ", ""]}) == {
-        "label": "Marketing", "role_titles": ["PMM"],
-    }
 
 
 # ── concurrent writes ────────────────────────────────────────────────────────
@@ -542,21 +449,6 @@ def test_a_recent_run_is_reported_instead_of_charged_again():
         datetime.now(timezone.utc) - timedelta(seconds=600)
     ).isoformat()
     assert repo.recent_run("u1", within_seconds=90) is None
-
-
-
-def test_apply_accepts_a_full_proposal_screen() -> None:
-    """The screen sends every accepted proposal's effects in one body. Cap 6
-    was the slot-arity constant and 422'd a real yes-to-all (2026-08-18)."""
-    from pydantic import ValidationError
-
-    from app.routers.preflight import ApplyRequest
-
-    effect = {"op": "add", "kind": "wont_take", "text": "x", "label": "new line · won't take"}
-    ApplyRequest(effects=[effect] * 7, origin="preflight")
-    ApplyRequest(effects=[effect] * 32, origin="preflight")
-    with pytest.raises(ValidationError):
-        ApplyRequest(effects=[effect] * 33, origin="preflight")
 
 
 # ── the twin ─────────────────────────────────────────────────────────────────

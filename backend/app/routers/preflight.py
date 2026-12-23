@@ -16,22 +16,17 @@ import logging
 from collections.abc import Callable
 from typing import Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-from app.database import get_supabase_admin
 from app.deps import Principal, get_principal
-from app.repositories.cv import CVVersionsRepository
-from app.repositories.job_tracks import JobTracksRepository
 from app.repositories.jobs import JobsRepository, get_token_jobs_repository
 from app.repositories.users import UsersRepository, get_token_users_repository
-from app.services import job_tracks, mentor, mentor_learn, new_inventory, press, targeting_write
+from app.services import new_inventory, targeting_write
 from app.services.job_refresh import JobRefresh
-from app.services.llm_provider import LLMProvider, get_click_provider
 from app.services.preflight import lines as line_ops
 from app.services.preflight import payload as ops_payload
-from app.services.preflight import proposals as proposal_engine
 from app.services.preflight.repository import OrderRepository, get_order_repository, now_iso
 
 from app.services.job_projection import last_monday
@@ -153,34 +148,6 @@ class PriceOut(BaseModel):
     new_jobs_count: int
 
 
-class EffectOut(BaseModel):
-    #: `open_track` opens a SECOND SEARCH rather than editing this order. The
-    #: apply loop below acts on "add" and "drop" only, so one arriving here is
-    #: a no-op by construction; the client routes it to `POST /tracks`, which
-    #: re-checks the gate at write time.
-    op: Literal["add", "drop", "open_track"]
-    kind: str | None = None
-    text: str = ""
-    line_id: str | None = None
-    label: str = ""
-    #: `open_track` only — the words the second search runs on.
-    role_titles: list[str] | None = None
-
-
-class ProposalOut(BaseModel):
-    id: str
-    eyebrow: str
-    value: str
-    why: str
-    effects: list[EffectOut]
-    costly: bool = False
-
-
-class ProposalsOut(BaseModel):
-    reply: str | None = None
-    proposals: list[ProposalOut]
-
-
 class PatchLineRequest(BaseModel):
     status: Literal["kept", "dropped", "unanswered"] | None = None
     text: str | None = Field(default=None, max_length=240)
@@ -199,34 +166,8 @@ class AddLineRequest(BaseModel):
     role_family: str | None = Field(default=None, max_length=200)
 
 
-class SaidRequest(BaseModel):
-    said: str = Field(min_length=1, max_length=600)
-
-
 class UndoRequest(BaseModel):
     entry_id: str
-
-
-class ProposalsRequest(BaseModel):
-    """One of two. A `topic` is a named chip, answered off the deterministic
-    table with no LLM turn; an `utterance` is a sentence, which needs the
-    mentor to work out what it is about.
-
-    There was a third — `free_text`, the market sheet's composer, which routed a
-    sentence to a topic by regex and otherwise stored it verbatim. Deleting the
-    sheet left the say band's pad as the only composer, and that one goes
-    through the mentor, which reads the sentence properly instead of pattern-
-    matching four keywords at it."""
-
-    utterance: str | None = Field(default=None, max_length=2000)
-    topic: str | None = None
-
-
-class ApplyRequest(BaseModel):
-    # One yes per proposal, all accepted in one apply. The old cap of 6 was
-    # the slot-arity constant and 422'd a real screen (2026-08-18).
-    effects: list[EffectOut] = Field(min_length=1, max_length=32)
-    origin: Literal["preflight", "market"] = "market"
 
 
 class RunOut(BaseModel):
@@ -318,17 +259,6 @@ def get_price(
 # ── write ────────────────────────────────────────────────────────────────────
 
 
-@router.put("/order/said", response_model=OrderState)
-def set_said(
-    body: SaidRequest,
-    principal: Principal = Depends(get_principal),
-    orders: OrderRepository = Depends(get_order_repository),
-) -> OrderState:
-    """Screen 1's one question. The user's own words, stored verbatim — sentence
-    one of the brief is built from this and never rewritten."""
-    return _mutated(orders, principal.id, lambda o: line_ops.replace_said(o, body.said))
-
-
 @router.patch("/order/lines/{line_id}", response_model=OrderState)
 def patch_line(
     line_id: str,
@@ -389,104 +319,6 @@ def undo_entry(
     """Reverse one logged change. Restores the line's PRIOR state whole — a line
     the user had merely not answered goes back to unanswered, not to dropped."""
     return _mutated(orders, principal.id, lambda o: line_ops.undo(o, body.entry_id))
-
-
-@router.post("/order/apply", response_model=OrderState)
-def apply_effects(
-    body: ApplyRequest,
-    principal: Principal = Depends(get_principal),
-    orders: OrderRepository = Depends(get_order_repository),
-) -> OrderState:
-    """Accept a proposal. The effects the client sends back are the ones it
-    showed the user, so what they saw is what lands."""
-    now = now_iso()
-
-    def apply(order: line_ops.Order) -> line_ops.Order:
-        for effect in body.effects:
-            if effect.op == "drop" and effect.line_id:
-                order, _ = line_ops.drop(order, effect.line_id, now=now)
-            elif effect.op == "add" and effect.kind and effect.text:
-                order, _ = line_ops.add(
-                    order,
-                    kind=effect.kind,  # type: ignore[arg-type]
-                    text=effect.text,
-                    source="user_said",
-                    source_note="your words, just now",
-                    origin=body.origin,
-                    status="kept",
-                )
-        return order
-
-    return _mutated(orders, principal.id, apply)
-
-
-# ── propose ──────────────────────────────────────────────────────────────────
-
-
-@router.post("/proposals", response_model=ProposalsOut)
-async def make_proposals(
-    body: ProposalsRequest,
-    background_tasks: BackgroundTasks,
-    principal: Principal = Depends(get_principal),
-    orders: OrderRepository = Depends(get_order_repository),
-    provider: LLMProvider = Depends(get_click_provider),
-) -> ProposalsOut:
-    """Turn what the user said into changes they can answer one at a time.
-
-    Proposes only. Nothing here touches the order — `/order/apply` does, and
-    only after the user has seen the diff.
-    """
-    order = orders.load_stored(principal.id)
-
-    if body.topic:
-        proposal = proposal_engine.from_topic(body.topic, order)
-        return ProposalsOut(proposals=[ProposalOut(**proposal.to_dict())] if proposal else [])
-
-    if not body.utterance:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Say something first.")
-
-    # One voice, one seam — the mentor reads the free text; it never decides
-    # what happens to the order. extract=True: this screen already asked the
-    # one question. Interviewing here puts a question in a bubble with no yes/no.
-    # From #68 P4, once Match Run's flat charge is gone, this Mentor turn uses
-    # the shared Mentor press price (charged only when the model answered).
-    ticket = await press.admit(principal.id, "mentor_chat")
-    turn = await mentor.converse(
-        get_supabase_admin(), principal.id, "job_intent",
-        [{"role": "user", "content": body.utterance}], provider,
-        extract=True,
-    )
-    if turn.answered:
-        await press.settle(ticket)
-    # Best-effort, off the reply path: the turn is the user's own words about the
-    # work they want, and the distiller feeds it back as memory next time.
-    background_tasks.add_task(mentor_learn.learn_from_turn, principal.id, body.utterance, "job_intent")
-
-    built = proposal_engine.from_utterance(
-        turn.proposals, order, can_open_track=_can_open_track(principal.id)
-    )
-    return ProposalsOut(reply=turn.reply, proposals=[ProposalOut(**p.to_dict()) for p in built])
-
-
-def _can_open_track(user_id: str) -> bool:
-    """May this user open a second search right now?
-
-    Read-only, and fail-soft: if the gate cannot be read, the answer is NO. A
-    proposal offered on a broken read is one the user accepts and the create
-    then 409s, which reads as Myro changing its mind.
-    """
-    try:
-        db = get_supabase_admin()
-        tracks_repo = JobTracksRepository(db)
-        profile = UsersRepository(db).get_profile(user_id) or {}
-        existing = job_tracks.tracks_for(tracks_repo, user_id, profile)
-        allowed, _reason = job_tracks.can_open_another(
-            existing, has_baseline_cv=CVVersionsRepository(db).has_baseline(user_id)
-        )
-        return allowed
-    except Exception:  # noqa: BLE001 - a gate that cannot be read is a shut gate
-        logger.info("metric preflight.track_gate_unreadable user=%s", user_id)
-        return False
 
 
 # ── run ──────────────────────────────────────────────────────────────────────
@@ -556,7 +388,9 @@ async def run_order(
             detail="Answer the open questions first — Myro can't run a slot two ways.",
         )
 
-    await run_in_threadpool(targeting_write.apply, users_repo, principal.id, resolved.spec)
+    await run_in_threadpool(
+        targeting_write.apply, users_repo, principal.id, resolved.spec, sync_order=False
+    )
 
     ticket = await JobRefresh.start(principal.id, repo, last_monday())
     # Stamped AFTER dispatch with the ticket it produced: a run recorded before

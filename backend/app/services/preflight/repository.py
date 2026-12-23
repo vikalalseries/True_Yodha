@@ -26,7 +26,7 @@ from app.deps import get_user_db
 from app.repositories.users import UsersRepository
 from app.services.matching import targeting
 from app.services.preflight import memory_import
-from app.services.preflight.lines import Order, merge_imports
+from app.services.preflight.lines import Order, merge_imports, reconcile_from_profile_patch
 
 _TABLE = "preflight_orders"
 
@@ -196,6 +196,18 @@ class OrderRepository:
             if not (result.data or []):
                 return None
         return replace(order, updated_at=stamp)
+
+    def sync_from_profile_patch(self, user_id: str, patch: dict[str, Any]) -> Order | None:
+        """Keep a stored Order reconciled with a profile target write (e.g.
+        `POST /mentor/commit` or Settings) so `MYRO SEARCH` never disagrees with
+        `user_profiles`. No-op when no Order row exists yet (`load_bundle` seeds
+        it fresh from the profile on first open)."""
+        if not any(k in patch for k in ("target_role_titles", "target_locations", "deal_breakers")):
+            return None
+        if self._row(user_id) is None:
+            return None
+        stamp = now_iso()
+        return self.mutate(user_id, lambda o: reconcile_from_profile_patch(o, patch, now=stamp))
 
     def recent_run(self, user_id: str, *, within_seconds: int) -> str | None:
         """The ticket this order started moments ago, if it is still that recent.

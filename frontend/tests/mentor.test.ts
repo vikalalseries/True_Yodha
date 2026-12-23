@@ -4,7 +4,7 @@ import test from "node:test"
 import { ApiError } from "../lib/api-error"
 import { jobInView, mentor, mentorConfigured } from "../lib/mentor"
 import { publicApiConnectOrigins } from "../lib/public-api"
-import { asMessages, type MentorEntry } from "../store/mentorStore"
+import { asMessages, refreshKeysFor, type MentorEntry } from "../store/mentorStore"
 
 const URL = "https://mentor.example"
 
@@ -86,4 +86,18 @@ test("the page may only reach Mentor when it has an address", () => {
   const api = "https://api.himyro.com"
   assert.deepEqual(publicApiConnectOrigins({ NEXT_PUBLIC_API_URL: api }), [api])
   assert.deepEqual(publicApiConnectOrigins({ NEXT_PUBLIC_API_URL: api, NEXT_PUBLIC_MENTOR_URL: URL }), [api, URL])
+})
+
+test("confirmed Mentor cards invalidate every surface whose state moved", () => {
+  const targetKeys = refreshKeysFor("update_targets").map((k) => k.join(":"))
+  assert.ok(targetKeys.includes("preflight:order"), "updating targets must refresh MYRO SEARCH Order")
+  assert.ok(targetKeys.includes("preflight:price"))
+  assert.ok(targetKeys.includes("tracks"))
+
+  const cvKeys = refreshKeysFor("edit_master_cv").map((k) => k.join(":"))
+  assert.ok(cvKeys.includes("cvVersions"))
+  assert.ok(cvKeys.includes("userMemory"))
+
+  const memKeys = refreshKeysFor("remember").map((k) => k.join(":"))
+  assert.ok(memKeys.includes("preflight:order"))
 })

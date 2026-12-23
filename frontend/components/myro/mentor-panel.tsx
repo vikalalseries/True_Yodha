@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button"
 import { formatDate } from "@/lib/format"
 import { mentor, mentorConfigured, type MentorCard, type MentorMark, type MentorReview, type MentorVerdict } from "@/lib/mentor"
 import { refresh, useMentorStore, type MentorEntry } from "@/store/mentorStore"
+import { openRefreshGate } from "@/store/refreshGateStore"
 import "./mentor-panel.css"
 
 const PANEL_ID = "myro-mentor"
@@ -217,6 +218,20 @@ function Card({ card, token }: { card: MentorCard; token: string }) {
 
   if (card.kind === "practise") {
     return <Button variant="neutral" size="sm" onClick={() => void nextQuestion(token, true)}>{card.title}</Button>
+  }
+  if (card.kind === "run_search") {
+    return (
+      <Button
+        variant="solid"
+        size="sm"
+        onClick={() => {
+          close()
+          openRefreshGate("review")
+        }}
+      >
+        {card.title}
+      </Button>
+    )
   }
   if (card.kind === "open") {
     // On a phone the panel covers the page it opens, so it steps aside.

@@ -19,7 +19,6 @@ import pytest
 from app.services import (
     cv_weave,
     gap_planner,
-    intent_chat_service,
     linkedin_draft,
     myro_voice,
     persona_synthesis,
@@ -27,12 +26,8 @@ from app.services import (
     reach_pack,
 )
 
-# Myro addressing the person about themselves. intent_chat_service speaks on two
-# surfaces — the disappointed-feed interview and the pre-flight extract — and
-# both are held to the contract, because either could grow a second character.
+# Myro addressing the person about themselves.
 SPEAKING = {
-    "intent_chat_service": intent_chat_service._SYSTEM,
-    "intent_chat_service.extract": intent_chat_service._EXTRACT_SYSTEM,
     "prep_brief": prep_brief._SYSTEM_PROMPT,
     "persona_synthesis": persona_synthesis._SYSTEM,
 }

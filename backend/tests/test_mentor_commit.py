@@ -160,7 +160,7 @@ def test_targets_go_through_the_one_targeting_write(world) -> None:
     assert applied == [{
         "target_role_titles": ["Supply Chain Manager"], "target_locations": ["Bengaluru"], "target_seniority": "senior",
     }]
-    assert result.applied and result.invalidated_scopes == ["profile", "market", "tracks"]
+    assert result.applied and result.invalidated_scopes == ["profile", "market", "tracks", "preflightOrder"]
 
 
 def test_new_roles_join_the_ones_they_already_have(world) -> None:
@@ -447,7 +447,7 @@ def test_commit_costs_no_coins_and_calls_no_model(client, monkeypatch) -> None:
         "kind": "update_targets", "title": "T", "payload": {"add_roles": ["Planner"]},
     }})
     assert response.status_code == 200
-    assert response.json()["applied"] is True and response.json()["invalidated_scopes"] == ["profile", "market", "tracks"]
+    assert response.json()["applied"] is True and response.json()["invalidated_scopes"] == ["profile", "market", "tracks", "preflightOrder"]
 
 
 def test_commit_answers_a_refused_card_with_its_reason(client) -> None:

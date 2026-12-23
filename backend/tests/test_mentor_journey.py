@@ -5,13 +5,12 @@ and no contact detail reaches the model.
 """
 from __future__ import annotations
 
-import asyncio
 from datetime import datetime, timezone
 from typing import Any
 
 import pytest
 
-from app.services import mentor, mentor_journey
+from app.services import mentor_journey
 from app.services.concurrent_reads import READ_CONTRACT_MAX_SECTIONS
 from tests.supabase_fake import InMemorySupabase
 
@@ -152,7 +151,8 @@ def _no_recall(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _journey_of(db: _Db, **kw: Any) -> dict[str, Any]:
-    return asyncio.run(mentor.context(db, USER, "hi", **kw))["journey"]
+    profile = db.tables["user_profiles"][0]
+    return mentor_journey.gather(db, USER, profile, **kw)
 
 
 def test_context_carries_followed_companies_tracks_and_the_cv_summary() -> None:
@@ -181,11 +181,6 @@ def test_one_dead_table_thins_the_journey_and_leaves_the_rest() -> None:
     assert journey["followed_companies"]["count"] == 2
     assert "freshness" not in journey, "a CV that could not be read is not a missing CV"
     assert journey["tracks"]["can_open_another"] is False
-
-
-def test_a_dead_profile_read_fails_the_turn_rather_than_charging_for_a_stranger() -> None:
-    with pytest.raises(RuntimeError):
-        asyncio.run(mentor.context(_db(dead=("user_profiles",)), USER, "hi"))
 
 
 def test_no_wave_is_wider_than_the_read_contract(monkeypatch) -> None:
