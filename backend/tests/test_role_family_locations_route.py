@@ -35,3 +35,54 @@ def test_route_is_registered_without_a_family_path_segment() -> None:
     paths = {route.path for route in router.routes}  # type: ignore[attr-defined]
     assert "/roles/family-locations" in paths
     assert not any("{family}" in path for path in paths)
+
+
+NOTICE_CAUSE_KEY = "slow_200:slow_read:app/repositories/role_families.py:list_locations"
+
+
+class _RpcCounter:
+    """The admin client, as far as the locations read reaches into it."""
+
+    def __init__(self) -> None:
+        self.calls: list[dict[str, object]] = []
+
+    def rpc(self, name: str, params: dict[str, object]) -> "_RpcCounter":
+        assert name == "list_role_family_locations"
+        self.calls.append(params)
+        return self
+
+    def execute(self) -> object:
+        from types import SimpleNamespace
+
+        return SimpleNamespace(data=[{"location": "Pune", "open_count": 41, "is_remote": False}])
+
+
+def test_the_pickers_opening_list_is_read_once_a_day_for_everyone(monkeypatch) -> None:
+    """Everyone choosing this family sees one list; the database builds it once."""
+    from fastapi.testclient import TestClient
+
+    import app.routers.roles as roles_router
+    from app.deps import Principal, get_principal
+    from app.main import app
+    from app.services import shared_cache
+    from app.services.background import debounce
+
+    db = _RpcCounter()
+    monkeypatch.setattr(roles_router, "get_supabase_admin", lambda: db)
+    shared_cache._LOCAL_CACHE.clear()
+    debounce._LOCAL_LEASES.clear()
+    client = TestClient(app)
+    try:
+        for user in ("u-first", "u-second"):
+            app.dependency_overrides[get_principal] = lambda user=user: Principal(id=user)
+            response = client.get(f"/roles/family-locations?family={ENCODED}")
+            assert response.json() == [{"location": "Pune", "open_count": 41, "is_remote": False}]
+        assert len(db.calls) == 1
+
+        # A typed search is the reader's own question: it stays live.
+        client.get(f"/roles/family-locations?family={ENCODED}&query=Pu")
+        assert [call["p_query"] for call in db.calls] == [None, "Pu"]
+    finally:
+        app.dependency_overrides.pop(get_principal, None)
+        shared_cache._LOCAL_CACHE.clear()
+        debounce._LOCAL_LEASES.clear()

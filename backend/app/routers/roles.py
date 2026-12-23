@@ -8,9 +8,12 @@ from pydantic import BaseModel
 from app.database import get_supabase_admin
 from app.deps import Principal, get_principal
 from app.repositories.role_families import RoleFamiliesRepository
+from app.services import shared_cache
 from app.services.job_eligibility import CareerBand
 
 router = APIRouter(prefix="/roles", tags=["roles"])
+
+LOCATIONS_FRESH_SECONDS = 24 * 3600
 
 
 class RoleFamily(BaseModel):
@@ -118,4 +121,17 @@ def list_locations(
     # Authentication makes corpus search attributable; the data remains sourced
     # solely from verifier-active jobs, never user input.
     del principal
-    return RoleFamiliesRepository(get_supabase_admin()).list_locations(family, query=query)
+    repo = RoleFamiliesRepository(get_supabase_admin())
+    if query is not None:
+        return repo.list_locations(family, query=query)
+    # The picker's opening list is the same for everyone who picks this family
+    # and moves only when the daily scrape lands. Live, the biggest family's
+    # aggregate ran 5.5s on 2026-12-23 (53 calls since 12-13, mean 1.3s, 73
+    # Notice sightings). Read once a day and shared, as the company pages are
+    # (ARCHITECTURE_READ_PATH.md §47, §49).
+    return shared_cache.get_or_compute(
+        f"role_family_locations:{family}",
+        lambda: repo.list_locations(family),
+        ttl_seconds=LOCATIONS_FRESH_SECONDS,
+        stale_seconds=LOCATIONS_FRESH_SECONDS,
+    )

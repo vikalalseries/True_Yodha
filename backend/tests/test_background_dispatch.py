@@ -9,6 +9,8 @@ import pytest
 from app.services import background
 from app.services.background import dispatch
 
+NOTICE_CAUSE_KEY = "work_lane:drill_write:UnregisteredJobTypeError"
+
 
 def _clear_handler(job_type: str):
     dispatch._HANDLERS.pop(job_type, None)
@@ -313,3 +315,55 @@ def test_a_job_can_carry_its_own_retry_ladder(monkeypatch):
         dispatch._RETRY_MAX,
         dispatch._RETRY_INTERVALS,
     )
+
+
+class _WaitingJob:
+    """The RQ job a worker is running, as `get_current_job` hands it back."""
+
+    def __init__(self, waits: int):
+        self.args = ("t_not_on_this_build", {"skill_id": 7})
+        self.origin = "fast"
+        self.connection = object()
+        self.timeout = 900
+        self.meta = {"deploy_waits": waits} if waits else {}
+        self.retries_left = 3
+        self.retry_intervals = [5, 15, 45]
+
+
+def _worker_running(monkeypatch, job):
+    import rq
+
+    queued: list[tuple] = []
+
+    class _Queue:
+        def __init__(self, name, connection=None):
+            self.name = name
+
+        def enqueue_in(self, delay, fn, *args, **kwargs):
+            queued.append((self.name, delay.total_seconds(), fn, args, kwargs))
+
+    monkeypatch.setattr(rq, "get_current_job", lambda: job)
+    monkeypatch.setattr(rq, "Queue", _Queue)
+    return queued
+
+
+def test_a_job_the_old_worker_cannot_run_waits_for_the_new_one(monkeypatch):
+    """The API deploys minutes before the worker: the job waits, it does not fail."""
+    queued = _worker_running(monkeypatch, _WaitingJob(waits=0))
+
+    dispatch.run_job_sync("t_not_on_this_build", {"skill_id": 7})
+
+    [(lane, delay, fn, args, kwargs)] = queued
+    assert (lane, delay, fn) == ("fast", 60, "app.services.background.dispatch.run_job_sync")
+    assert args == ("t_not_on_this_build", {"skill_id": 7})
+    assert kwargs["meta"] == {"deploy_waits": 1}
+    assert kwargs["job_timeout"] == 900
+    assert kwargs["on_failure"] is dispatch.run_failure_sync
+
+
+def test_a_job_type_still_unknown_after_fifteen_minutes_fails(monkeypatch):
+    queued = _worker_running(monkeypatch, _WaitingJob(waits=dispatch._DEPLOY_WAITS))
+
+    with pytest.raises(dispatch.UnregisteredJobTypeError):
+        dispatch.run_job_sync("t_not_on_this_build", {"skill_id": 7})
+    assert queued == []

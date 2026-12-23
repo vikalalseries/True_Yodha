@@ -250,7 +250,50 @@ def run_job_sync(job_type: str, payload: dict[str, Any]) -> None:
     exhaust, RQ moves the job to the failed registry and fires `run_failure_sync`
     (instant refund); the orphan-sweep watchman remains the independent backstop.
     """
+    if job_type not in _HANDLERS and _wait_for_the_worker_that_knows(job_type):
+        return
     asyncio.run(_invoke(job_type, payload, allow_retry=True))
+
+
+# The API deploys on push; the worker deploys only after Backend CI passes
+# (INFRA.md), a few minutes later. A job type the API has just started enqueuing
+# reaches the old worker first. On 2026-12-23 six `drill_write` jobs spent the
+# 65s retry ladder on a build that could never run them. A job this build has no
+# handler for goes back on its lane a minute later, for up to fifteen minutes;
+# a type still unknown after that is a real defect and fails as before.
+_DEPLOY_WAIT = 60
+_DEPLOY_WAITS = 15
+
+
+def _wait_for_the_worker_that_knows(job_type: str) -> bool:
+    from datetime import timedelta
+
+    from rq import Queue, Retry, get_current_job
+
+    job = get_current_job()
+    if job is None:
+        return False
+    waits = int((job.meta or {}).get("deploy_waits") or 0)
+    if waits >= _DEPLOY_WAITS:
+        return False
+    Queue(job.origin, connection=job.connection).enqueue_in(
+        timedelta(seconds=_DEPLOY_WAIT),
+        "app.services.background.dispatch.run_job_sync",
+        *job.args,
+        job_timeout=job.timeout,
+        result_ttl=3600,
+        failure_ttl=24 * 3600,
+        retry=Retry(
+            max=job.retries_left or _RETRY_MAX,
+            interval=list(job.retry_intervals or _RETRY_INTERVALS),
+        ),
+        on_failure=run_failure_sync,
+        meta={"deploy_waits": waits + 1},
+    )
+    _log.warning(
+        "metric background.waiting_for_deploy job_type=%s waits=%d", job_type, waits + 1
+    )
+    return True
 
 
 def _failure_sighting(job: Any, job_type: str, terminal: str, exc_value: Any) -> Any:

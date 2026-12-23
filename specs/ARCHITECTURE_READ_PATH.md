@@ -3434,3 +3434,46 @@ Still filed as `capacity_queue` after this: a slow 2xx that made no read at
 all (three in the window: telemetry and `/auth/refresh` POSTs). It never
 waited at the read gate, so the label is wrong, but naming it is a Notice
 taxonomy choice, not this fix.
+
+## 49. The rest of the 12-23 digest: one cache, one vacuum, two non-reads (2026-12-23)
+
+After §47 and §48, the open rows were read as Notices, not as one digest line
+each. 30 rows; most are single sightings that retire after seven quiet days.
+The recurring ones, measured:
+
+- **`role_families.py:list_locations`** (73 sightings, last 12-22). The
+  onboarding location picker's opening list for a family: 53 calls since the
+  12-13 reset, mean 1.3s, max 6.5s. `EXPLAIN ANALYZE` for the biggest family
+  ran 5.5s inside the function. The answer is the same for everyone choosing
+  that family and moves when the daily scrape lands, so `/roles/family-locations`
+  without `query` now goes through `shared_cache`, fresh 24h and stale 24h, the
+  §47 rule. A typed `query` (Direction's exact-city check in `direction_read`)
+  stays live: it is the reader's own question. `test_role_family_locations_route.py`
+  fails if two users choosing one family reach the database twice.
+- **`count_new_jobs_for_user`** (22, failed-close). 72 calls, mean 850ms. The
+  count over a 30-day marker is 30k index entries: with `timing off` it ran
+  93ms, but 9,188 heap fetches on `idx_jobs_trusted_ingested_at` because the
+  day's writes (the scraper's upserts, and the 1,792-row band repair below)
+  had cleared the visibility map. `VACUUM (ANALYZE) public.jobs` at ~15:10Z:
+  heap fetches 0, buffers 8,089 → 158. No code change; the sightings track
+  the contended Micro (`capacity_queue`/`db_stall`, blocked on the paid-compute
+  call), not the plan.
+- **`company_signals.py:pulse_for`** (10). 577 calls, mean 11ms, max 169ms.
+  Same reading: the slow lines are the hop and the contention, not the read.
+
+Two Notices that were not reads:
+
+- **`disagreement:career_band` / `career_band_unstored`** (17 days). 1,784 live
+  jobs had a band that was not their role function's. 20261213170000 had
+  reconciled 1,417 and made Stage A stamp both; the scraper still sends its own
+  `career_band` (its guess, or `''`) on every upsert, after Stage A. Migration
+  `20261223200000_canonical_career_band_trigger.sql`: a BEFORE trigger sets the
+  band from `role_function` whenever there is one, and repaired the 1,792
+  stamped rows. A scraper-shaped write of `''` was checked in a rolled-back
+  transaction: the band held.
+- **`work_lane:drill_write:UnregisteredJobTypeError`** (6, at 07:37Z). The API
+  deploys on push; the worker only after Backend CI, minutes later. `drill_write`
+  shipped at 07:35Z and the old worker spent the 65s retry ladder on six jobs it
+  could never run. `run_job_sync` now puts a job type its build does not know
+  back on its lane a minute later, up to fifteen times, then fails as before.
+  `test_background_dispatch.py` holds both halves.
