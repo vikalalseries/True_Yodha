@@ -15,7 +15,7 @@
 
 import Link from "next/link"
 import { publicStats } from "@/lib/api"
-import { LANDING_FLOORS, displayCount } from "@/lib/public-stats-display"
+import { LANDING_FLOORS, displayCount, TAXONOMY_SKILL_COUNT } from "@/lib/public-stats-display"
 import { formatDate, formatCount } from "@/lib/format"
 import type { Issue, IssueTheme } from "@/lib/newsletter"
 import { EmailSubscribe } from "@/components/newsletter/email-subscribe"
@@ -116,7 +116,7 @@ function ProofPanel({ proof }: { proof: ProofData }) {
         </div>
         <div className={styles.proofRow}>
           <span className={styles.proofLabel}>Skills mapped</span>
-          <span className={styles.proofValue}>{formatCount(LANDING_FLOORS.skills)}</span>
+          <span className={styles.proofValue}>{formatCount(TAXONOMY_SKILL_COUNT)}</span>
         </div>
       </div>
       <p className={styles.proofFoot}>Updated {formatDate(proof.asOf, "long")}</p>
