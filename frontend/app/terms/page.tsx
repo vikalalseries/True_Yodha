@@ -32,7 +32,7 @@ const NAV = [
   { id: "conduct",        n: "04", title: "Acceptable Use" },
   { id: "content",        n: "05", title: "Your Content" },
   { id: "ip",             n: "06", title: "Intellectual Property" },
-  { id: "payments",       n: "07", title: "Payments & Tokens" },
+  { id: "payments",       n: "07", title: "Payments & Myro Coins" },
   { id: "not-an-agency",  n: "08", title: "Not an Employer" },
   { id: "disclaimer",     n: "09", title: "Disclaimers" },
   { id: "liability",      n: "10", title: "Limitation of Liability" },
@@ -88,7 +88,7 @@ export default function TermsPage() {
             Terms of Service
           </h1>
           <p style={{ fontSize: "var(--tm-fs-meta)", color: "var(--tm-text-muted)", margin: 0 }}>
-            Effective 4 May 2026 · Last updated 13 December 2026
+            Effective 4 May 2026 · Last updated 23 December 2026
           </p>
         </div>
       </header>
@@ -183,12 +183,12 @@ export default function TermsPage() {
               <P>The Myro platform, branding, and software are owned by Myro and protected by applicable law. Nothing in these Terms grants you rights in Myro&rsquo;s IP beyond the limited right to use the Service.</P>
             </Section>
 
-            <Section id="payments" n="07" title="Payments, Tokens &amp; Refunds">
+            <Section id="payments" n="07" title="Payments, Myro Coins &amp; Refunds">
               <Sub title="What you are buying" />
-              <P>Myro runs on in-platform credits called <strong>tokens</strong>. Tokens are digital, consumable credits used to unlock optional features (such as company follows, match refreshes, focused practice sessions, and premium reports). <strong>Tokens are not money, legal tender, or financial instruments.</strong> They have no cash value, are non-transferable, cannot be exchanged for cash, and exist only inside the Service. You may also earn tokens for free through ordinary use of the Service.</P>
-              <P>Tokens are a <strong>closed-loop, single-merchant utility credit</strong> usable only inside Myro to unlock Myro&rsquo;s own software features. They cannot be transferred to any other person, loaded onto any card or wallet, used at any third party, or redeemed for cash, goods, or services outside the Service. Tokens are <strong>not a prepaid payment instrument</strong> under the Reserve Bank of India&rsquo;s directions and are not a means of payment to any third party — they are simply a way to access features within Myro.</P>
+              <P>Myro runs on in-platform credits called <strong>Myro Coins</strong>. Myro Coins are digital, consumable credits used to unlock optional features (such as company follows, match refreshes, focused practice sessions, and premium reports). <strong>Myro Coins are not money, legal tender, or financial instruments.</strong> They have no cash value, are non-transferable, cannot be exchanged for cash, and exist only inside the Service. You may also earn Myro Coins for free through ordinary use of the Service.</P>
+              <P>Myro Coins are a <strong>closed-loop, single-merchant utility credit</strong> usable only inside Myro to unlock Myro&rsquo;s own software features. They cannot be transferred to any other person, loaded onto any card or wallet, used at any third party, or redeemed for cash, goods, or services outside the Service. Myro Coins are <strong>not a prepaid payment instrument</strong> under the Reserve Bank of India&rsquo;s directions and are not a means of payment to any third party — they are simply a way to access features within Myro.</P>
               <Sub title="What your payment funds" />
-              <P>When you buy tokens or any paid feature, your payment goes towards the cost of operating Myro — including servers, infrastructure, data processing, and ongoing development. <strong>The purpose of payment is to keep the Service running so that career intelligence remains accessible and affordable. Payment does not buy, and is in no way a payment for, any job, interview, application, shortlisting, placement, response, or employment outcome.</strong> Myro sells software access only — see Section 08.</P>
+              <P>When you buy Myro Coins or any paid feature, your payment goes towards the cost of operating Myro — including servers, infrastructure, data processing, and ongoing development. <strong>The purpose of payment is to keep the Service running so that career intelligence remains accessible and affordable. Payment does not buy, and is in no way a payment for, any job, interview, application, shortlisting, placement, response, or employment outcome.</strong> Myro sells software access only — see Section 08.</P>
               <Sub title="Myro distributes listings — it does not own them" />
               <P>Job listings shown in the Service are sourced from employers&rsquo; own websites, official career portals, and public job boards. <strong>Myro acts only as a distributor and aggregator of these listings; we are not the source, author, employer, or guarantor of any listing.</strong> Your payment is for access to Myro&rsquo;s intelligence and software features, never for access to, priority in, or any advantage with any employer, listing, or hiring process. We do not charge employers to list and do not control any listing&rsquo;s accuracy, availability, or outcome.</P>
               <Sub title="Pricing" />
@@ -196,9 +196,9 @@ export default function TermsPage() {
               <Sub title="Payment processing" />
               <P>Payments are processed by our third-party payment partner, <strong>Razorpay</strong>. Your card, UPI, and banking details are handled by Razorpay under its own terms and privacy policy; Myro does not receive or store your full payment-instrument details. By paying, you also agree to the payment partner&rsquo;s terms.</P>
               <Sub title="Cancellation &amp; Refunds" />
-              <P><strong>Tokens and in-platform credits.</strong> Tokens and paid digital features are delivered and consumed immediately on purchase. For this reason, <strong>purchases of tokens are final and non-refundable</strong>, and tokens cannot be cancelled once purchased. Unused tokens are not refundable.</P>
+              <P><strong>Myro Coins and in-platform credits.</strong> Myro Coins and paid digital features are delivered and consumed immediately on purchase. For this reason, <strong>purchases of Myro Coins are final and non-refundable</strong>, and Myro Coins cannot be cancelled once purchased. Unused Myro Coins are not refundable.</P>
               <P><strong>Myrology consultations.</strong> A Myrology consultation is a one-time paid human service. You may cancel and receive a <strong>full refund any time before your session is delivered</strong>. <strong>Once the consultation has been delivered, the service is complete and the fee is non-refundable</strong>, because the work has already been performed.</P>
-              <P><strong>Exceptions — always honoured.</strong> Regardless of the above, we will refund you where a refund is required by applicable law, or where you were charged in error (for example, a duplicate charge, or a payment for which the tokens or service was never delivered). For any billing concern or grievance, email us at <a href="mailto:hello@himyro.com" style={{ color: "var(--tm-interactive)" }}>hello@himyro.com</a> within 7 days of the charge and we will investigate in good faith and process eligible refunds to your original payment method via Razorpay.</P>
+              <P><strong>Exceptions — always honoured.</strong> Regardless of the above, we will refund you where a refund is required by applicable law, or where you were charged in error (for example, a duplicate charge, or a payment for which the Myro Coins or service was never delivered). For any billing concern or grievance, email us at <a href="mailto:hello@himyro.com" style={{ color: "var(--tm-interactive)" }}>hello@himyro.com</a> within 7 days of the charge and we will investigate in good faith and process eligible refunds to your original payment method via Razorpay.</P>
             </Section>
 
             <Section id="not-an-agency" n="08" title="Myro Is Not an Employer or Recruiter">
