@@ -91,6 +91,7 @@ removal says "we can no longer confirm" and not "closed".
 | **Decide** | `20261223230000_listing_evidence.sql` | The function, the 30/60-day step, the check queue, `companies_unconfirmed` |
 | **Callers** | `20261223231000_listing_evidence_callers.sql` | The importer's write (the crash fix; a new job is live in the write that saves it), user reports, both notices |
 | **Lock** | `20261223232000_only_evidence_decides_a_listing.sql` | A trigger rejects any other UPDATE of the lifecycle columns on a career-page job |
+| **Count** | `20261224010000_companies_unconfirmed_is_counted_nightly.sql` | The nightly step also counts companies nobody confirms. As a live read it took 10.9 s and the alert could not fire |
 | **Schedule** | `20261223233000_listing_upkeep_schedule.sql` | Hourly check round, daily 30-day step |
 | **Checks** | `listing_rounds.py`, `POST /internal/listings/check` | 120 jobs an hour, oldest confirmation first |
 | **Alerts** | `listing_upkeep_health.py` | `listing_checks`, `listing_age`, `listing_unconfirmed` on /health and in the daily digest |
