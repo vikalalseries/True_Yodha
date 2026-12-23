@@ -224,7 +224,10 @@ async def _embed(texts: list[str]) -> list[list[float]] | None:
     try:
         return await embeddings.embed_texts(texts)
     except Exception as exc:  # noqa: BLE001 — the panel is unknown, never a panel of gaps
-        logger.warning("jd_coverage: embed failed (%s)", exc.__class__.__name__)
+        # The reason, not just the class: a flagged test account is refused
+        # OpenRouter on purpose (`llm_spender`), and "EmbeddingError" alone read
+        # as an outage while real users' embeddings were working.
+        logger.warning("jd_coverage: embed failed (%s: %s)", exc.__class__.__name__, exc)
         return None
 
 
