@@ -17,7 +17,7 @@ from app.services.job_extract_backstop import is_valid_location
 from app.deps import get_user_db
 from app.repositories.candidate_jobs import fetch_candidate_jobs
 from app.repositories.job_skills_read_model import fetch_all_rows, fetch_job_skill_rows, fetch_job_skill_rows_for_ids, group_job_skill_rows
-from app.services import job_importer, shared_cache, skill_floor
+from app.services import company_page_cache, job_importer, shared_cache, skill_floor
 from app.services.background import debounce
 from app.services.industry_grouping import canonical_industry
 from app.services.job_history import attach_jobs
@@ -3901,6 +3901,9 @@ class JobsRepository:
                 from fastapi import HTTPException
                 raise HTTPException(status_code=409, detail="Review already submitted for this application")
             raise
+        # The company page is served from the shared cache for an hour; the
+        # person who just wrote this review reads it there next.
+        company_page_cache.forget_summary(company_name)
         return (result.data or [{}])[0]
 
     # ── skill gap ──────────────────────────────────────────────────────────────

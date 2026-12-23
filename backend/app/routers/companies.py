@@ -13,6 +13,7 @@ from app.schemas import (
     CompanyPageResponse,
     CompanyReviewItem,
 )
+from app.services import company_page_cache
 from app.services.concurrent_reads import run_concurrently
 
 # Existence only. A company page is real when it has a listing or a review.
@@ -47,7 +48,14 @@ def get_company_jobs(
     page_size: int = Query(50, ge=1, le=50),
     repo: JobsRepository = Depends(get_public_jobs_repository),
 ) -> CompanyJobsResponse:
-    result = repo.fetch_company_jobs_page(company_name, page=page, page_size=page_size)
+    result = company_page_cache.open_roles(
+        company_name,
+        page=page,
+        page_size=page_size,
+        read=lambda: repo.fetch_company_jobs_page(
+            company_name, page=page, page_size=page_size
+        ),
+    )
     return CompanyJobsResponse(
         company_name=company_name,
         total=result["total"],
@@ -60,6 +68,18 @@ def get_company_jobs(
 
 @router.get("/{company_name}", response_model=CompanyPageResponse)
 def get_company_page(company_name: str) -> CompanyPageResponse:
+    summary = company_page_cache.summary(
+        company_name, read=lambda: _read_company_summary(company_name)
+    )
+    # A listing or a review is enough. Requiring a review 404'd companies that
+    # had live roles and no one had closed an application yet.
+    if summary is None:
+        raise HTTPException(status_code=404, detail="Nothing found for this company")
+    return CompanyPageResponse(company_name=company_name, **summary)
+
+
+def _read_company_summary(company_name: str) -> dict | None:
+    """The page's reviews, or None when the company has neither a listing nor a review."""
     db = get_supabase_admin()
 
     # reviews and this company's job listings are independent reads (neither
@@ -84,11 +104,8 @@ def get_company_page(company_name: str) -> CompanyPageResponse:
     )
     rows = reads["reviews"]
     has_listing = reads["jobs"]
-
-    # A listing or a review is enough. Requiring a review 404'd companies that
-    # had live roles and no one had closed an application yet.
     if not rows and not has_listing:
-        raise HTTPException(status_code=404, detail="Nothing found for this company")
+        return None
 
     authors = _authors_for_notes(db, rows)
     review_count = len(rows)
@@ -111,18 +128,17 @@ def get_company_page(company_name: str) -> CompanyPageResponse:
             written_note=r.get("written_note"),
             created_at=r["created_at"],
             author_ninja_name=authors.get(r.get("user_id")) if _has_note(r) else None,
-        )
+        ).model_dump(mode="json")
         for r in rows
     ]
 
-    return CompanyPageResponse(
-        company_name=company_name,
-        avg_star_rating=avg_star,
-        review_count=review_count,
-        ghost_rate=ghost_rate,
-        stage_breakdown=stage_breakdown,
-        reviews=reviews,
-    )
+    return {
+        "avg_star_rating": avg_star,
+        "review_count": review_count,
+        "ghost_rate": ghost_rate,
+        "stage_breakdown": stage_breakdown,
+        "reviews": reviews,
+    }
 
 
 def _has_note(row: dict) -> bool:

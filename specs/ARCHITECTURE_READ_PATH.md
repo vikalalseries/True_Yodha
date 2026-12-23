@@ -3326,3 +3326,54 @@ same numbers.
 **Owed.** The next scrape is the first real run through the queue. Then S2
 (BACKLOG R14, Shivam's call) drops the 5 columns and 4 partial indexes from
 `jobs`.
+
+## 47. Company pages: crawlers, and a cache that lived on the web's disk (2026-12-23)
+
+The 12-23 digest led with company pages: `capacity_queue` (n=34,567, blocked)
+last named `/companies/Asian Paints/jobs`, `db_stall` (1,493) last on
+`/companies/Unilever/jobs`, `fetch_company_jobs_page` failed-close (1,231),
+`_company_has_listing` (149), `companies.py:<lambda>` (79), and two 12-21
+MoEngage read timeouts.
+
+**Who reads them.** The frontend moved to Railway on 12-02, so its HTTP log is
+readable now (§30 could not see Vercel's). RailQL, 12-22 10:00Z → 12-23 10:47Z:
+3,356 web renders of `/companies/*` for 298 companies. `meta-webindexer` (Meta's
+crawler, four UAs) 2,550; ExaSearch, Perplexity, Seznam, Keenable and bing 305;
+the rest are browser UAs. **~85% named crawlers.** The API took 1,586 roles
+reads (p50 473ms, p95 997ms) and ~800 summary reads (p50 519ms) for 297
+companies: five a company a day, hours apart. Hourly volume 36–248.
+
+**Why the web's cache did not absorb them.** `revalidate = 3600` is Next's fetch
+Data Cache, on the container's disk. Every web deploy empties it; there were 20
+on 12-22/23. Web renders that hit it took 9–64ms, misses 300–1,400ms.
+
+**What a read costs.** `company_open_roles_page` is #2 by total time since the
+12-13 reset (1,431s, 12,620 calls, mean 113ms, max 3.0s). The plan is fine:
+inline it is 2.5ms, the generic plan 2.7ms. The first call per company in a
+session is 99–125ms and the next ones 2–3ms: the company's heap pages are cold
+(~46 blocks read). The rest of the request is the ~300ms hop (§24). A crawl
+burst of eight at 03:04:05Z ran 2.0–3.4s each.
+
+**Two instrument findings, not fixed here.**
+- **An `.rpc()` read is invisible to the read counter and the read gate.**
+  supabase-py sends RPCs as POST; `_RetryingHTTPTransport` counts and admits
+  only GET/HEAD. Slow company-roles lines log `reads=0`, so a slow request
+  whose one trip stayed under 2s files as `capacity_queue` (blocked) and its
+  read never waited for a `_read_capacity` slot. Every RPC read in the app has
+  this shape.
+- Railway stamps a batch of lines with the flush time: eight `route.slow`
+  lines at 03:04:08.228 after ten silent seconds are one flush, not one stall.
+  Read `ms=`, not the timestamp, before calling a burst a stall.
+
+**Fix.** `app/services/company_page_cache.py`: the summary and page 1 of the
+roles (the server-rendered page) go through `shared_cache`, keyed on
+`lower(strip(name))`. Fresh 1h, the page's own promise; stale 23h, served at
+once while one refresh runs on the cache's pool. Redis survives a deploy. Later
+pages stay live. `insert_application_review` forgets the company's summary, so a
+reviewer sees their review on the next render. `test_company_page_cache.py`
+fails when either read reaches the database twice, or the review is missed.
+
+Not chosen: blocking or throttling `meta-webindexer` (AI-search reach is
+Shivam's call, not a latency fix); a company snapshot table (one more hop at the
+floor, and it still needs a refresh rail); a longer TTL (the page promises an
+hour).

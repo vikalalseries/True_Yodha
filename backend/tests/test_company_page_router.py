@@ -6,8 +6,22 @@ from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
+import pytest
+
 from app.main import app
 import app.routers.companies as companies_router
+from app.services import shared_cache
+from app.services.background import debounce
+
+
+@pytest.fixture(autouse=True)
+def _empty_cache():
+    # The page is served from the shared cache; each test is a fresh company.
+    shared_cache._LOCAL_CACHE.clear()
+    debounce._LOCAL_LEASES.clear()
+    yield
+    shared_cache._LOCAL_CACHE.clear()
+    debounce._LOCAL_LEASES.clear()
 
 
 class _FakeResult:
