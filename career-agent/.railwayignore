@@ -1,0 +1,4 @@
+.venv
+tests
+evals
+journal.db

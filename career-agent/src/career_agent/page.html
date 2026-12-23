@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Myro coach</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f7f8f8; --card: #fff; --line: #dbe1e4; --ink: #14191b; --soft: #5a6468;
+    --blue: #0b76a8; --on-blue: #fff; --wash: #e8f4fa; --ok: #1c7a4d; --warn: #97600a; --off: #dbe1e4;
+  }
+  @media (prefers-color-scheme: dark) { :root {
+    --bg: #111516; --card: #1a1f21; --line: #2c3538; --ink: #eceeed; --soft: #a3aaa9;
+    --blue: #4fc7f6; --on-blue: #0c1416; --wash: #17303a; --ok: #6fd3a0; --warn: #e6b765; --off: #333d41;
+  } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 20px 16px 48px; display: grid; gap: 28px; }
+  main > * { min-width: 0; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  h1 { font-size: 18px; font-weight: 600; margin: 0; }
+  h2 { font-size: 14px; font-weight: 600; margin: 0 0 10px; }
+  p { margin: 0; overflow-wrap: anywhere; }
+  .soft { color: var(--soft); font-size: 14px; }
+  .days { display: flex; gap: 4px; }
+  .days i { width: 8px; height: 18px; border-radius: 2px; background: var(--off); }
+  .days i.on { background: var(--blue); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; display: grid; gap: 14px; }
+  .question { font-size: 20px; line-height: 1.4; }
+  textarea, input { width: 100%; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 11px 12px; }
+  textarea { min-height: 150px; resize: vertical; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 18px; border-radius: 10px; cursor: pointer; max-width: 100%;
+    border: 1px solid var(--line); background: transparent; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: border-color .2s; }
+  button:hover:not(:disabled) { border-color: var(--blue); }
+  button.main { background: var(--blue); border-color: var(--blue); color: var(--on-blue); }
+  button:disabled { opacity: .55; cursor: default; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .between { justify-content: space-between; }
+  .marks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; font-size: 13px; color: var(--soft); }
+  .marks span { display: flex; gap: 3px; margin-bottom: 4px; }
+  .marks i { flex: 1; height: 6px; border-radius: 2px; background: var(--off); }
+  .marks i.on { background: var(--blue); }
+  .verdict { font-size: 20px; font-weight: 600; }
+  .ready { color: var(--ok); } .close { color: var(--blue); } .weak { color: var(--warn); }
+  .better { background: var(--wash); border-radius: 8px; padding: 12px 14px; }
+  #talk { display: grid; gap: 14px; margin-bottom: 14px; }
+  #talk:empty { display: none; }
+  .you { justify-self: end; background: var(--wash); border-radius: 10px; padding: 9px 13px; max-width: 85%; }
+  .myro { white-space: pre-wrap; }
+  form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Today</h1><div class="days" id="days" role="img" aria-label="Days practised, last two weeks"></div></header>
+  <section class="card" id="today" aria-live="polite"><p class="soft">Finding your question…</p></section>
+  <section>
+    <h2>Ask Myro</h2>
+    <div id="talk" aria-live="polite"></div>
+    <div class="row" id="starters" style="margin-bottom:12px"></div>
+    <form id="ask"><input id="said" aria-label="Ask Myro" placeholder="A job, your CV, your prep" autocomplete="off" maxlength="1000"><button>Ask</button></form>
+  </section>
+</main>
+<script>
+const SITE = "https://www.himyro.com"
+const $ = (id) => document.getElementById(id)
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter((k) => k != null)); return n }
+const say = (iso) => new Date(iso + "T00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })
+const NAMES = { answers_it: "Answers it", your_part: "Your part", specific: "Specific", result: "Result" }
+const VERDICT = { ready: "Ready", close: "Close", weak: "Not yet" }
+let token = "", asked = null, talk = []
+
+async function call(path, body) {
+  const r = await fetch(path, { method: body ? "POST" : "GET", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: body && JSON.stringify(body) })
+  if (r.ok) return r
+  const detail = (await r.json().catch(() => ({}))).detail
+  throw new Error(typeof detail === "string" ? detail : "That did not go through.")
+}
+
+function drawDays(days) {
+  const on = new Set(days)
+  $("days").replaceChildren(...Array.from({ length: 14 }, (_, i) => {
+    const d = new Date(); d.setDate(d.getDate() - 13 + i)
+    return el("i", { className: on.has(d.toLocaleDateString("en-CA")) ? "on" : "" })
+  }))
+}
+
+async function loadToday(another = false) {
+  const box = $("today")
+  box.replaceChildren(el("p", { className: "soft", textContent: "Finding your question…" }))
+  let t
+  try { t = await (await call(`/today${another ? "?another=true" : ""}`)).json() }
+  catch (e) { return box.replaceChildren(el("p", { textContent: e.message }), el("div", {}, el("button", { textContent: "Try again", onclick: () => loadToday(another) }))) }
+  drawDays(t.days)
+  if (!t.question) {
+    if (t.needs === "role") return box.replaceChildren(el("p", { className: "question", textContent: "Which role do you want?" }), el("div", {}, el("button", { className: "main", textContent: "Pick a role", onclick: () => open(`${SITE}/market`) })))
+    return box.replaceChildren(el("p", { className: "question", textContent: t.next_due ? `Done. Next one ${say(t.next_due)}.` : "Done for now." }), el("div", {}, el("button", { textContent: "Another question", onclick: () => loadToday(true) })))
+  }
+  asked = t.question
+  drawQuestion("", t.last_time?.fix)
+}
+
+function drawQuestion(answer, fix) {
+  const words = el("textarea", { id: "answer", value: answer, placeholder: "Answer as you would say it", maxLength: 4000 })
+  words.setAttribute("aria-label", "Your answer")
+  const wrong = el("p", { className: "weak" })
+  const go = el("button", { className: "main", textContent: "Submit answer" })
+  go.onclick = async () => {
+    go.disabled = true; go.textContent = "Reading…"; wrong.textContent = ""
+    try { drawReview(await (await call("/practice", { question: asked.id, answer: words.value || " " })).json(), words.value) }
+    catch (e) { wrong.textContent = e.message; go.disabled = false; go.textContent = "Submit answer" }
+  }
+  $("today").replaceChildren(
+    asked.company ? el("p", { className: "soft", textContent: `${asked.title} · ${asked.company}` }) : "",
+    el("p", { className: "question", textContent: asked.text }),
+    fix ? el("p", { className: "soft", textContent: `Last time: ${fix}` }) : "",
+    words, wrong, el("div", {}, go))
+  return words
+}
+
+function drawReview(r, answer) {
+  const marks = el("div", { className: "marks" }, ...Object.entries(NAMES).map(([k, name]) =>
+    el("div", { ariaLabel: `${name}: ${r.marks[k]} of 2`, role: "img" }, el("span", {}, ...[1, 2].map((n) => el("i", { className: r.marks[k] >= n ? "on" : "" }))), name)))
+  const againButton = el("button", { textContent: "Answer again", onclick: () => drawQuestion(answer, r.fix).focus() })
+  const nextButton = el("button", { textContent: "Another question", onclick: () => loadToday(true) })
+  const cards = r.cards.map((c) => button(c, answer))
+  const actions = r.verdict === "weak" ? [againButton, ...cards, nextButton] : [...cards, nextButton, againButton]
+  actions[0].className = "main"
+  $("today").replaceChildren(
+    el("div", { className: "row between" }, el("p", { className: `verdict ${r.verdict}`, textContent: VERDICT[r.verdict] }), el("p", { className: "soft", textContent: `Back ${say(r.next_due)}` })),
+    marks,
+    r.good ? el("p", { textContent: r.good }) : "",
+    el("p", {}, el("b", { textContent: "Fix: " }), r.fix),
+    r.better ? el("p", { className: "better", textContent: r.better }) : "",
+    el("div", { className: "row" }, ...actions))
+  call("/today").then((x) => x.json()).then((t) => drawDays(t.days)).catch(() => {})
+}
+
+function button(card, answer) {
+  const b = el("button", { textContent: card.title, title: card.title })
+  b.onclick = async () => {
+    if (card.kind === "open") return open(card.href.startsWith("http") ? card.href : SITE + card.href)
+    if (card.kind === "run_search") return open(`${SITE}/market`)
+    if (card.kind === "practise") { $("today").scrollIntoView({ block: "start" }); if (!$("answer")) await loadToday(true); return $("answer")?.focus() }
+    b.disabled = true
+    try { b.textContent = (await (await call("/tap", { ...card, answer })).json()).done }
+    catch (e) { b.disabled = false; b.textContent = e.message }
+  }
+  return b
+}
+
+async function send(said) {
+  $("starters").replaceChildren()
+  talk.push({ role: "user", content: said })
+  const reply = el("p", { className: "myro soft", textContent: "…" })
+  $("talk").append(el("p", { className: "you", textContent: said }), reply)
+  const done = (text, cards = []) => { reply.className = "myro"; reply.textContent = text; if (cards.length) reply.after(el("div", { className: "row" }, ...cards.map((c) => button(c)))) }
+  try {
+    const reader = (await call("/ask", { messages: talk })).body.pipeThrough(new TextDecoderStream()).getReader()
+    let rest = ""
+    for (;;) {
+      const { value, done: over } = await reader.read()
+      if (over) break
+      const lines = (rest + value).split("\n"); rest = lines.pop()
+      for (const line of lines.filter(Boolean)) {
+        const e = JSON.parse(line)
+        if (e.doing) reply.textContent = `${e.doing}…`
+        else if (e.error) { talk.pop(); done(e.error) }
+        else { talk.push({ role: "assistant", content: e.reply }); done(e.reply, e.cards) }
+      }
+    }
+  } catch (e) { talk.pop(); done(e.message) }
+}
+
+$("ask").onsubmit = (e) => { e.preventDefault(); const said = $("said").value.trim(); if (said) { $("said").value = ""; send(said) } }
+$("starters").append(...["Which job am I closest to?", "What should I fix first?", "What does Myro cost?"].map((q) => el("button", { textContent: q, onclick: () => send(q) })))
+drawDays([])
+fetch("/dev/session", { method: "POST" }).then((r) => r.json()).then((s) => { token = s.token; loadToday() })
+</script>
+</body>
+</html>

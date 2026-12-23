@@ -1,0 +1,32 @@
+name: Career Agent CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'career-agent/**'
+      - '.github/workflows/career-agent-ci.yml'
+  pull_request:
+    paths:
+      - 'career-agent/**'
+      - '.github/workflows/career-agent-ci.yml'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: cd career-agent && pip install -e ".[dev]"
+
+      - name: Lint with ruff
+        run: cd career-agent && ruff check .
+
+      - name: Run tests
+        run: cd career-agent && pytest -q
