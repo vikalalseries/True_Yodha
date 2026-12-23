@@ -1,20 +1,19 @@
-"""
-database.py
-Supabase client factory for FastAPI routes.
+"""Supabase clients, and the one HTTP transport every one of them shares.
 
-Two clients:
-  - get_supabase_admin() — service role key, bypasses RLS.
-    Use only in admin/import scripts, never in user-facing routes.
-  - get_supabase() — anon key, respects RLS.
-    Use in FastAPI routes; pass the user's JWT via set_auth() before querying.
+Clients:
+  - get_supabase_for_token(token) — anon key plus the caller's JWT; RLS applies.
+    DECISIONS.md OQ2: user endpoints use this.
+  - get_supabase_admin() — service role; RLS does NOT apply. OQ2 reserves it
+    for admin and internal work, but routers call it too (90 calls in 33 files
+    on 2026-12-23). A route that uses it must filter by the verified caller
+    itself, because nothing in the database will.
+  - get_supabase_admin_batch() — the service role with a 120s read timeout,
+    for offline sweeps only.
+  - get_supabase() — anon key, no user; the base of get_supabase_for_token.
 
-Usage in a FastAPI route:
-    from app.database import get_supabase
-    from fastapi import Depends
-
-    @router.get("/me")
-    async def get_me(client: Client = Depends(get_supabase)):
-        ...
+Every PostgREST and Auth call leaves through `_SHARED_TRANSPORT`, which is
+where reads are counted (`read_budget`), admitted (`_read_capacity`) and
+retried once on a dead pooled connection. `_is_read` decides what a read is.
 """
 
 import logging
@@ -270,7 +269,7 @@ def _force_auth_http1(client: Client) -> Client:
 
 @lru_cache(maxsize=1)
 def get_supabase_admin() -> Client:
-    """Service role client — bypasses RLS. Admin/import scripts only."""
+    """Service role client — RLS does not apply; see the module docstring."""
     return _force_auth_http1(
         _force_postgrest_http1(
             create_client(

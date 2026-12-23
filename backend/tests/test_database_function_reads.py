@@ -2,7 +2,7 @@
 
 supabase-py calls every PostgREST function with POST, and the transport told
 reads from writes by method. So `/companies/{name}/jobs`, whose one read is the
-`company_open_roles_page` function, logged `reads=0` on all 94 of its slow
+`company_open_roles_page` function, logged `reads=0` on all 86 of its slow
 requests between 2026-12-22 14:00Z and 12-23 14:46Z, its burst of eight
 bypassed the read-capacity gate, and a dead pooled connection under it was a
 500 rather than one quiet retry. STABLE and IMMUTABLE are the database's word
