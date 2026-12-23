@@ -25,13 +25,12 @@ from __future__ import annotations
 import math
 from typing import Any
 
-# A company with this many live roles saturates the volume component. Chosen so
-# the biggest MNCs (~a few hundred open roles) land near the top of the scale
-# while a 20-role company still reads as meaningfully active.
-VOLUME_SATURATION = 150
-# Weekly inflow of this fraction of the open stack saturates momentum — a
-# company refreshing a fifth of its roles in a week is hiring hard.
-MOMENTUM_TURNOVER = 0.20
+# A company with this many live roles saturates the volume component (log
+# scale). At 150, with momentum at a fifth, 17 of 277 companies scored exactly
+# 100 and the whole featured row read the same (2026-12-24).
+VOLUME_SATURATION = 5000
+# Weekly inflow of this fraction of the open stack saturates momentum.
+MOMENTUM_TURNOVER = 0.50
 MOMENTUM_FLOOR = 5  # small companies: 5 new roles this week already reads hot
 
 # Volume to momentum 5:3, scaled to 100.

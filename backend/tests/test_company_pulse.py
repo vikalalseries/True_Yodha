@@ -58,16 +58,23 @@ def test_fresh_inflow_raises_pulse() -> None:
 def test_full_volume_and_momentum_reach_100() -> None:
     """Volume to momentum 5:3, scaled to 100: the scale has a top a company
     can reach. With freshness gone, 0.5 + 0.3 would have capped it at 80."""
-    assert compute_pulse(14259, 5014) == 100
+    assert compute_pulse(14259, 8000) == 100
     # Saturated volume, no new roles this week: the volume share alone.
-    assert compute_pulse(2768, 0) == round(62.5)
+    assert compute_pulse(14259, 0) == round(62.5)
+
+
+def test_large_hirers_do_not_all_read_the_same() -> None:
+    """Live counts, 2026-12-24: all of these scored 100."""
+    scores = [compute_pulse(*c) for c in ((3875, 1369), (1528, 493), (493, 112))]
+    assert all(score is not None and score < 100 for score in scores)
+    assert scores == sorted(set(scores), reverse=True)
 
 
 def test_pulse_does_not_depend_on_whether_myro_can_check_the_company() -> None:
     """Shivam, 2026-10-07. Axis Bank (14,259 live) answers the verifier with
     errors; Accenture is checked daily. Same size and inflow, same pulse."""
-    axis = project_item(company_name="Axis Bank", open_roles=14259, weekly_delta=5014)
-    accenture = project_item(company_name="Accenture", open_roles=14259, weekly_delta=5014)
+    axis = project_item(company_name="Axis Bank", open_roles=14259, weekly_delta=8000)
+    accenture = project_item(company_name="Accenture", open_roles=14259, weekly_delta=8000)
     assert axis["pulse"] == accenture["pulse"] == 100
     assert set(axis) == set(CompanyPulseItem.model_fields)
     assert "last_checked_at" not in axis
