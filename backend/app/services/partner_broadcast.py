@@ -48,6 +48,15 @@ def broadcast_new_jobs(
     emits nor writes the ledger — the honest way to answer "what would this
     partner receive right now".
     """
+    if not dry_run and not partner_webhooks.accepts(partner_id, partner_webhooks.EVENT_JOB_MATCHES):
+        # Nothing could be sent, so choose nothing. Each seat's match read is
+        # 7-17s (`candidates_for_user`, 2026-12-23); walking 500 of them to
+        # learn the answer at the first send failed every scraper batch on the
+        # 8s read timeout, and no partner has had an endpoint. A dry run still
+        # resolves: it is how a partner sees its matches before registering one.
+        logger.info("metric partner_broadcast.no_endpoint partner=%s", slug)
+        return {"seats": 0, "events": 0, "jobs": 0}
+
     admin = get_supabase_admin()
     partners_repo = PartnersRepository(admin)
     delivery_repo = PartnerDeliveryRepository(admin)
@@ -90,9 +99,9 @@ def broadcast_new_jobs(
             },
         )
         if not event_id:
-            # No active endpoint. Stop walking seats — the answer is the same for
-            # every one of them, and the ledger must stay untouched so a partner
-            # who registers an endpoint tomorrow still gets these openings.
+            # The endpoint went away during the walk. Stop — the answer is the
+            # same for every seat, and the ledger must stay untouched so a
+            # partner who registers again still gets these openings.
             logger.info("metric partner_broadcast.no_endpoint partner=%s", slug)
             break
         delivery_repo.record_delivered_jobs(str(seat["id"]), [j["job_id"] for j in jobs])

@@ -87,18 +87,38 @@ def sign(secret: str, *, timestamp: int, body: str) -> str:
     return f"t={timestamp},v1={digest}"
 
 
-def enqueue_event(
-    *, partner_id: str, event_type: str, payload: dict[str, Any]
-) -> str | None:
-    """Record an event and hand it to the queue. Returns the event id, or None
-    when the partner has no active endpoint (not an error — a partner may be
-    pull-only)."""
-    admin = get_supabase_admin()
-    repo = PartnerDeliveryRepository(admin)
+def _accepting_webhook(
+    repo: PartnerDeliveryRepository, partner_id: str, event_type: str
+) -> dict[str, Any] | None:
+    """The partner's endpoint, when it is active and subscribed to `event_type`."""
     webhook = repo.get_webhook(partner_id)
     if not webhook or webhook.get("status") != "active":
         return None
     if event_type not in (webhook.get("event_types") or []):
+        return None
+    return webhook
+
+
+def accepts(partner_id: str, event_type: str) -> bool:
+    """True when an event of this type would be delivered to this partner.
+
+    Ask before preparing an event: a partner with no endpoint is pull-only, and
+    building its payload first is work that can only be thrown away.
+    """
+    repo = PartnerDeliveryRepository(get_supabase_admin())
+    return _accepting_webhook(repo, partner_id, event_type) is not None
+
+
+def enqueue_event(
+    *, partner_id: str, event_type: str, payload: dict[str, Any]
+) -> str | None:
+    """Record an event and hand it to the queue. Returns the event id, or None
+    when the partner has no active endpoint for it (not an error — a partner may
+    be pull-only)."""
+    admin = get_supabase_admin()
+    repo = PartnerDeliveryRepository(admin)
+    webhook = _accepting_webhook(repo, partner_id, event_type)
+    if webhook is None:
         return None
 
     event_id = f"evt_{uuid4().hex}"
