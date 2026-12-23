@@ -41,9 +41,43 @@ export function useMyrologyInterest() {
 
   return {
     interested: profile?.myrology_interested ?? false,
-    setInterested: (next: boolean) => mutation.mutate(next),
-    isPending: mutation.isPending,
+    setInterested: (next: boolean, onSaved?: () => void) => mutation.mutate(next, { onSuccess: onSaved }),
+    saving: mutation.isPending,
+    failed: mutation.isError,
+    reset: mutation.reset,
   }
+}
+
+/** The two answers. "Not now" is not busy while the other one saves: it is
+ *  unavailable, so a half-written choice cannot be walked away from. */
+export function OptInActions({
+  saving,
+  failed,
+  onLater,
+  onConfirm,
+}: {
+  saving: boolean
+  failed: boolean
+  onLater: () => void
+  onConfirm: () => void
+}) {
+  return (
+    <>
+      {failed && (
+        <p role="alert" style={{ fontSize: "var(--tm-fs-caption)", color: "var(--tm-danger)", marginTop: 14 }}>
+          Couldn&apos;t save that. Try again.
+        </p>
+      )}
+      <div style={{ display: "flex", gap: 10, marginTop: 24 }}>
+        <Button type="button" variant="neutral" size="md" onClick={onLater} disabled={saving} style={{ flex: 1 }}>
+          Not now
+        </Button>
+        <Button type="button" variant="solid" size="md" onClick={onConfirm} loading={saving} style={{ flex: 1 }}>
+          Follow the signal
+        </Button>
+      </div>
+    </>
+  )
 }
 
 export function MyrologyOptInPrompt({
@@ -56,16 +90,23 @@ export function MyrologyOptInPrompt({
   /** Fires after interest is set true (e.g. navigate to /myrology). */
   onConfirmed?: () => void
 }) {
-  const { setInterested, isPending } = useMyrologyInterest()
+  const { setInterested, saving, failed, reset } = useMyrologyInterest()
 
-  function confirm() {
-    setInterested(true)
+  function close() {
+    reset()
     onClose()
-    onConfirmed?.()
+  }
+
+  // Closes and moves on only once the choice is saved.
+  function confirm() {
+    setInterested(true, () => {
+      close()
+      onConfirmed?.()
+    })
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
+    <Dialog open={open} onOpenChange={(next) => { if (!next && !saving) close() }}>
       <DialogContent
         showCloseButton={false}
         className="sm:max-w-[420px] max-w-[calc(100%-1.5rem)] p-0 bg-transparent ring-0"
@@ -91,14 +132,7 @@ export function MyrologyOptInPrompt({
             To read your chart we use three facts — your date, time and place of birth.
           </p>
 
-          <div style={{ display: "flex", gap: 10, marginTop: 24 }}>
-            <Button type="button" variant="neutral" size="md" onClick={onClose} disabled={isPending} style={{ flex: 1 }}>
-              Not now
-            </Button>
-            <Button type="button" variant="solid" size="md" onClick={confirm} loading={isPending} style={{ flex: 1 }}>
-              Follow the signal
-            </Button>
-          </div>
+          <OptInActions saving={saving} failed={failed} onLater={close} onConfirm={confirm} />
         </div>
       </DialogContent>
     </Dialog>
