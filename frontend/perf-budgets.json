@@ -8,6 +8,7 @@
     "/preparations": { "maxJsKb": 360, "maxCssKb": 28 },
     "/preparations/[jobId]": { "maxJsKb": 360, "maxCssKb": 28 },
     "/market": { "maxJsKb": 415, "maxCssKb": 45 },
+    "/internships": { "maxJsKb": 330, "maxCssKb": 25 },
     "/cv": { "maxJsKb": 360, "maxCssKb": 40 },
     "/cv/export": { "maxJsKb": 275, "maxCssKb": 15 }
   },
@@ -74,6 +75,60 @@
         "accessibility": 0.95,
         "bestPractices": 0.95,
         "lcpMs": 2200,
+        "cls": 0.05,
+        "tbtMs": 150
+      }
+    ]
+  },
+  "marketLighthouse": {
+    "surfaces": [
+      {
+        "name": "internships_public_mobile",
+        "path": "/internships",
+        "preset": "mobile",
+        "checkSeo": true,
+        "performance": 0.85,
+        "accessibility": 0.95,
+        "bestPractices": 0.95,
+        "seo": 0.9,
+        "lcpMs": 2500,
+        "cls": 0.05,
+        "tbtMs": 200
+      },
+      {
+        "name": "internships_public_desktop",
+        "path": "/internships",
+        "preset": "desktop",
+        "checkSeo": true,
+        "performance": 0.9,
+        "accessibility": 0.95,
+        "bestPractices": 0.95,
+        "seo": 0.9,
+        "lcpMs": 2000,
+        "cls": 0.05,
+        "tbtMs": 150
+      },
+      {
+        "name": "market_jobs_desktop",
+        "path": "/market",
+        "preset": "desktop",
+        "checkSeo": false,
+        "performance": 0.9,
+        "accessibility": 0.95,
+        "bestPractices": 0.95,
+        "lcpMs": 2000,
+        "cls": 0.05,
+        "tbtMs": 150
+      },
+      {
+        "name": "market_internships_desktop",
+        "path": "/market?lane=internships",
+        "preset": "desktop",
+        "checkSeo": false,
+        "performance": 0.9,
+        "accessibility": 0.95,
+        "bestPractices": 0.95,
+        "lcpMs": 2000,
         "cls": 0.05,
         "tbtMs": 150
       }

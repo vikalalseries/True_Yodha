@@ -141,6 +141,45 @@ export function followKey(name: string | null | undefined): string {
  * trigram over title + company). Sending this `q` to retrieval would have meant
  * filtering a chosen list by title and calling the remainder a shortlist.
  */
+export function belongsInLane(
+  job: Pick<JobFeedItem, "job_title"> &
+    Partial<Pick<JobFeedItem, "seniority_level" | "employment_kind" | "listing_venue" | "stipend_low_inr" | "stipend_high_inr">>,
+  lane: FeedLane,
+): boolean {
+  const hosted = listingVenueOf(job.listing_venue) === "myro"
+  const intern = isInternRole({
+    role: job.job_title,
+    seniority: job.seniority_level,
+    employmentKind: job.employment_kind,
+    stipendLowInr: job.stipend_low_inr,
+    stipendHighInr: job.stipend_high_inr,
+  })
+  if (lane === "hosted") return hosted
+  if (lane === "internships") return intern
+  return !intern && !hosted
+}
+
+/**
+ * Only full-time Myro Supported roles belong on the Jobs lane. Myro Supported
+ * internships belong under Internships (and Myro Supported), never on Jobs.
+ */
+export function hostedJobsForJobsLane<
+  T extends Pick<JobFeedItem, "job_title"> &
+    Partial<Pick<JobFeedItem, "seniority_level" | "employment_kind" | "listing_venue" | "stipend_low_inr" | "stipend_high_inr">>,
+>(items: T[]): T[] {
+  return items.filter(
+    (job) =>
+      listingVenueOf(job.listing_venue) === "myro" &&
+      !isInternRole({
+        role: job.job_title,
+        seniority: job.seniority_level,
+        employmentKind: job.employment_kind,
+        stipendLowInr: job.stipend_low_inr,
+        stipendHighInr: job.stipend_high_inr,
+      }),
+  )
+}
+
 export function applyViewFilters<
   T extends Pick<
     JobFeedItem,
@@ -148,18 +187,7 @@ export function applyViewFilters<
     | "job_title" | "company_name" | "skills"
   > & Partial<Pick<JobFeedItem, "seniority_level" | "employment_kind" | "listing_venue" | "stipend_low_inr" | "stipend_high_inr" | "followed_company">>,
 >(items: T[], f: FeedFilters, view: ViewQuery = {}): T[] {
-  let out = items
-  if (f.lane === "hosted") {
-    out = out.filter(j => listingVenueOf(j.listing_venue) === "myro")
-  } else if (f.lane === "jobs") {
-    out = out.filter(j => !isInternRole({
-      role: j.job_title,
-      seniority: j.seniority_level,
-      employmentKind: j.employment_kind,
-      stipendLowInr: j.stipend_low_inr,
-      stipendHighInr: j.stipend_high_inr,
-    }) && listingVenueOf(j.listing_venue) !== "myro")
-  }
+  let out = items.filter((j) => belongsInLane(j, f.lane))
   if (f.hideLowConfidence) {
     out = out.filter(
       j => !(j.legitimacy_tier === "caution" || j.legitimacy_tier === "suspicious" || j.is_stale),

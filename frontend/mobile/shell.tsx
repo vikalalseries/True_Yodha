@@ -174,7 +174,7 @@ export function MobileTopBar() {
     <>
     <header className="tm-mobile-topbar mm-root" style={{ alignItems: "center", background: "var(--mm-bg)", borderBottom: "1px solid var(--tm-border-faint)" }}>
       <Link href="/market" style={{ display: "flex", alignItems: "center", gap: 8, textDecoration: "none", minWidth: 0 }}>
-        <MyroLogo size={24} decorative />
+        <MyroLogo size={24} decorative priority />
         <span style={{ fontSize: "var(--tm-fs-heading)", fontWeight: 600, letterSpacing: "-0.02em", color: "var(--mm-text)" }}>Myro</span>
       </Link>
       <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>

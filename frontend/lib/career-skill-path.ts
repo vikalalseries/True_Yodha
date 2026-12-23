@@ -1,5 +1,5 @@
 import { backendRequest } from "@/lib/api"
-import type { OnboardingResult, TrainingMatch } from "@/lib/api"
+import type { OnboardingResult, TrainingMatch, UserProfile } from "@/lib/api"
 
 export type SourceSeniority = "intern" | "entry" | "mid" | "senior" | "lead" | "executive"
 export type SkillState = "on_cv" | "practised" | "not_evidenced"
@@ -105,6 +105,58 @@ export function addCertificateHref(verificationId: string): string {
 export function targetAsk(path: Pick<CareerSkillPath, "needs_target" | "missing"> | null | undefined): "level" | "direction" | null {
   if (!path?.needs_target) return null
   return path.missing === "level" ? "level" : "direction"
+}
+
+export type CareerTargetGateDecision =
+  | { state: "loading"; needsPath: boolean }
+  | { state: "pass"; needsPath: false }
+  | {
+      state: "ask"
+      ask: "level" | "direction"
+      result: Extract<OnboardingResult, { kind: "awaiting_target" }>
+    }
+
+function isAwaitingTargetFlow(
+  value: OnboardingResult | null | undefined,
+): value is Extract<OnboardingResult, { kind: "awaiting_target" }> {
+  return value?.kind === "awaiting_target"
+}
+
+/**
+ * Pure decision seam for `RequiresCareerTarget` (ADR-0028).
+ *
+ * `GET /users/me` already carries `has_cv` and canonical `direction.missing`
+ * (`"role" | "level" | null`) and is fetched by the app shell on every authed
+ * page. Only when a user HAS a CV AND still lacks a canonical direction do we
+ * need the 11-read `GET /career-skill-path` payload (`target_flow`). Returning
+ * users with a set direction skip that entire waterfall on `/market`.
+ */
+export function careerTargetGateDecision(inputs: {
+  ready: boolean
+  token: string | null
+  profile: Pick<UserProfile, "has_cv" | "direction"> | undefined
+  profileLoading: boolean
+  path: Pick<CareerSkillPath, "needs_target" | "missing" | "target_flow"> | undefined
+  pathLoading: boolean
+}): CareerTargetGateDecision {
+  const { ready, token, profile, profileLoading, path, pathLoading } = inputs
+  if (!ready || !token) return { state: "loading", needsPath: false }
+
+  if (profile) {
+    if (profile.has_cv === false) return { state: "pass", needsPath: false }
+    if (profile.direction?.missing === null) return { state: "pass", needsPath: false }
+  } else if (profileLoading) {
+    return { state: "loading", needsPath: false }
+  }
+
+  // Either the profile says a CV-holder still lacks a direction, or the profile
+  // read failed without data — fall back to /career-skill-path to decide safely.
+  if (pathLoading && !path) return { state: "loading", needsPath: true }
+  const ask = targetAsk(path)
+  if (ask && isAwaitingTargetFlow(path?.target_flow)) {
+    return { state: "ask", ask, result: path.target_flow }
+  }
+  return { state: "pass", needsPath: false }
 }
 
 export const careerSkillPath = {

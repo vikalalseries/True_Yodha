@@ -4,6 +4,7 @@ type JobId = string | null | undefined
 
 export const dataKeys = {
   profile: () => ["profile"] as const,
+  xpBalance: () => ["xp", "balance"] as const,
   activeWork: () => ["active-work"] as const,
   titleFilter: (trackId?: number | null) => ["title-filter", trackId ?? 0] as const,
   coinHistory: () => ["coin-history"] as const,

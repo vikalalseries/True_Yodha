@@ -30,6 +30,7 @@ export interface MarketReadGates {
   analyticsEnabled: boolean
   chipCountsEnabled: boolean
   feedStateEnabled: boolean
+  hostedEnabled: boolean
   laneYielding: boolean
 }
 
@@ -65,6 +66,7 @@ export function deriveMarketGates(
       analyticsEnabled: false,
       chipCountsEnabled: false,
       feedStateEnabled: false,
+      hostedEnabled: false,
       laneYielding,
     }
   }
@@ -81,6 +83,10 @@ export function deriveMarketGates(
   // holds the DB so per-chip analytics queries never compete with ranking.
   const chipCountsEnabled = analyticsSettled && !laneYielding
   const feedStateEnabled = j0Settled && !laneYielding
+  // Hosted-lane availability (Myro Supported chip + full-time hosted band) is
+  // J1: starts after J0 settles and yields during a Match Run so it never
+  // competes with the initial feed/picks paint.
+  const hostedEnabled = j0Settled && !laneYielding
 
   return {
     j0Settled,
@@ -89,6 +95,7 @@ export function deriveMarketGates(
     analyticsEnabled,
     chipCountsEnabled,
     feedStateEnabled,
+    hostedEnabled,
     laneYielding,
   }
 }

@@ -21,6 +21,7 @@ test("no secondary stage opens before J0 (token + profile + feed) settles", () =
       analyticsEnabled: false,
       chipCountsEnabled: false,
       feedStateEnabled: false,
+      hostedEnabled: false,
       laneYielding: false,
     },
   )
@@ -54,6 +55,7 @@ test("stages advance strictly monotonically: J0 -> hero -> demand -> analytics -
   assert.equal(afterJ0.j0Settled, true)
   assert.equal(afterJ0.heroEnabled, true)
   assert.equal(afterJ0.feedStateEnabled, true)
+  assert.equal(afterJ0.hostedEnabled, true)
   assert.equal(afterJ0.demandEnabled, false)
 
   // Settling hero unblocks the already-settled downstream chain cleanly.
@@ -83,9 +85,11 @@ test("Match Run lane yield pauses secondary J1/J2 stages and resumes once rankin
   const duringRun = deriveMarketGates(s, { token: "t1", profileSettled: true, laneYielding: true })
   assert.equal(duringRun.j0Settled, true)
   assert.equal(duringRun.feedStateEnabled, false, "feed state polling must yield during a Match Run")
+  assert.equal(duringRun.hostedEnabled, false, "hosted lane read must yield during a Match Run")
   assert.equal(duringRun.chipCountsEnabled, false, "chip count analytics must yield during a Match Run")
 
   const afterRun = deriveMarketGates(s, { token: "t1", profileSettled: true, laneYielding: false })
   assert.equal(afterRun.feedStateEnabled, true)
+  assert.equal(afterRun.hostedEnabled, true)
   assert.equal(afterRun.chipCountsEnabled, true)
 })

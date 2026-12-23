@@ -25,6 +25,7 @@ export interface MarketJobsTabProps {
   followCompany: Pick<UseFollowCompany, "followedNames" | "action">
   analyticsEnabled?: boolean
   demandEnabled?: boolean
+  hostedEnabled?: boolean
   onFeedSettled?: () => void
   onDemandSettled?: () => void
   onAnalyticsSettled?: () => void

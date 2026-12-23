@@ -1,10 +1,22 @@
 import type { QueryClient } from "@tanstack/react-query"
-import type { AgentPicksResponse, InternshipsResponse, JobFeedResponse } from "@/lib/api"
+import { jobs as jobsApi, type AgentPicksResponse, type InternshipsResponse, type JobFeedResponse } from "@/lib/api"
 
 /** Shared with every Agent Picks surface so skip/save from Jobs or Collections
  *  hit the same cache entry. */
 export function agentPicksQueryKey(token: string) {
   return ["agentPicks", token] as const
+}
+
+/** The `/market` Agent Picks read. One definition so `useEarlyFeed` and
+ *  `AgentPicksBand` share a single request and cache entry. */
+export function agentPicksQuery(token: string) {
+  return {
+    queryKey: agentPicksQueryKey(token),
+    queryFn: () => jobsApi.agentPicks(token),
+    staleTime: 30 * 60 * 1000,
+    gcTime: 24 * 60 * 60 * 1000,
+    retry: false as const,
+  }
 }
 
 /** Drop a job from a cached list. The list is finite, so this is one array — it

@@ -108,7 +108,7 @@ export function AuthedTopStrip({ model, mountFeedbackHub = false }: AuthedTopStr
         {/* Brand — aperture + Myro wordmark. Logo → the feed (the one home;
             LinkedIn/X pattern). The old "beta" pill is gone. */}
         <Link href="/market" className="tm-topbar-brand" aria-label="Myro — home">
-          <MyroLogo size={26} />
+          <MyroLogo size={26} priority />
           <span className="tm-topbar-wordmark">Myro</span>
         </Link>
 

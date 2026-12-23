@@ -1,77 +1,132 @@
 "use client"
 
+import { useMemo } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { jobs, type JobFeedItem } from "@/lib/api"
-import { FeedCard } from "@/components/jobs/feed-card"
-import { feedDataFromFeedItem } from "@/lib/jobs/card-view"
-import { applyLinkAttrs, cvForRolePath, resolveApplyTarget } from "@/lib/jobs/apply-transport"
-import "./internships.css"
+import { jobs, type CollectionStage, type JobFeedItem, type JobMatch, type JobPulse } from "@/lib/api"
+import { JobCard } from "@/components/market/job-card"
+import { hostedJobsForJobsLane } from "@/components/market/feed-types"
+import "@/components/jobs/agent-picks-band.css"
 
 export const HOSTED_FOR_YOU_KEY = ["internships-for-you"] as const
 
 /**
- * Every live paid internship hosted on Myro, the ones he fits first
- * (private.hosted_fit — the rule behind the recruiter's "N people on Myro
- * match"), and how many are live in all. One read, shared by the band and the
- * lane chips. A card leaves once he applies or skips it.
+ * Live Myro Supported openings (`listing_venue = 'myro'`) and the total count
+ * of live hosted roles (which gates the `Myro Supported` lane chip).
+ *
+ * Governed by `Market Read-Order` on `/market` (`enabled`) so it does not
+ * compete with J0 feed/picks reads or shift layout above the fold.
  */
-export function useHostedForYou(token: string | null | undefined) {
+export function useHostedForYou(
+  token: string | null | undefined,
+  opts: { enabled?: boolean } = {},
+) {
+  const { enabled = true } = opts
   const q = useQuery({
     queryKey: HOSTED_FOR_YOU_KEY,
     queryFn: () => jobs.internshipsForYou(token as string),
-    enabled: Boolean(token),
+    enabled: Boolean(token) && enabled,
     staleTime: 5 * 60_000,
   })
-  return { jobs: q.data?.jobs ?? [], total: q.data?.total ?? 0 }
+  const allJobs = useMemo(() => q.data?.jobs ?? [], [q.data?.jobs])
+  const fullTimeJobs = useMemo(() => hostedJobsForJobsLane(allJobs), [allJobs])
+  return { jobs: allJobs, fullTimeJobs, total: q.data?.total ?? 0 }
 }
 
 /**
- * The band above his judged Jobs list. Not rows in it: that list is judge-only
- * (`/jobs/feed`, score ≥ 3.5), and these are posts on Myro, not judged. Where
- * his attention already is, without bending what the list means.
+ * Full-time Myro Supported openings on the Jobs lane, rendered through the
+ * canonical One Home `<JobCard>` (`CardDetailRail` + Cast & Stamped
+ * `<StageActions>` + drawer + shared triage).
+ *
+ * Myro Supported internships never render here — they lead under the
+ * `Internships` lane and appear under `Myro Supported`.
  */
-export function HostedBand({ token }: { token: string }) {
-  const { jobs: shown } = useHostedForYou(token)
+export function HostedBand({
+  token,
+  hasCv = true,
+  items,
+  matchById,
+  pulses,
+  stageOf,
+  onOpenJob,
+  onSave,
+  onSkip,
+  openTailor,
+}: {
+  token: string
+  hasCv?: boolean
+  /** Pre-loaded hosted jobs; when omitted, reads `useHostedForYou(token)`. */
+  items?: JobFeedItem[]
+  matchById?: ReadonlyMap<string, JobMatch>
+  pulses?: ReadonlyMap<string, JobPulse>
+  stageOf?: (jobId: string) => CollectionStage | undefined
+  onOpenJob?: (job: JobFeedItem) => void
+  onSave?: (job: JobFeedItem) => void
+  onSkip?: (job: JobFeedItem) => void
+  openTailor?: (job: JobFeedItem) => void
+}) {
+  const query = useHostedForYou(token, { enabled: items === undefined })
   const qc = useQueryClient()
+  const shown = useMemo(
+    () => hostedJobsForJobsLane(items ?? query.jobs),
+    [items, query.jobs],
+  )
   if (shown.length === 0) return null
 
-  const skip = (job: JobFeedItem) => {
+  const dropFromCache = (jobId: string) => {
     qc.setQueryData<{ total: number; jobs: JobFeedItem[] }>(HOSTED_FOR_YOU_KEY, (prev) =>
-      prev ? { ...prev, jobs: prev.jobs.filter((j) => j.job_id !== job.job_id) } : prev,
+      prev ? { ...prev, jobs: prev.jobs.filter((j) => j.job_id !== jobId) } : prev,
     )
+  }
+
+  const handleSkip = (job: JobFeedItem) => {
+    dropFromCache(job.job_id)
+    if (onSkip) {
+      onSkip(job)
+      return
+    }
     void jobs.skipJob(token, job.job_id).catch(() => qc.invalidateQueries({ queryKey: HOSTED_FOR_YOU_KEY }))
   }
 
+  const handleSave = (job: JobFeedItem) => {
+    if (onSave) {
+      onSave(job)
+      return
+    }
+    void jobs.saveJob(token, job.job_id)
+  }
+
+  const handleTailor = (job: JobFeedItem) => {
+    handleSave(job)
+    openTailor?.(job)
+  }
+
   return (
-    <section className="intern-band" aria-label="Myro Supported">
-      <p className="intern-kicker">Myro Supported</p>
-      {shown.map((job) => {
-        const target = resolveApplyTarget({
-          job_id: job.job_id,
-          source_url: job.source_url,
-          company: job.company_name,
-          listing_venue: job.listing_venue,
-        })
-        const attrs = applyLinkAttrs(target)
-        return (
-          <FeedCard
+    <section className="tm-agentpicks" aria-label="Myro Supported">
+      <header className="tm-agentpicks-head">
+        <div className="tm-agentpicks-title">
+          <h2>Myro Supported</h2>
+        </div>
+        <p className="tm-agentpicks-sub">
+          Direct full-time openings on Myro. Apply here with your CV and tailor for free.
+        </p>
+      </header>
+      <div className="tm-agentpicks-list">
+        {shown.map((job) => (
+          <JobCard
             key={job.job_id}
-            data={feedDataFromFeedItem(job, { hasCv: true })}
-            variant="row"
-            actions={
-              <>
-                <a href={cvForRolePath(job.job_id)} className="intern-submit intern-band-apply">CV for this role</a>
-                {attrs.href && target.actionLabel ? (
-                  <a {...attrs} className="intern-secondary">{target.actionLabel}</a>
-                ) : null}
-                <button type="button" className="intern-secondary" onClick={() => skip(job)}>
-                  Not for me
-                </button>
-              </>
-            }
+            job={job}
+            match={matchById?.get(job.job_id)}
+            pulse={pulses?.get(job.job_id)}
+            hasCv={hasCv}
+            token={token}
+            stage={stageOf?.(job.job_id)}
+            onOpen={() => onOpenJob?.(job)}
+            onSave={() => handleSave(job)}
+            onSkip={() => handleSkip(job)}
+            onTailor={() => handleTailor(job)}
           />
-        )
-      })}
+        ))}
+      </div>
     </section>
   )
 }

@@ -99,7 +99,7 @@ export function PublicTopNav({ active, authSlot }: PublicTopNavProps) {
   return (
     <nav aria-label="Public navigation" className="tm-public-nav">
       <Link href="/" aria-label="Myro home" className="tm-public-nav-brand">
-        <MyroLogo size={34} />
+        <MyroLogo size={34} priority />
         <span className="tm-public-nav-wordmark">Myro</span>
       </Link>
 

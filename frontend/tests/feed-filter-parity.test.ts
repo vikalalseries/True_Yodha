@@ -7,7 +7,7 @@ import { jobs } from "../lib/api"
 import { feedScope } from "../lib/feed-scope"
 
 import {
-  DEFAULT_FILTERS, activeFilterCount, applyViewFilters, localFilters, resetFilters,
+  DEFAULT_FILTERS, activeFilterCount, applyViewFilters, belongsInLane, hostedJobsForJobsLane, localFilters, resetFilters,
 } from "../components/market/feed-types"
 
 const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), "utf8")
@@ -125,16 +125,24 @@ test("a skill chip keeps only cards that need that skill", () => {
   assert.deepEqual(applyViewFilters(items, DEFAULT_FILTERS, { skill: "python" }).map(i => i.job_id), ["a"])
 })
 
-test("Jobs lane drops intern and hosted cards; internships keep them", () => {
+test("lane membership keeps internships under Internships, full-time Myro Supported off Internships, and Myro Supported unified", () => {
   const items = [
     card("mnc"),
     card("intern", { job_title: "SDE Intern" }),
-    card("hosted", { listing_venue: "myro", job_title: "Growth intern", employment_kind: "internship" }),
+    card("hosted_intern", { listing_venue: "myro", job_title: "QA test intern", employment_kind: "internship", stipend_low_inr: 1000 }),
+    card("hosted_ft", { listing_venue: "myro", job_title: "Area Sales Manager", employment_kind: "full_time" }),
   ]
   assert.deepEqual(applyViewFilters(items, { ...DEFAULT_FILTERS, lane: "jobs" }).map(i => i.job_id), ["mnc"])
   assert.deepEqual(
     applyViewFilters(items, { ...DEFAULT_FILTERS, lane: "internships" }).map(i => i.job_id),
-    ["mnc", "intern", "hosted"],
+    ["intern", "hosted_intern"],
   )
-  assert.deepEqual(applyViewFilters(items, { ...DEFAULT_FILTERS, lane: "hosted" }).map(i => i.job_id), ["hosted"])
+  assert.deepEqual(
+    applyViewFilters(items, { ...DEFAULT_FILTERS, lane: "hosted" }).map(i => i.job_id),
+    ["hosted_intern", "hosted_ft"],
+  )
+  assert.deepEqual(hostedJobsForJobsLane(items).map(i => i.job_id), ["hosted_ft"])
+  assert.equal(belongsInLane(items[2], "jobs"), false)
+  assert.equal(belongsInLane(items[2], "internships"), true)
+  assert.equal(belongsInLane(items[2], "hosted"), true)
 })

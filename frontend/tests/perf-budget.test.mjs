@@ -99,6 +99,26 @@ test("resolveProfileRuns expands --profile cv against baseUrl with authed non-SE
   assert.equal(runs[1].budget.lcpMs, 2200)
 })
 
+test("resolveProfileRuns expands --profile market across public internships and /market lanes", () => {
+  const budgets = {
+    marketLighthouse: {
+      surfaces: [
+        { name: "internships_public_mobile", path: "/internships", preset: "mobile", checkSeo: true, performance: 0.85, accessibility: 0.95, bestPractices: 0.95, seo: 0.9, lcpMs: 2500, cls: 0.05, tbtMs: 200 },
+        { name: "market_jobs_desktop", path: "/market", preset: "desktop", checkSeo: false, performance: 0.9, accessibility: 0.95, bestPractices: 0.95, lcpMs: 2000, cls: 0.05, tbtMs: 150 },
+      ],
+    },
+  }
+  const runs = resolveProfileRuns(budgets, { profile: "market", baseUrl: "http://localhost:3000/" })
+  assert.equal(runs.length, 2)
+  assert.equal(runs[0].url, "http://localhost:3000/internships")
+  assert.equal(runs[0].checkSeo, true)
+  assert.equal(runs[0].budget.seo, 0.9)
+  assert.equal(runs[1].url, "http://localhost:3000/market")
+  assert.equal(runs[1].checkSeo, false)
+  assert.equal(runs[1].budget.lcpMs, 2000)
+  assert.equal(runs[1].budget.cls, 0.05)
+})
+
 test("evaluateCvResilienceRun enforces all five degraded-CV invariants", () => {
   const budget = {
     maxVersionPolls: 20,

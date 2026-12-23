@@ -34,7 +34,7 @@ export function MarketJobsTab(props: MarketJobsTabProps) {
     initialFilters, initialQuery = "", onFiltersChange, onQueryChange, onBrowse,
     targetLocations, followCompany, initialSkillFacet, onSkillFacetChange,
     exploredCareerBands, onExploredCareerBandsChange,
-    analyticsEnabled = true, demandEnabled = true,
+    analyticsEnabled = true, demandEnabled = true, hostedEnabled = true,
     onFeedSettled, onDemandSettled, onAnalyticsSettled,
     header, you, ribbon, body,
   } = props
@@ -345,6 +345,7 @@ export function MarketJobsTab(props: MarketJobsTabProps) {
         onStoryPrimary={onStoryPrimary}
         onStorySecondary={onStorySecondary}
         onReadMore={readMore}
+        hostedEnabled={hostedEnabled}
         stageOf={id => collection.byId.get(id)?.stage}
       />}
     </MarketFeedFrame>

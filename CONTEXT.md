@@ -642,6 +642,26 @@ Two halves:
   as zero — and one report can never close a listing (that stays Job Pulse's
   confidence policy).
 
+## Feed Lanes
+
+The three browse lanes on One Home (`/market`): `Jobs`, `Internships`, and
+`Myro Supported` (`FEED_LANES`, governed by `belongsInLane` and
+`hostedJobsForJobsLane` in `frontend/components/market/feed-types.ts` and
+`backend/app/services/internships.py`).
+
+- **Jobs (`lane="jobs"`):** full-time roles only. Internships — including Myro
+  Supported internships — never appear here. Live full-time Myro Supported
+  roles surface below `Myro Agent Picks` through the single `<JobCard>`
+  (`CardDetailRail` + Cast & Stamped `<StageActions>`), never a bespoke button
+  strip or uppercase kicker, and load in J1 via `Market Read-Order`
+  (`hostedEnabled`) so J0 feed/picks LCP and CLS stay undisturbed.
+- **Internships (`lane="internships"`):** all live internships, with Myro
+  Supported internships leading ahead of career-page internships (ordered by
+  skill overlap, target role, then newest) and rendered through `<JobCard>`.
+  Full-time Myro Supported roles never enter this lane.
+- **Myro Supported (`lane="hosted"`):** every live, cleared `listing_venue='myro'`
+  opening (full-time and internships), gated by live count (`visibleLanes`).
+
 ## Application Procedure
 
 The order for sending one job, locked in ADR-0026. The CV is a reflection of that job's description, written only from the person's profile (ADR-0016), and it is that job's document (ADR-0025). Which lines entail which motions is JD Reflection.

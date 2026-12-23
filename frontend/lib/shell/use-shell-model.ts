@@ -49,11 +49,19 @@ export function useShellModel() {
     void useXPStore.persist.rehydrate()
   }, [])
 
-  // Refresh the authoritative XP balance once a token is present.
+  // Refresh the authoritative XP balance through a single deduplicated query.
+  // AppShell, MobileTopBar, and MobileBottomNav all mount useShellModel() in
+  // the DOM (CSS controls visibility), so a bare useEffect fired GET /users/me/xp
+  // three times on every authed page load.
+  const { data: xpData } = useQuery({
+    queryKey: dataKeys.xpBalance(),
+    queryFn: () => xp.balance(token!),
+    enabled: !!token,
+    staleTime: 60 * 1000,
+  })
   useEffect(() => {
-    if (!token) return
-    xp.balance(token).then((r) => setXPBalance(r.balance)).catch(() => {})
-  }, [token, setXPBalance])
+    if (xpData) setXPBalance(xpData.balance)
+  }, [xpData, setXPBalance])
 
   // Global "open feedback" event (fired from anywhere via openFeedbackHub()).
   useEffect(() => {

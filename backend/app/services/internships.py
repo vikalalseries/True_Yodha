@@ -167,7 +167,7 @@ def intern_card(row: dict[str, Any], *, now: datetime) -> dict[str, Any]:
         "location_mode": row.get("location_mode"),
         "locations": list(row.get("locations") or []),
         "role_family": row.get("role_family"),
-        "seniority_level": row.get("seniority_level") or "intern",
+        "seniority_level": row.get("seniority_level") or ("intern" if is_intern_job(row) else None),
         "min_years_experience": row.get("min_years_experience"),
         "max_years_experience": row.get("max_years_experience"),
         "source_url": row.get("apply_url"),
@@ -203,12 +203,16 @@ def list_internships(
     dismissed = dismissed_job_ids(db, user_id) if user_id else set()
     now = datetime.now(timezone.utc)
     # Myro Supported (venue="myro") is every Myro opening, jobs included. The
-    # Internships list is internships only: a Myro job lives on Jobs.
-    return [
-        intern_card(row, now=now)
+    # Internships list is internships only: a Myro job lives on Jobs, while
+    # Myro Supported internships lead under Internships (newest-first within each group).
+    rows = [
+        row
         for row in internship_rows(db, venue=venue, limit=limit)
         if (venue == "myro" or is_intern_job(row)) and str(row.get("job_id")) not in dismissed
     ]
+    if venue != "myro":
+        rows.sort(key=lambda row: (row.get("listing_venue") or "") == "myro", reverse=True)
+    return [intern_card(row, now=now) for row in rows]
 
 
 def _ranked(db: Any, user_id: str, limit: int) -> list[dict[str, Any]]:
@@ -228,8 +232,15 @@ def _ranked(db: Any, user_id: str, limit: int) -> list[dict[str, Any]]:
         if is_intern_job(row) and str(row.get("job_id")) not in read["dismissed"]
     ]
     # Stable, and the rows arrive newest first, so a tie stays newest first.
+    # Myro Supported internships lead under Internships (they never appear on Jobs),
+    # ordered by skill overlap, then target role, then newest.
     open_rows.sort(
-        key=lambda row: (len(_matched(row, names)), _in_families(row, families)), reverse=True
+        key=lambda row: (
+            (row.get("listing_venue") or "") == "myro",
+            len(_matched(row, names)),
+            _in_families(row, families),
+        ),
+        reverse=True,
     )
     ids = [str(row["job_id"]) for row in open_rows[:limit]]
     full = {str(row["job_id"]): row for row in internship_rows_by_id(db, ids)}

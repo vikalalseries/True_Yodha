@@ -67,6 +67,7 @@ export function MarketJobsColumn({
   onStoryPrimary,
   onStorySecondary,
   onReadMore,
+  hostedEnabled = true,
   stageOf,
 }: {
   token: string
@@ -107,6 +108,8 @@ export function MarketJobsColumn({
   onStorySecondary: (s: FeedStory) => void
   /** POST /jobs/feed/read-more, then re-read the list while it reads. */
   onReadMore: () => Promise<void>
+  /** J1 gate from Market Read-Order: defers `/jobs/internships/for-you` past J0 on Jobs. */
+  hostedEnabled?: boolean
   stageOf?: (jobId: string) => CollectionStage | undefined
 }) {
   const router = useRouter()
@@ -124,7 +127,9 @@ export function MarketJobsColumn({
     searchRef.current?.focus()
     setSearchOpen(false)
   }, [searchOpen, setSearchOpen])
-  const hosted = useHostedForYou(token)
+  const hosted = useHostedForYou(token, {
+    enabled: hostedEnabled || filters.lane === "hosted",
+  })
 
   return (
     <>
@@ -166,11 +171,22 @@ export function MarketJobsColumn({
       <SetupNudge token={token} style={{ marginTop: 12 }} />
 
       {!readingEmpty && !q && !skillFacet && !filters.roleFamily && !filters.followedOnly && filters.lane === "jobs" ? (
-        <HostedBand token={token} />
+        <AgentPicksBand token={token} hasCv={hasCv} onSave={onSave} onSkip={onSkip} openTailor={j => openTailor(j, "agent_pick")} />
       ) : null}
 
       {!readingEmpty && !q && !skillFacet && !filters.roleFamily && !filters.followedOnly && filters.lane === "jobs" ? (
-        <AgentPicksBand token={token} hasCv={hasCv} onSave={onSave} onSkip={onSkip} openTailor={j => openTailor(j, "agent_pick")} />
+        <HostedBand
+          token={token}
+          hasCv={hasCv}
+          items={hosted.fullTimeJobs}
+          matchById={matchById}
+          pulses={pulses}
+          stageOf={stageOf}
+          onOpenJob={onOpenJob}
+          onSave={onSave}
+          onSkip={onSkip}
+          openTailor={j => openTailor(j, "market")}
+        />
       ) : null}
 
       <div style={{ marginTop: 4 }}>

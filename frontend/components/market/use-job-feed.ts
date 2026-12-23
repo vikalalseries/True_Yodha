@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { jobs, type InternshipsResponse, type JobFeedItem, type JobFeedResponse } from "@/lib/api"
 import { dataKeys } from "@/lib/domain-data"
 import type { FeedScope } from "@/lib/feed-scope"
+import { HOSTED_FOR_YOU_KEY } from "@/components/internships/hosted-band"
 import { agentPicksQueryKey, dropJobFromAgentPicks, removeJobFromInternships, removeJobFromList } from "@/lib/jobs/job-triage-cache"
 import { useLaneYields } from "@/store/matchRunStore"
 import { applyViewFilters, type FeedFilters } from "./feed-types"
@@ -144,12 +145,19 @@ export function useJobFeed({
       } else {
         qc.setQueryData<JobFeedResponse>(queryKey, prev => removeJobFromList(prev, job.job_id))
       }
+      if (kind === "skipped") {
+        qc.setQueryData<{ total: number; jobs: JobFeedItem[] }>(HOSTED_FOR_YOU_KEY, prev =>
+          prev ? { ...prev, jobs: prev.jobs.filter(j => j.job_id !== job.job_id) } : prev,
+        )
+      }
       dropJobFromAgentPicks(qc, token, job.job_id)
       if (kind === "saved") setSavedCount(c => c + 1)
       const call = kind === "saved" ? jobs.saveJob(token, job.job_id) : jobs.skipJob(token, job.job_id)
       const operation = call.then(() => true).catch(() => {
         // Roll back the optimistic drain on failure so the card isn't lost.
         void qc.invalidateQueries({ queryKey })
+        void qc.invalidateQueries({ queryKey: internKey })
+        void qc.invalidateQueries({ queryKey: HOSTED_FOR_YOU_KEY })
         void qc.invalidateQueries({ queryKey: agentPicksQueryKey(token) })
         if (kind === "saved") setSavedCount(c => Math.max(0, c - 1))
         return false
@@ -167,6 +175,7 @@ export function useJobFeed({
     void operation.then((committed) => {
       const refresh = () => {
         void qc.invalidateQueries({ queryKey: internLane ? internKey : queryKey })
+        void qc.invalidateQueries({ queryKey: HOSTED_FOR_YOU_KEY })
         void qc.invalidateQueries({ queryKey: agentPicksQueryKey(token) })
       }
       if (!committed) return refresh()

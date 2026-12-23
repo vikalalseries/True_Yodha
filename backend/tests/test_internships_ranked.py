@@ -97,3 +97,47 @@ def test_an_old_match_beats_every_newer_row_past_the_first_page() -> None:
     db = _db("Video Editing", jobs=[*newer, _job("old_match", 1, "Video Editing")])
 
     assert _ids(list_internships(db, user_id="u1", limit=1)) == ["old_match"]
+
+
+def test_myro_supported_internships_lead_under_internships_and_myro_full_time_jobs_stay_out() -> None:
+    rows = [
+        _job("page_match", 9, "Video Editing", "Python"),
+        _job("myro_intern", 1, "Testing", listing_venue="myro"),
+        {
+            **_job("myro_full_time", 9, "Video Editing", listing_venue="myro"),
+            "job_title": "Area Sales Manager",
+            "employment_kind": "full_time",
+            "seniority_level": None,
+        },
+    ]
+    db = _db("Video Editing", "Python", jobs=rows)
+
+    signed_in = list_internships(db, user_id="u1")
+    assert _ids(signed_in) == ["myro_intern", "page_match"]
+
+    signed_out = list_internships(db)
+    assert _ids(signed_out) == ["myro_intern", "page_match"]
+
+
+def test_full_time_hosted_card_keeps_non_intern_seniority() -> None:
+    from datetime import datetime, timezone
+    from app.services.internships import intern_card
+
+    card = intern_card(
+        {
+            "job_id": "myro_ft_1",
+            "job_title": "Area Sales Manager",
+            "company_name": "Campus Co",
+            "listing_venue": "myro",
+            "employment_kind": "full_time",
+            "seniority_level": None,
+            "min_years_experience": 3,
+            "is_active": True,
+            "listing_confidence": "active",
+            "first_seen": 20261220,
+            "main_skills": ["Sales"],
+        },
+        now=datetime(2026, 12, 24, tzinfo=timezone.utc),
+    )
+    assert card["employment_kind"] == "full_time"
+    assert card["seniority_level"] is None

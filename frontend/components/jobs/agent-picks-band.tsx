@@ -10,7 +10,7 @@ import { JobCard } from "@/components/market/job-card"
 import { JobDetailDrawer } from "@/components/market/job-detail-drawer"
 import { NotInterestedUndo } from "@/components/jobs/not-interested-undo"
 import { AgentPickLede } from "@/components/jobs/agent-pick-lede"
-import { agentPicksQueryKey } from "@/lib/jobs/job-triage-cache"
+import { agentPicksQuery, agentPicksQueryKey } from "@/lib/jobs/job-triage-cache"
 import { useAgentPickTriage } from "@/components/jobs/use-agent-pick-triage"
 import "./agent-picks-band.css"
 
@@ -51,12 +51,8 @@ export function AgentPicksBand({
   )
 
   const q = useQuery({
-    queryKey: agentPicksQueryKey(token),
-    queryFn: () => jobsApi.agentPicks(token),
+    ...agentPicksQuery(token),
     enabled: !!token,
-    staleTime: 30 * 60 * 1000,
-    gcTime: 24 * 60 * 60 * 1000,
-    retry: false,
   })
 
   // The band is Myro's promise: no flagged posting, one job per company (#73 H4).

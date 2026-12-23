@@ -9,6 +9,7 @@ import { feedDataFromFeedItem } from "@/lib/jobs/card-view"
 import { applyLinkAttrs, cvForRolePath, resolveApplyTarget } from "@/lib/jobs/apply-transport"
 import { useSession } from "@/lib/hooks/use-auth"
 import { stashInternshipRoleReturn } from "@/lib/internship-role-return"
+import "@/components/jobs/card-actions.css"
 import "./internships.css"
 
 export function InternshipsSurface() {
@@ -57,42 +58,32 @@ export function InternshipsSurface() {
                 data={feedDataFromFeedItem(job, { hasCv: false })}
                 variant="row"
                 actions={target.kind === "hosted" ? (
-                  <span className="intern-actions" style={{ margin: 0 }}>
-                    <a
+                  <>
+                    <Link
                       href={cvForRolePath(job.job_id)}
-                      className="intern-submit"
-                      style={{ display: "inline-flex", alignItems: "center", padding: "0 14px", textDecoration: "none" }}
+                      className="tm-triage-btn tm-triage-tailor"
                       onClick={() => {
                         if (!token) stashInternshipRoleReturn({ kind: "cv", jobId: job.job_id })
                       }}
                     >
-                      CV for this role
-                    </a>
+                      Tailor CV
+                    </Link>
                     {attrs.href ? (
-                      <a
-                        {...attrs}
-                        className="intern-secondary"
+                      <Link
+                        href={attrs.href}
+                        className="tm-triage-btn tm-triage-skip"
                         onClick={() => {
                           if (!token) stashInternshipRoleReturn({ kind: "apply", jobId: job.job_id })
                         }}
                       >
                         {target.actionLabel}
-                      </a>
+                      </Link>
                     ) : null}
-                  </span>
+                  </>
                 ) : attrs.href && target.actionLabel ? (
                   <a
                     {...attrs}
-                    className="intern-submit"
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      padding: "0 14px",
-                      textDecoration: "none",
-                      background: "transparent",
-                      color: "var(--tm-text)",
-                      borderColor: "var(--tm-border-soft)",
-                    }}
+                    className="tm-triage-btn tm-triage-skip"
                   >
                     {target.actionLabel}{target.kind === "direct" ? " ↗" : ""}
                   </a>

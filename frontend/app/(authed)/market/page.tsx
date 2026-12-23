@@ -79,6 +79,7 @@ function IntelPageInner() {
     analyticsEnabled,
     chipCountsEnabled,
     feedStateEnabled,
+    hostedEnabled,
     onFeedSettled,
     onHeroSettled,
     onDemandSettled,
@@ -223,6 +224,7 @@ function IntelPageInner() {
         followCompany={following}
         analyticsEnabled={analyticsEnabled}
         demandEnabled={demandEnabled}
+        hostedEnabled={hostedEnabled}
         onFeedSettled={onFeedSettled}
         onDemandSettled={onDemandSettled}
         onAnalyticsSettled={onAnalyticsSettled}

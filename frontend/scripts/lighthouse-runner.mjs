@@ -136,25 +136,27 @@ export function evaluateLighthouseMetrics(lhr, budget, { checkSeo = true } = {})
   return { ok: violations.length === 0, metrics, violations }
 }
 
-/** Expand a named Lighthouse profile (e.g. `--profile cv`) against `baseUrl`. */
+/** Expand a named Lighthouse profile (e.g. `--profile cv` or `--profile market`) against `baseUrl`. */
 export function resolveProfileRuns(budgets, { profile, baseUrl }) {
-  if (profile !== "cv") {
-    throw new Error(`Unknown Lighthouse profile "${profile}". Supported: cv, cv-resilience.`)
+  const sectionKey = profile === "cv" ? "cvLighthouse" : profile === "market" ? "marketLighthouse" : null
+  if (!sectionKey) {
+    throw new Error(`Unknown Lighthouse profile "${profile}". Supported: cv, cv-resilience, market.`)
   }
   const cleanBase = String(baseUrl || "").replace(/\/+$/, "")
   if (!cleanBase) {
-    throw new Error("--profile cv requires --url <baseUrl> (e.g. http://localhost:3000)")
+    throw new Error(`--profile ${profile} requires --url <baseUrl> (e.g. http://localhost:3000)`)
   }
-  const surfaces = budgets?.cvLighthouse?.surfaces ?? []
+  const surfaces = budgets?.[sectionKey]?.surfaces ?? []
   return surfaces.map((s) => ({
     name: s.name,
     url: `${cleanBase}${s.path.startsWith("/") ? s.path : `/${s.path}`}`,
     preset: s.preset,
-    checkSeo: false,
+    checkSeo: Boolean(s.checkSeo),
     budget: {
       performance: s.performance,
       accessibility: s.accessibility,
       bestPractices: s.bestPractices,
+      ...(s.seo != null ? { seo: s.seo } : {}),
       lcpMs: s.lcpMs,
       cls: s.cls,
       tbtMs: s.tbtMs,

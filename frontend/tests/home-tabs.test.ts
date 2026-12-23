@@ -39,7 +39,7 @@ test("Companies you follow narrows the list by name, agreeing with the server fl
   })
   const list = [job(" Zinnov "), job("Google"), job("Brillio", true)]
   const followed = new Set(["Zinnov"].map(followKey))
-  const on = { ...DEFAULT_FILTERS, lane: "internships" as const, followedOnly: true }
+  const on = { ...DEFAULT_FILTERS, followedOnly: true }
   assert.deepEqual(applyViewFilters(list, on, { followed }).map((j) => j.company_name), [" Zinnov ", "Brillio"])
   // Off, nothing is narrowed.
   assert.equal(applyViewFilters(list, { ...on, followedOnly: false }, { followed }).length, 3)
