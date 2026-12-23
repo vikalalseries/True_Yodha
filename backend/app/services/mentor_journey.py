@@ -29,7 +29,6 @@ logger = logging.getLogger(__name__)
 
 #: A CV three months old has outlived a quarter of work (#79 §3.1).
 STALE_CV_MONTHS = 3
-MAX_CHIPS = 3
 _SNIPPET_CHARS = 160
 _PRESENT = re.compile(r"\b(present|current|now|ongoing|till date)\b", re.IGNORECASE)
 _WORD = re.compile(r"[a-z][a-z0-9+#]+")
@@ -225,11 +224,6 @@ def _assemble(got: dict[str, Any], user_id: str, profile: dict[str, Any]) -> dic
     return journey
 
 
-def gather_for_opener(db: Any, user_id: str, profile: dict[str, Any]) -> dict[str, Any]:
-    """The two reads the free first screen speaks from, and no others."""
-    return _assemble(_read(_core_legs(db, user_id)), user_id, profile)
-
-
 def gather(db: Any, user_id: str, profile: dict[str, Any], *, job_id: str | None = None) -> dict[str, Any]:
     """Every non-model read the Mentor needs, each leg fail-soft.
 
@@ -265,43 +259,3 @@ def gather(db: Any, user_id: str, profile: dict[str, Any], *, job_id: str | None
     if job_id:
         rest["job"] = _job
     return _assemble({**got, **_read(rest)}, user_id, profile)
-
-
-def opener(journey: dict[str, Any], profile: dict[str, Any]) -> dict[str, Any]:
-    """`{headline, stale_cv, chips}` from the journey alone. No model, no coins."""
-    fresh = journey.get("freshness")
-    chips: list[dict[str, str]] = []
-    targets = [str(t) for t in (profile.get("target_role_titles") or profile.get("target_roles") or []) if t]
-
-    def chip(key: str, label: str, prompt: str) -> None:
-        if len(chips) < MAX_CHIPS and all(c["key"] != key for c in chips):
-            chips.append({"key": key, "label": label, "prompt": prompt})
-
-    if fresh is None:
-        fresh = {}
-        headline = "What would you like to work on?"
-    elif not fresh.get("has_baseline_cv"):
-        headline = "Upload your CV and I can start tailoring it to the jobs you want."
-    elif fresh.get("stale_cv") or fresh.get("current_role_drift"):
-        months = fresh.get("cv_age_months")
-        drift = fresh.get("current_role_drift") or {}
-        where = f" ({drift['company']})" if drift.get("company") else ""
-        headline = f"Your CV is {months} months old{where}. Spend 2 minutes catching up on what you shipped recently?"
-        chip("catch_up", "Catch up my CV (2 min)", "Help me catch my CV up on what I've done recently.")
-    elif fresh.get("pivot_proof_gap") and targets:
-        headline = f"Your CV doesn't yet show why you fit {targets[0]}."
-    elif fresh.get("missing_contact_fields"):
-        headline = "Your CV is missing contact details recruiters look for."
-    else:
-        headline = "What would you like to work on?"
-
-    if fresh.get("pivot_proof_gap") and targets:
-        chip("bridge", f"Bridge my CV to {targets[0]}", f"Help me show on my CV that I fit {targets[0]}.")
-    if fresh.get("missing_contact_fields"):
-        chip("contact", "Fix missing CV details", "Help me fill in the missing details on my CV.")
-    chip("targets", "Update my target roles & cities", "I want to change the roles and cities I'm targeting.")
-    chip("follow", "Review my followed companies", "Help me review the companies I follow.")
-    if (journey.get("tracks") or {}).get("can_open_another"):
-        chip("track", "Open a 2nd job search track", "I want to open a second job search track.")
-
-    return {"headline": headline, "stale_cv": bool(fresh.get("stale_cv")), "chips": chips}

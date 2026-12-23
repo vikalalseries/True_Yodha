@@ -111,10 +111,10 @@ AI_PRICES: dict[str, AIPrice] = {
     "project_rewrite": AIPrice(routes=("POST /cv/reservoir/project",), job_pass="press"),
     # On a job's pass, only when the writer drafted an answer; profile answers are free.
     "filing_answers": AIPrice(routes=("POST /jobs/{job_id}/filing/answers",), job_pass="press"),
-    # Message 1 of a conversation, then every 11th (routers/mentor.charges_turn): on a job one
-    # press on its pass, off a job 50 per 10 messages. Myro Search's free-text utterance
-    # (`/preflight/proposals`) rides the same Mentor price once the flat Match Run charge is gone (#68 P4).
-    "mentor_chat": AIPrice(routes=("POST /mentor/converse", "POST /preflight/proposals"), coins=50, job_pass="press"),
+    # Myro Search's free-text utterance (`/preflight/proposals`) rides the Mentor press
+    # price once the flat Match Run charge is gone (#68 P4). `POST /mentor/converse`
+    # retired 2026-12-24 once conversation moved to `career-agent`.
+    "mentor_chat": AIPrice(routes=("POST /preflight/proposals",), coins=50, job_pass="press"),
     # Charged only when a new canvas is written; a skipped refresh is free.
     "persona_refresh": AIPrice(routes=("POST /memory/persona/refresh",), coins=50),
     # Direction's proposal: one read per uploaded CV version, cached; priced with the upload.
@@ -169,7 +169,7 @@ AI_PRICES: dict[str, AIPrice] = {
     "skill_retag": AIPrice(
         routes=("POST /cv/skill-edit", "PUT /cv/master", "POST /cv/master/revisions/{revision_id}/restore",
                 "POST /cv/rewrite-bullet/apply", "POST /upskilling/sets/{set_id}/submit",
-                "PUT /admin/human-checks/{check_id}/cv"),
+                "PUT /admin/human-checks/{check_id}/cv", "POST /mentor/commit"),
         exempt=_RETAG,
     ),
     "skill_drill": AIPrice(

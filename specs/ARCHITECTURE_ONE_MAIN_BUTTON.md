@@ -209,7 +209,7 @@ number.** Checked in code and in the live database on 2026-12-23.
 | Prep rooms, steps, levels, "Across all rooms" | `GET /preparations/ladder` |
 | Practice | `startDrillNow` (section 5) |
 | Rehearsal · day-of brief | `/preparations/{job_id}/rehearsal` · `/jobs/{job_id}/prep/brief` |
-| Mentor reply, first screen | `POST /mentor/converse`, `GET /mentor/opener` |
+| Mentor reply, first screen | `career-agent` (`lib/mentor.ts`: `/today`, `/practice`, `/ask`, `/tap`) · confirmed writes via `POST /mentor/commit` |
 | Today's missions | derived in `profile-surface.tsx`; keep that list |
 | Applications in the last 26 weeks | count `applied_at` on `GET /jobs/applications` |
 

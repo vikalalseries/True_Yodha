@@ -156,15 +156,3 @@ def test_converse_writes_nothing(monkeypatch) -> None:
     src = ast.unparse(tree)
     for forbidden in ("update_profile", "insert(", ".add(", "learn_from_turn", "save_target"):
         assert forbidden not in src, f"mentor writes via {forbidden}"
-
-
-def test_every_surface_in_the_seam_is_accepted_by_the_route() -> None:
-    """The route's Literal and the seam's Surface must not drift — a surface the
-    route accepts but the seam has never heard of would take the proposal path
-    by omission."""
-    import typing
-
-    from app.routers.mentor import MentorConverseRequest
-
-    route_surfaces = set(typing.get_args(MentorConverseRequest.model_fields["surface"].annotation))
-    assert route_surfaces == set(typing.get_args(mentor.Surface))

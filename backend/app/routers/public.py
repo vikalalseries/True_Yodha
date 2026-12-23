@@ -47,9 +47,9 @@ router = APIRouter(
 
 _log = logging.getLogger("app.public")
 
-# Taxonomy size is effectively static (Lightcast-scale skill graph); not worth
-# a per-hour count query. Update alongside taxonomy upgrades.
-SKILLS_MAPPED = 32_000
+# Taxonomy leaf count matching frontend/public/data/skill_taxonomy.json (pinned
+# by test_public_stats.py so backend /public/stats and /taxonomy never drift).
+SKILLS_MAPPED = 35_108
 
 # How many industry groups the public payload carries. The taxonomy is ~10
 # canonical groups; the long tail is single-digit counts that read as noise.

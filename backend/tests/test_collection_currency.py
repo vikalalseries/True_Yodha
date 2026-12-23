@@ -104,3 +104,20 @@ def test_an_untouched_match_the_list_would_not_admit_earns_no_entry(monkeypatch)
         **_DIRECTION, "target_locations": ["Pune"], "target_location_countries": ["India"]})
     body = _collection([chennai, saved_chennai], [saved])
     assert [e["job_id"] for e in body["entries"]] == ["saved-chennai"]
+
+
+def test_dismissed_matches_are_filtered_in_one_concurrent_wave(monkeypatch) -> None:
+    """Collections reads match_rows and dismissed in one wave and excludes
+    dismissed jobs without paying a second serial round trip."""
+    seen_dismissed_args: list[set[str] | None] = []
+    orig = _Repo.get_user_match_stack
+
+    def _spy(self, uid, *, dismissed=None):
+        seen_dismissed_args.append(dismissed)
+        return orig(self, uid, dismissed=dismissed)
+
+    monkeypatch.setattr(_Repo, "get_user_match_stack", _spy)
+    monkeypatch.setattr(_Repo, "get_dismissed_job_card_ids", lambda _self, _uid: ["skipped"])
+    body = _collection([_match("kept", _DIRECTION), _match("skipped", _DIRECTION)])
+    assert [e["job_id"] for e in body["entries"]] == ["kept"]
+    assert seen_dismissed_args == [set()]

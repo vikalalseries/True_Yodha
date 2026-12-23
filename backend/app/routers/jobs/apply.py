@@ -139,25 +139,36 @@ def get_applications(
     Threads are derived (CONTEXT.md → Company CV Thread). One batched read across
     all distinct companies on this page avoids the N+1 per-card fetch.
     """
+    from app.services.concurrent_reads import run_concurrently
+
     rows = repo.get_user_applications(principal.id)
+    if not rows:
+        return []
     companies = [(row.get("jobs") or {}).get("company_name") for row in rows]
-    latest_by_company = cv_repo.latest_for_thread_batch(
-        principal.id,
-        [c for c in companies if c],
-    )
-    match_evals = repo.get_cached_match_evals(
-        principal.id,
-        [str(row.get("job_id") or "") for row in rows],
-    )
-    # One CV-skill read powers the ✓/✗ chip split for every tracked card (esp.
-    # extension-added jobs, which carry no precomputed match).
-    skill_keys = repo.user_skill_keys(principal.id)
+    job_ids = [str(row.get("job_id") or "") for row in rows]
     now = datetime.now(timezone.utc)
-    pending = repo.get_pending_apply_intent_job_ids(
-        principal.id,
-        older_than=now - PENDING_INTENT_AFTER,
-        newer_than=now - PENDING_INTENT_FOR,
+    # Four independent enrichment reads fan out in one wave instead of four
+    # serial round trips (also speeds up GET /home/bootstrap, R1).
+    enriched = run_concurrently(
+        {
+            "latest_by_company": lambda: cv_repo.latest_for_thread_batch(
+                principal.id,
+                [c for c in companies if c],
+            ),
+            "match_evals": lambda: repo.get_cached_match_evals(principal.id, job_ids),
+            "skill_keys": lambda: repo.user_skill_keys(principal.id),
+            "pending": lambda: repo.get_pending_apply_intent_job_ids(
+                principal.id,
+                older_than=now - PENDING_INTENT_AFTER,
+                newer_than=now - PENDING_INTENT_FOR,
+            ),
+        },
+        label="jobs.applications.enrich",
     )
+    latest_by_company = enriched["latest_by_company"]
+    match_evals = enriched["match_evals"]
+    skill_keys = enriched["skill_keys"]
+    pending = enriched["pending"]
     out: list[ApplicationResponse] = []
     for row in rows:
         company = (row.get("jobs") or {}).get("company_name")

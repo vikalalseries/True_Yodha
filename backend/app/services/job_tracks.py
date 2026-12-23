@@ -34,9 +34,13 @@ __all__ = [
     "MAX_TRACKS",
     "PROFILE_TRACK_POSITION",
     "Track",
+    "TrackNotOpenable",
     "can_open_another",
+    "close_track",
     "next_position",
     "normalise_role_titles",
+    "open_track",
+    "rename_track",
     "tracks_for",
 ]
 
@@ -170,3 +174,66 @@ def can_open_another(
     if not has_baseline_cv:
         return False, "Upload your CV first."
     return True, None
+
+
+class TrackNotOpenable(Exception):
+    """The gate is shut. `str(exc)` is the next step to show the person."""
+
+
+def open_track(
+    repo: JobTracksRepository,
+    user_id: str,
+    profile: dict[str, Any] | None,
+    *,
+    label: str,
+    role_titles: list[str],
+    has_baseline_cv: bool,
+) -> None:
+    """Open a second or third search, or raise `TrackNotOpenable`.
+
+    The one place the gate is checked AND the row written, so the `/tracks`
+    route and Mentor's commit cannot disagree about who may open one.
+    """
+    existing = tracks_for(repo, user_id, profile)
+    allowed, reason = can_open_another(existing, has_baseline_cv=has_baseline_cv)
+    if not allowed:
+        raise TrackNotOpenable(reason or "You can't open another search yet.")
+    created = repo.create(
+        user_id,
+        label=label.strip(),
+        role_titles=normalise_role_titles(role_titles),
+        position=next_position(existing),
+    )
+    if created is not None and created.get("id") is not None:
+        from app.services.matching import title_filter
+
+        title_filter.enqueue_draft(user_id, track_id=int(created["id"]), force=True)
+
+
+def rename_track(
+    repo: JobTracksRepository,
+    user_id: str,
+    track_id: int,
+    *,
+    label: str | None = None,
+    role_titles: list[str] | None = None,
+) -> bool:
+    """Change a track's words. Absent fields are untouched, never cleared.
+    False when the person has no such track."""
+    patch: dict[str, Any] = {}
+    if label is not None:
+        patch["label"] = label.strip()
+    if role_titles is not None:
+        patch["role_titles"] = normalise_role_titles(role_titles)
+    if patch and repo.update(user_id, track_id, patch) is None:
+        return False
+    if "role_titles" in patch:
+        from app.services.matching import title_filter
+
+        title_filter.enqueue_draft(user_id, track_id=track_id, force=True)
+    return True
+
+
+def close_track(repo: JobTracksRepository, user_id: str, track_id: int) -> bool:
+    """Archive a search; its position frees up. False when it is not theirs."""
+    return bool(repo.archive(user_id, track_id))

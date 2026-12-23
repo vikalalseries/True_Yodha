@@ -6,6 +6,18 @@
 
 ---
 
+## 2026-12-24 — Backend Speed (`R1` §51), Mentor Commit Seam (`#79`), Test-Account Hygiene & Backlog Prune
+
+- **Backend speed & stats truth (`R1` §51, `UX-22`):**
+  - Applied covering-index migration `20261224140000_candidates_for_user_covering_indexes.sql` (`idx_job_skills_skill_job_primary`, `idx_jobs_live_candidates_cover`) and inverted `public.candidates_for_user` drive order: live `EXPLAIN (ANALYZE, BUFFERS)` dropped **`24,661.9 ms → 389.3 ms` warm** (`453.9 ms` second seat, **63× speedup**, 40/40 bit-for-bit identical rows).
+  - Collapsed `GET /jobs/collections` (`routers/jobs/collections.py`) from 2 serial DB waves to 1 concurrent wave (dismissed IDs filtered in memory immediately after the parallel fan-out).
+  - Updated `GET /jobs/applications` (`routers/jobs/apply.py`, also called by `/home/bootstrap`) to short-circuit empty lists (0 enrichment DB queries) and fan out its 4 enrichment reads concurrently when non-empty.
+  - Updated `SKILLS_MAPPED` in `routers/public.py` (`32_000 → 35_108`) to match the shipped `skill_taxonomy.json` leaf count and migrated `test_public_stats.py` onto `InMemorySupabase` (`ADR-0028`).
+- **`#79` Mentor commit seam & dead-route retirement (PR `#392` extracted & closed):** retired zero-caller `POST /mentor/converse` and `GET /mentor/opener` now that `career-agent` owns Mentor chat (`lib/mentor.ts`); extracted and landed hardened token-scoped `POST /mentor/commit` (`services/mentor_commit.py`, `mentor_proposals.py`, `mentor_cv_edit.py`, `OQ2` compliant via `get_user_db`) plus shared `job_tracks` write helpers (`open_track`, `rename_track`, `close_track`).
+- **PR `#415` (`#81`):** merged `fix/held-jobs-keep-their-link` so held jobs preserve their apply URL across partial scraper rows.
+- **Test-account hygiene (Supabase live DB):** flagged all **22** audited fake/intern/temp-mail accounts `is_test_account = true` (`1,155` real profiles, `61` in 30d, `31` flagged; founder `shivam.mit20@gmail.com` deliberately kept unflagged so OpenRouter access stays live).
+- **Backlog & decision closures (Shivam, 2026-12-24):** parked `#66 L10–L12` landing showcase (1 non-SSO signup in 30d) and `#59` golden-list digest ("not right now"; built, 0 sends); permanently closed `UX-06` press mentions (no verified press links); retired stale `FIELD1` and `XP10` rows in `DECISIONS.md`.
+
 ## 2026-12-24 — Orphan DB Objects & `>30d` Stale Operational Telemetry Purged
 
 - Dropped orphan ad-hoc materialized view `public.taxonomy_priority_v` (`20261224033000_drop_orphan_taxonomy_priority_v.sql`, `360 kB`, `0` callers), deleted retired empty storage bucket `growth-media` (`0` objects, Instagram publisher retired `2026-12-12`) via the Storage API, and drained `184,366` zero-reader `>30d` operational telemetry rows (`82,419` `job_retirement_events`, `76,373` `job_recommendation_exposures`, `12,025` `scrape_diagnostics`, `8,543` anonymous `user_id IS NULL` `search_queries` while preserving all `60` signed-in user search rows, and `5,006` `cv_upload_phase_events`) in Micro-safe 1,000-row PK batches.

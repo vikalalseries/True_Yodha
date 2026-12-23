@@ -98,27 +98,14 @@ def open_track(
     """
     tracks_repo, users_repo, cv_repo = _repos(db)
     profile = users_repo.get_profile(principal.id) or {}
-    existing = job_tracks.tracks_for(tracks_repo, principal.id, profile)
-    can_open, reason = job_tracks.can_open_another(
-        existing, has_baseline_cv=cv_repo.has_baseline(principal.id)
-    )
-    if not can_open:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=reason)
-
-    created = tracks_repo.create(
-        principal.id,
-        label=body.label.strip(),
-        role_titles=job_tracks.normalise_role_titles(body.role_titles),
-        position=job_tracks.next_position(existing),
-    )
-    if created is None:
-        # The unique index refused it — someone opened a track between the read
-        # above and this write. Their track exists; re-read rather than retry.
-        return _state(db, principal.id)
-    if created.get("id") is not None:
-        from app.services.matching import title_filter
-
-        title_filter.enqueue_draft(principal.id, track_id=int(created["id"]), force=True)
+    try:
+        job_tracks.open_track(
+            tracks_repo, principal.id, profile,
+            label=body.label, role_titles=body.role_titles,
+            has_baseline_cv=cv_repo.has_baseline(principal.id),
+        )
+    except job_tracks.TrackNotOpenable as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     return _state(db, principal.id)
 
 
@@ -131,17 +118,10 @@ def rename_track(
 ) -> TracksOut:
     """Change a track's words. Absent fields are untouched, never cleared."""
     tracks_repo, _users, _cv = _repos(db)
-    patch: dict[str, object] = {}
-    if body.label is not None:
-        patch["label"] = body.label.strip()
-    if body.role_titles is not None:
-        patch["role_titles"] = job_tracks.normalise_role_titles(body.role_titles)
-    if patch and tracks_repo.update(principal.id, track_id, patch) is None:
+    if not job_tracks.rename_track(
+        tracks_repo, principal.id, track_id, label=body.label, role_titles=body.role_titles
+    ):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such search.")
-    if "role_titles" in patch:
-        from app.services.matching import title_filter
-
-        title_filter.enqueue_draft(principal.id, track_id=track_id, force=True)
     return _state(db, principal.id)
 
 
@@ -154,6 +134,6 @@ def close_track(
     """Close a search. Archives it — the matches it found keep pointing at it,
     and its position frees up for a new one."""
     tracks_repo, _users, _cv = _repos(db)
-    if not tracks_repo.archive(principal.id, track_id):
+    if not job_tracks.close_track(tracks_repo, principal.id, track_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such search.")
     return _state(db, principal.id)

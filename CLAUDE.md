@@ -150,10 +150,10 @@ a place to keep knowledge.
 
 Detail and proof gates: [BACKLOG.md](BACKLOG.md) — organized into **Click-Click-Click User Loop (`L1`, `L5`)**, **Reliability (`R1, R3`)**, and **Distribution & Revenue (`G2–G3`)**. **Screenshot holds are retired (Shivam tests the live platform, 2026-12-21); never close a reliability item without live DB/latency proof.**
 
-**Live baseline (2026-12-18, flagged own/intern accounts excluded):** 1,166 unflagged profiles (`59` in last 30d; `10` flagged `is_test_account`, plus `22` audited obvious fake/intern/temp-mail accounts awaiting confirmation → `~1,144` before friends) · **₹0 verified external revenue ever** (the 2 May ₹99 rows are founder test account `shivam.mit20@gmail.com`) · **64,990 live verified jobs across 271 companies**.
+**Live baseline (2026-12-24, flagged own/intern/fake accounts excluded):** 1,155 real profiles (`61` in last 30d; `31` flagged `is_test_account`) · **₹0 verified external revenue ever** (the 2 May ₹99 rows are founder test account `shivam.mit20@gmail.com`) · **64,990 live verified jobs across 271 companies**.
 
-Three active pillars (updated 2026-12-18, Shivam):
-1. **Click-Click-Click User Loop (`L1`, `L5`)** — Upload & Direction (`L1`: the upload-screen leak, Confirm email, `#66 L10–L12`) and bringing people back (`L5`: notifications v2, `#59` digest, `#79` Mentor). Find, Tailor and Apply closed (ARCHIVE 2026-12-21, 2026-12-23).
+Three active pillars (updated 2026-12-24, Shivam):
+1. **Click-Click-Click User Loop (`L1`, `L5`)** — Upload & Direction (`L1`: the upload-screen leak, Confirm email) and bringing people back (`L5`: notifications v2, `#79` Mentor, `#80` UI preview). Find, Tailor and Apply closed (ARCHIVE 2026-12-21, 2026-12-23); `#66 L10–L12` and `#59` digest parked 2026-12-24.
 2. **Reliability & Zero-Alert Ops (`R1, R3`)** — clear remaining `slow_200` reads on Micro (`#16`), keep daily scraper healthy & improve Workday role-family coverage (`T6`).
 3. **Distribution & Revenue (`G2–G3`)** — B2B Data & AI Sales Engine ([marketing/REVENUE_AGENT.md](marketing/REVENUE_AGENT.md)), live ₹199 checkout proof (`#56`), free distribution (`@myrojobs` Reels/Shorts + `/mcp/open` `#63`). Google Play Store (`G1`) parked 2026-12-18 until product generates revenue.
 

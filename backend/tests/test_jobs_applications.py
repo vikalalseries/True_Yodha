@@ -411,3 +411,30 @@ def test_get_applications_returns_empty_badges_when_no_thread_data() -> None:
 
     assert response.status_code == 200
     assert response.json()[0]["cv_badge"] is None
+
+
+def test_get_applications_short_circuits_enrichment_when_empty() -> None:
+    """A user with no saved jobs should pay one read, not five (also speeds up
+    GET /home/bootstrap)."""
+    repo = _FakeJobsRepository()
+    repo.applications_rows = []
+    cv_repo = _FakeCVRepository(latest={})
+    called: list[str] = []
+    repo.get_cached_match_evals = lambda *_a, **_k: called.append("evals") or {}  # type: ignore[method-assign]
+    repo.user_skill_keys = lambda *_a, **_k: called.append("skills") or set()  # type: ignore[method-assign]
+    repo.get_pending_apply_intent_job_ids = lambda *_a, **_k: called.append("pending") or set()  # type: ignore[method-assign]
+
+    app.dependency_overrides[get_current_user] = lambda: CurrentUser(id="user-123", email=None, token="token-123")
+    app.dependency_overrides[get_token_jobs_repository] = lambda: repo
+    app.dependency_overrides[get_token_cv_repository] = lambda: cv_repo
+
+    try:
+        with TestClient(app) as client:
+            response = client.get("/jobs/applications")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert response.json() == []
+    assert called == []
+    assert cv_repo.batch_calls == []

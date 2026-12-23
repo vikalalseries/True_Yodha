@@ -112,24 +112,6 @@ async def context(
     return profile
 
 
-def opener(db: Any, user_id: str) -> dict[str, Any]:
-    """The free first screen of the drawer: `{headline, stale_cv, chips}`.
-
-    No model call and no coins — ENG8 starts only when the person taps a chip or
-    sends a message (#79 A7). Sync on purpose: it is pure reads, so the route
-    hands it to a threadpool.
-    """
-    from app.repositories.users import UsersRepository
-    from app.services import mentor_journey
-
-    try:
-        profile = UsersRepository(db).get_profile(user_id) or {}
-    except Exception as exc:  # noqa: BLE001 — a free screen with general chips beats an error
-        logger.info("mentor.opener: profile unavailable reason=%s", exc.__class__.__name__)
-        profile = {}
-    return mentor_journey.opener(mentor_journey.gather_for_opener(db, user_id, profile), profile)
-
-
 def last_user_turn(messages: list[dict[str, str]]) -> str:
     """The turn Myro is answering — what recall is aimed at and what the learner
     reads. Empty string when a caller sends only assistant turns, which retrieval
@@ -175,4 +157,4 @@ async def converse(
     return MentorTurn(reply=reply, proposals=diff or None, answered=bool(result.get("answered")))
 
 
-__all__ = ["MentorTurn", "Surface", "context", "converse", "last_user_turn", "opener"]
+__all__ = ["MentorTurn", "Surface", "context", "converse", "last_user_turn"]

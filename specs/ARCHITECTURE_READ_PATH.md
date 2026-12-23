@@ -3590,3 +3590,41 @@ the cause, and the fix.
   connection refused` on each web deploy: the first is the old replica being
   stopped after the new one is healthy; the second is Railway's first probe
   arriving before Next listens, followed by `healthcheck succeeded`.
+
+## 51. Candidates covering indexes & single-wave collections/applications (2026-12-24)
+
+Three remaining user-facing and partner read-path bottlenecks from §48 and §50
+were measured and fixed:
+
+- **`public.candidates_for_user` (`24.6s → 389 ms`, 63× speedup).** §50 noted
+  `candidates_for_user` ran 7–17s per seat and blocked partner alerts from
+  scaling past a handful of seats. Live `EXPLAIN (ANALYZE, BUFFERS)` on
+  2026-12-24 (`194de64b-8bfb-4e69-88bf-918e50ce55bc`, 40 rows) measured
+  **`24,661.9 ms`** (`shared hit=8892 read=16981`) for two reasons: (1) `pool`
+  did a full Seq Scan of `public.jobs` (209 MB heap, 67,679 rows) before
+  discarding ~87% of rows lacking skill overlap or `role_family`, and (2)
+  `overlap` did a 4,349-block Bitmap Heap Scan on `public.job_skills` solely to
+  read 1-byte `is_primary`. Additive migration
+  `20261224140000_candidates_for_user_covering_indexes.sql` adds
+  `idx_job_skills_skill_job_primary` (`(skill_id, job_id) INCLUDE (is_primary)`)
+  and partial `idx_jobs_live_candidates_cover` (`(job_id) INCLUDE (...)` for
+  live rows, excluding large JD/vector columns) and inverts the drive order
+  (`overlap ∪ idx_jobs_live_role_family → jobs`). Measured live after
+  `ANALYZE`: **`4,393.7 ms`** cold (`shared hit=10375 read=1862`), **`389.3 ms`**
+  warm (`shared hit=12214`), **`453.9 ms`** on a second test user
+  (`e91eef0b-05df-4514-944c-6eb578ca847d`), with **40/40 bit-for-bit identical
+  rows** and zero new Supabase security/performance advisor warnings.
+- **`GET /jobs/collections` (`routers/jobs/collections.py`, 2 waves → 1 wave).**
+  Previously ran `list_dismissed` sequentially before fanning out
+  `list_applications`, `get_user_match_stack`, `list_active_for_user`, and
+  `list_tailored_job_ids`. Now runs all five reads in one `run_concurrently`
+  wave (passing `dismissed=set()` to `get_user_match_stack` and filtering
+  dismissed IDs in memory immediately after), removing a full DB round trip on
+  every Collections load. Held by `test_collection_currency.py`.
+- **`GET /jobs/applications` & `GET /home/bootstrap` (`routers/jobs/apply.py`).**
+  `get_applications` previously executed 4 sequential enrichment reads
+  (`cv_versions`, `job_apply_intents`, `jobs`, `user_job_matches`) even when a
+  user had 0 saved applications — burning 4 wasted DB round trips on every fresh
+  user's `/home/bootstrap` load. Now short-circuits immediately when `rows` is
+  empty and fans out all 4 enrichment reads via `run_concurrently` when
+  non-empty. Held by `test_jobs_applications.py`.

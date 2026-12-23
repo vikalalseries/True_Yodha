@@ -36,9 +36,10 @@ def get_collection(
 ) -> CollectionResponse:
     """One entry per job, one stage each, plus the counts and the landing stage.
 
-    Five independent reads, one wave — the surface used to pay for them as three
-    serial client queries and then compute the partition twice (once per skin),
-    off caches that could disagree.
+    All six independent reads run in ONE concurrent wave — `get_user_match_stack`
+    filters dismissed rows in Python rather than SQL, so passing `dismissed=set()`
+    lets the heaviest query and `verdict_currency.list_profile` start at t=0ms
+    instead of waiting behind a separate first wave (R1).
     """
     uid = principal.id
     now = datetime.now(timezone.utc)
@@ -55,22 +56,17 @@ def get_collection(
                 ),
                 match_freshness.state(repo.match_freshness_inputs(uid)),
             ),
+            "match_rows": lambda: repo.get_user_match_stack(uid, dismissed=set()),
+            "profile": lambda: verdict_currency.list_profile(repo, uid),
         },
         label="jobs.collections",
     )
     dismissed: set[str] = reads["dismissed"] or set()
-    # Dependent on `dismissed` — the stack read takes it rather than paying a
-    # second round trip for the same set (same rule as /jobs/matches). Verdict
-    # Currency rides beside it: three small reads under the stack's one heavy one.
-    stack = run_concurrently(
-        {
-            "match_rows": lambda: repo.get_user_match_stack(uid, dismissed=dismissed),
-            "profile": lambda: verdict_currency.list_profile(repo, uid),
-        },
-        label="jobs.collections.stack",
-    )
-    match_rows = stack["match_rows"]
-    profile = stack["profile"]
+    match_rows = [
+        row for row in (reads["match_rows"] or [])
+        if str(row.get("job_id") or "") not in dismissed
+    ]
+    profile = reads["profile"]
     currency = verdict_currency.for_profile(profile)
     applications = reads["applications"] or []
     saved = {str(row.get("job_id")) for row in applications}
