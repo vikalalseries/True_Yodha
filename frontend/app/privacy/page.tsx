@@ -68,7 +68,7 @@ export default function PrivacyPage() {
             Privacy Policy
           </h1>
           <p style={{ fontSize: "var(--tm-fs-meta)", color: "var(--tm-text-muted)", margin: 0 }}>
-            Effective 30 April 2026 · Last updated 13 December 2026
+            Effective 30 April 2026 · Last updated 23 December 2026
           </p>
         </div>
       </header>
@@ -177,8 +177,7 @@ export default function PrivacyPage() {
               <P>Infrastructure providers we use:</P>
               <Ul>
                 <Li><strong>Supabase</strong> — database hosting (EU/US regions)</Li>
-                <Li><strong>Railway</strong> — backend hosting</Li>
-                <Li><strong>Vercel</strong> — frontend hosting</Li>
+                <Li><strong>Railway</strong> — frontend and backend hosting</Li>
                 <Li><strong>OpenRouter / Groq / Google</strong> — LLM inference for skill extraction and job ranking. Job description text and CV text may be sent to these providers.</Li>
               </Ul>
               <p style={{ ...muted, marginTop: 12 }}>No data is sold or shared with employers, recruiters, or data brokers.</p>
