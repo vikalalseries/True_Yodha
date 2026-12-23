@@ -9,6 +9,7 @@ database answers it once per freshness window and the request never waits on it.
 
 from __future__ import annotations
 
+import time
 from types import SimpleNamespace
 from typing import Any
 
@@ -117,6 +118,35 @@ def test_a_crawl_revisit_of_the_first_page_reads_the_database_once(
     assert second.json() == first.json()
     assert second.json()["total"] == 3
     assert db.reads == ["company_open_roles_page"]
+
+
+def test_a_crawler_back_later_the_same_day_reads_nothing_and_the_next_day_refreshes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Shivam, 2026-12-23: company pages refresh once a day. Crawlers return to a
+    company every four to five hours; at an hour's freshness each return was a
+    database read, behind the reader or not."""
+    db = _DB({"roles": [_role(i) for i in range(3)]})
+    _wire(monkeypatch, db)
+    clock = [1_800_000_000.0]
+    monkeypatch.setattr(
+        shared_cache, "time", SimpleNamespace(time=lambda: clock[0], monotonic=time.monotonic)
+    )
+    # A refresh behind the reader still reads the database: run it in line so it counts.
+    monkeypatch.setattr(
+        shared_cache, "_REFRESH_POOL", SimpleNamespace(submit=lambda fn, *a, **kw: fn(*a, **kw))
+    )
+
+    with TestClient(app) as client:
+        client.get("/companies/Asian Paints/jobs")
+        clock[0] += 5 * 3600
+        client.get("/companies/Asian Paints/jobs")
+        assert db.reads == ["company_open_roles_page"]
+
+        clock[0] += 20 * 3600
+        client.get("/companies/Asian Paints/jobs")
+
+    assert db.reads == ["company_open_roles_page", "company_open_roles_page"]
 
 
 def test_the_same_company_spelled_another_way_is_the_same_page_under_its_own_name(

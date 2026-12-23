@@ -3367,13 +3367,26 @@ burst of eight at 03:04:05Z ran 2.0–3.4s each.
 
 **Fix.** `app/services/company_page_cache.py`: the summary and page 1 of the
 roles (the server-rendered page) go through `shared_cache`, keyed on
-`lower(strip(name))`. Fresh 1h, the page's own promise; stale 23h, served at
-once while one refresh runs on the cache's pool. Redis survives a deploy. Later
-pages stay live. `insert_application_review` forgets the company's summary, so a
+`lower(strip(name))`. Fresh 24h, stale 24h more, served at once while one
+refresh runs on the cache's pool. Redis survives a deploy. Later pages stay
+live. `insert_application_review` forgets the company's summary, so a
 reviewer sees their review on the next render. `test_company_page_cache.py`
 fails when either read reaches the database twice, or the review is missed.
 
 Not chosen: blocking or throttling `meta-webindexer` (AI-search reach is
 Shivam's call, not a latency fix); a company snapshot table (one more hop at the
-floor, and it still needs a refresh rail); a longer TTL (the page promises an
-hour).
+floor, and it still needs a refresh rail).
+
+**After, and a day instead of an hour (2026-12-23, Shivam).** Live from 10:58Z
+at fresh 1h. A hit answers in 6–30ms on the server (was 167–794ms); a first
+visit is unchanged (250–900ms, 2–2.9s in a crawl burst). The traffic shape
+made the hour the wrong window: on 12-22 the API took 1,572 roles reads for
+297 companies, and only 40 repeated a company within an hour. Crawlers return
+every four to five hours, past an hour's freshness, so each return still read
+the database through the refresh pool — off the reader's clock, but the same
+work. Jobs are scraped once a day, so the window is now a day: about one read a
+company a day. The web page keeps `revalidate = 3600`, because a render that
+found the API down caches an empty page, and an hour is the most that should
+stand; its hourly re-render is a cache hit. Money: the cache is ~2.5MB in Redis
+at full fill (~$0.03/month at Railway's $10/GB-month), and the Micro database
+is a flat price, so neither window moves the bill.

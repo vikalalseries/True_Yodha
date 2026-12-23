@@ -17,13 +17,17 @@ repeat ~2ms), and a crawl burst of eight pages at once ran 2–3.4s each:
 `capacity_queue` and `db_stall` rows named on company paths, and the 12-21
 MoEngage read timeouts.
 
-Fresh for one hour — the page's own promise (`revalidate = 3600` on
-`app/companies/[slug]/page.tsx`). For the 23 hours after, a reader gets the
-last answer at once and one refresh runs behind it, the same stale-while-
-revalidate Next's cache already gave this page. Redis survives a deploy; the
-web's disk does not. The database still answers about once an hour per company
-a crawler visits, off the request path and through the cache's four refresh
-workers, never eight at once.
+Fresh for a day (Shivam, 2026-12-23). The jobs behind the page are scraped
+once a day, and crawlers come back to each company every four to five hours:
+at an hour's freshness every return was one more database read, and only the
+repeats within an hour were saved (12-22: 1,572 roles reads, 297 companies,
+40 repeats within an hour); the rest just moved off the request path. For the
+day after, a reader gets the last answer at once and one refresh runs behind
+it; past two days the read is live. Redis survives a deploy; the web's disk
+does not. The web page still re-renders hourly (`revalidate = 3600` on
+`app/companies/[slug]/page.tsx`): a render that found the API down caches an
+empty page, and an hour is the most that should stand. Each of those
+re-renders is a cache hit here.
 
 Page 1 only. It is the page the server renders and crawlers read; later pages
 are a reader clicking through, rare enough to stay live, and caching them would
@@ -37,8 +41,8 @@ from typing import Any
 
 from app.services import shared_cache
 
-FRESH_SECONDS = 3600
-STALE_SECONDS = 23 * 3600
+FRESH_SECONDS = 24 * 3600
+STALE_SECONDS = 24 * 3600
 
 
 def _identity(company_name: str) -> str:
