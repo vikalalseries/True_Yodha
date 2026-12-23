@@ -501,6 +501,12 @@ mark.cvb-kw {
   border-bottom: 1px solid var(--tm-border-soft);
 }
 .cvb-diff-inline { display: inline; }
+.cvb-skills-line { display: block; }
+.cvb-skills-line + .cvb-skills-line { margin-top: 10px; }
+.cvb-skills-line-label {
+  display: block; font-size: var(--tm-fs-caption); font-weight: 600;
+  color: var(--tm-text-muted);
+}
 .cvb-diff-del {
   background: var(--tm-danger-wash);
   color: var(--tm-danger);
