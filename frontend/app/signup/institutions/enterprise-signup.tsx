@@ -95,7 +95,7 @@ export function EnterpriseSignup({
 
       <main className="es-main">
         {mode === "operators"
-          ? <OperatorPane active />
+          ? <OperatorPane />
           : <InstitutionPane />}
       </main>
 
