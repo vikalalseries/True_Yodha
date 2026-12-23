@@ -25,7 +25,7 @@ export default function InternshipsPage() {
       <PublicTopNav />
       <div style={{ flex: 1 }}>
         <InternshipsSurface />
-        <PublicFooter commons />
+        <PublicFooter />
       </div>
     </div>
   )

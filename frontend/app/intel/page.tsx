@@ -33,7 +33,7 @@ export default function IntelPage() {
         <Suspense fallback={<IntelSkeleton />}>
           <IntelSurface />
         </Suspense>
-        <PublicFooter commons />
+        <PublicFooter />
       </div>
     </div>
   )

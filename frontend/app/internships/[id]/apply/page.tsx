@@ -15,7 +15,7 @@ export default function InternshipApplyPage({ params }: { params: { id: string }
       <PublicTopNav />
       <div style={{ flex: 1 }}>
         <InternshipApplyForm jobId={params.id} />
-        <PublicFooter commons />
+        <PublicFooter />
       </div>
     </div>
   )

@@ -447,9 +447,6 @@ export function IntelPane() {
       />
 
       {!authed && <IntelApplyPack />}
-
-      {/* "Open by default" commons + canonical footer are folded into
-          <PublicFooter commons />, mounted by app/intel/page.tsx. */}
     </div>
   )
 }
