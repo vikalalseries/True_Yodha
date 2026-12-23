@@ -385,50 +385,17 @@ def _stub_dispatch(monkeypatch, seen: list) -> None:
     from app.services.job_refresh import _dispatch
     from app.services.job_refresh.types import RefreshTicket
 
-    async def _fake(*, user_id, batch_week, excluded_job_ids, xp_charged, new_coin_balance):
-        seen.append({"xp_charged": xp_charged, "new_coin_balance": new_coin_balance})
+    async def _fake(*, user_id, batch_week, excluded_job_ids):
+        seen.append(user_id)
         return RefreshTicket(
             id="ticket-1",
             state="queued",
-            xp_charged=xp_charged,
-            new_coin_balance=new_coin_balance,
             batch_week=batch_week,
             progress_label="Waiting to start",
         )
 
     monkeypatch.setattr(_dispatch, "cannot_run", lambda: False)
     monkeypatch.setattr(_dispatch, "dispatch", _fake)
-
-
-def test_refresh_free_run_reports_a_null_balance(monkeypatch) -> None:
-    """A Myro-initiated run is free, so no charge happens and there is no new
-    balance to report — the client keeps the number it has.
-
-    This 500'd in prod (2026-08-08 08:09:36) because `RefreshTicketResponse`
-    demanded an int. The dispatch-layer test already asserted None; nothing
-    exercised the response model, which is where it actually raised.
-    """
-    repo = _FakeJobsRepo(
-        stack=[{"job_id": "j1", "computed_at": "2026-06-04T09:00:00+00:00"}],
-        new_jobs=7,
-    )
-    seen: list = []
-    _stub_dispatch(monkeypatch, seen)
-    app.dependency_overrides[get_principal] = lambda: Principal(id="u1")
-    app.dependency_overrides[get_token_jobs_repository] = lambda: repo
-    try:
-        with TestClient(app) as client:
-            response = client.post("/jobs/refresh")
-    finally:
-        app.dependency_overrides.clear()
-
-    assert response.status_code == 202
-    body = response.json()
-    assert body["xp_charged"] == 0
-    assert body["new_coin_balance"] is None
-    assert body["id"] == "ticket-1"
-    # The wallet was never touched — free means free, not "charged 0 then read".
-    assert seen == [{"xp_charged": 0, "new_coin_balance": None}]
 
 
 def test_refresh_run_has_no_flat_charge_and_refuses_at_zero_coins(monkeypatch, judgment_wallet) -> None:
@@ -439,6 +406,7 @@ def test_refresh_run_has_no_flat_charge_and_refuses_at_zero_coins(monkeypatch, j
         new_jobs=0,
     )
     seen: list = []
+    before = judgment_wallet.balance
     _stub_dispatch(monkeypatch, seen)
     app.dependency_overrides[get_principal] = lambda: Principal(id="u1")
     app.dependency_overrides[get_token_jobs_repository] = lambda: repo
@@ -446,9 +414,9 @@ def test_refresh_run_has_no_flat_charge_and_refuses_at_zero_coins(monkeypatch, j
         with TestClient(app) as client:
             response = client.post("/jobs/refresh")
             assert response.status_code == 202
-            body = response.json()
-            assert body["xp_charged"] == 0
-            assert body["new_coin_balance"] is None
+            assert response.json()["id"] == "ticket-1"
+            assert seen == ["u1"]
+            assert judgment_wallet.balance == before
 
             judgment_wallet.balance = 0
             short = client.post("/jobs/refresh")

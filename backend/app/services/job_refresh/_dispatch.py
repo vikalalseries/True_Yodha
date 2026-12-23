@@ -25,7 +25,7 @@ from app.config import settings
 from app.security import ServiceUnavailable
 from app.services import llm_spender
 from app.services.background import dispatch as bg_dispatch
-from app.services.job_refresh import _failure, _pipeline, _xp_charge
+from app.services.job_refresh import _failure, _pipeline
 from app.services.job_refresh.types import (
     PROGRESS_LABELS,
     QUEUED_STRANDED_SECONDS,
@@ -94,7 +94,6 @@ def _enqueue_refresh_rq(
     ticket_id: str,
     batch_week: date,
     excluded_job_ids: list[str],
-    xp_charged: int,
 ) -> str:
     correlation_id = f"{user_id}:{ticket_id}"
     bg_dispatch.enqueue(
@@ -105,7 +104,6 @@ def _enqueue_refresh_rq(
             "ticket_id": ticket_id,
             "batch_week": str(batch_week),
             "excluded_job_ids": list(excluded_job_ids),
-            "xp_charged": int(xp_charged),
         },
         correlation_id=correlation_id,
     )
@@ -150,15 +148,12 @@ def read_state(user_id: str, ticket_id: str) -> RefreshState | None:
         progress_label=raw["progress_label"],
         batch_week=bw_parsed,
         matches_written=raw.get("matches_written"),
-        refund=raw.get("refund"),
-        new_coin_balance=raw.get("new_coin_balance"),
         outcome_kind=raw.get("outcome_kind"),
         error=raw.get("error"),
         debug=raw.get("debug") or {},
         progress_done=raw.get("progress_done"),
         progress_total=raw.get("progress_total"),
         revealed=raw.get("revealed") or [],
-        xp_charged=int(raw.get("xp_charged") or 0),
     )
 
 
@@ -232,15 +227,12 @@ def _state(
     batch_week: date,
     *,
     matches_written: int | None = None,
-    refund: int | None = None,
-    new_coin_balance: int | None = None,
     outcome_kind: RefreshOutcomeKind | None = None,
     error: str | None = None,
     debug: dict[str, Any] | None = None,
     progress_done: int | None = None,
     progress_total: int | None = None,
     revealed: list[dict[str, Any]] | None = None,
-    xp_charged: int = 0,
     progress_label: str | None = None,
 ) -> RefreshState:
     return RefreshState(
@@ -249,15 +241,12 @@ def _state(
         progress_label=progress_label or PROGRESS_LABELS[lifecycle],
         batch_week=batch_week,
         matches_written=matches_written,
-        refund=refund,
-        new_coin_balance=new_coin_balance,
         outcome_kind=outcome_kind,
         error=error,
         debug=debug or {},
         progress_done=progress_done,
         progress_total=progress_total,
         revealed=revealed or [],
-        xp_charged=xp_charged,
     )
 
 
@@ -287,9 +276,8 @@ async def _run_pipeline(
     ticket_id: str,
     batch_week: date,
     excluded_job_ids: list[str],
-    xp_charged: int,
 ) -> RefreshState:
-    """One paid ticket, one retry. The exception never becomes the user message."""
+    """One ticket, one retry. The exception never becomes the user message."""
     _write_state(user_id, _state(ticket_id, "computing", batch_week))
     last_exc: BaseException | None = None
     for attempt in (1, 2):
@@ -304,21 +292,17 @@ async def _run_pipeline(
                 user_id, batch_week, excluded_job_ids,
                 on_progress=_make_progress_cb(user_id, ticket_id, batch_week),
             )
-            return await _finish_success(user_id, ticket_id, batch_week, xp_charged, outcome)
+            return await _finish_success(user_id, ticket_id, batch_week, outcome)
         except Exception as exc:
             last_exc = exc
             _failure.record(exc, user_id=user_id, ticket_id=ticket_id, attempt=attempt)
     assert last_exc is not None
     _, message = _failure.classify(last_exc)
-    new_balance = await _xp_charge.refund(user_id, xp_charged)
     final = _state(
         ticket_id,
         "failed",
         batch_week,
-        refund=xp_charged,
-        new_coin_balance=new_balance,
         error=message,
-        xp_charged=xp_charged,
     )
     _write_state(user_id, final)
     return final
@@ -328,30 +312,16 @@ async def _finish_success(
     user_id: str,
     ticket_id: str,
     batch_week: date,
-    xp_charged: int,
     outcome: Any,
 ) -> RefreshState:
-    if not outcome.should_charge_xp and xp_charged > 0:
-        refunded_balance = await _xp_charge.refund(user_id, xp_charged)
-        final = _state(
-            ticket_id,
-            "done",
-            batch_week,
-            matches_written=outcome.matches_written,
-            refund=xp_charged,
-            new_coin_balance=refunded_balance,
-            outcome_kind=outcome.kind,
-            debug=outcome.debug,
-        )
-    else:
-        final = _state(
-            ticket_id,
-            "done",
-            batch_week,
-            matches_written=outcome.matches_written,
-            outcome_kind=outcome.kind,
-            debug=outcome.debug,
-        )
+    final = _state(
+        ticket_id,
+        "done",
+        batch_week,
+        matches_written=outcome.matches_written,
+        outcome_kind=outcome.kind,
+        debug=outcome.debug,
+    )
     _write_state(user_id, final)
     return final
 
@@ -361,11 +331,10 @@ async def _run_inline(
     ticket_id: str,
     batch_week: date,
     excluded_job_ids: list[str],
-    xp_charged: int,
 ) -> RefreshState:
     """Run pipeline on the event loop (tests + local), billed to `user_id`."""
     with llm_spender.billed_to(user_id):
-        return await _run_pipeline(user_id, ticket_id, batch_week, excluded_job_ids, xp_charged)
+        return await _run_pipeline(user_id, ticket_id, batch_week, excluded_job_ids)
 
 
 @bg_dispatch.handler(JOB_REFRESH_JOB_TYPE)
@@ -377,13 +346,12 @@ async def _handle_job_refresh(payload: dict[str, Any], allow_retry: bool) -> Non
         ticket_id=str(payload["ticket_id"]),
         batch_week=date.fromisoformat(str(payload["batch_week"])),
         excluded_job_ids=list(payload.get("excluded_job_ids") or []),
-        xp_charged=int(payload.get("xp_charged") or 0),
     )
 
 
 @bg_dispatch.failure_handler(JOB_REFRESH_JOB_TYPE)
 async def _handle_job_refresh_failure(payload: dict[str, Any]) -> None:
-    """Instant refund + terminal state if RQ abandons or kills a live Match Run."""
+    """Terminal state if RQ abandons or kills a live Match Run."""
     user_id = str(payload.get("user_id") or "")
     ticket_id = str(payload.get("ticket_id") or "")
     if not user_id or not ticket_id:
@@ -391,13 +359,11 @@ async def _handle_job_refresh_failure(payload: dict[str, Any]) -> None:
     current = read_state(user_id, ticket_id)
     if current is not None and current.state not in _LIVE_STATES:
         return
-    xp_charged = current.xp_charged if current is not None else int(payload.get("xp_charged") or 0)
     batch_week = (
         current.batch_week
         if current is not None
         else date.fromisoformat(str(payload.get("batch_week") or date.today()))
     )
-    new_balance = await _xp_charge.refund(user_id, xp_charged)
     error_msg = SEARCH_UNAVAILABLE if payload.get("_abandoned") else SEARCH_FAILED
     _write_state(
         user_id,
@@ -405,10 +371,7 @@ async def _handle_job_refresh_failure(payload: dict[str, Any]) -> None:
             ticket_id,
             "failed",
             batch_week,
-            refund=xp_charged,
-            new_coin_balance=new_balance,
             error=error_msg,
-            xp_charged=xp_charged,
         ),
     )
 
@@ -419,19 +382,13 @@ async def dispatch(
     user_id: str,
     batch_week: date,
     excluded_job_ids: list[str],
-    xp_charged: int,
-    new_coin_balance: int | None,
 ) -> RefreshTicket:
-    """Create a ticket, kick off compute, return queued state.
-
-    `new_coin_balance` is None when the refresh was free (no charge) — the client
-    only reconciles the wallet when it's non-null.
-    """
+    """Create a ticket, kick off compute, return queued state."""
     if cannot_run():
-        await _refuse_without_runner(user_id, xp_charged)
+        _refuse_without_runner()
 
     tid = _ticket_id()
-    queued = _state(tid, "queued", batch_week, xp_charged=xp_charged)
+    queued = _state(tid, "queued", batch_week)
     _write_state(user_id, queued)
 
     if _is_async_mode():
@@ -441,49 +398,39 @@ async def dispatch(
                 ticket_id=tid,
                 batch_week=batch_week,
                 excluded_job_ids=excluded_job_ids,
-                xp_charged=xp_charged,
             )
         except Exception:
             _log.exception("Enqueue failed user=%s ticket=%s", user_id, tid)
-            new_balance = await _xp_charge.refund(user_id, xp_charged)
             failed = _state(
                 tid,
                 "failed",
                 batch_week,
-                refund=xp_charged,
-                new_coin_balance=new_balance,
                 error="Failed to queue compute.",
-                xp_charged=xp_charged,
             )
             _write_state(user_id, failed)
             return RefreshTicket(
                 id=tid,
                 state="done",
-                xp_charged=0,
-                new_coin_balance=new_balance if new_balance is not None else new_coin_balance,
                 batch_week=batch_week,
                 progress_label=PROGRESS_LABELS["failed"],
             )
     else:
         # Inline: schedule on event loop, don't block POST.
         asyncio.create_task(
-            _run_inline(user_id, tid, batch_week, excluded_job_ids, xp_charged)
+            _run_inline(user_id, tid, batch_week, excluded_job_ids)
         )
 
     return RefreshTicket(
         id=tid,
         state="queued",
-        xp_charged=xp_charged,
-        new_coin_balance=new_coin_balance,
         batch_week=batch_week,
         progress_label=PROGRESS_LABELS["queued"],
     )
 
 
-async def _refuse_without_runner(user_id: str, xp_charged: int) -> None:
-    """Refund (if charged) and raise. Does not write a ticket — nothing started."""
+def _refuse_without_runner() -> None:
+    """Raise. Does not write a ticket — nothing started."""
     _log.critical("No active job-refresh worker; refusing rather than inlining")
-    await _xp_charge.refund(user_id, xp_charged)
     raise ServiceUnavailable(SEARCH_UNAVAILABLE)
 
 
@@ -504,7 +451,7 @@ async def abandon_stranded(
 
     A live runner (even a busy one) is a wait, not a failure. A ticket the
     runner already picked up is left alone — writing `failed` over `computing`
-    would refund a search that is about to land.
+    would fail a search that is about to land.
     """
     if not _is_async_mode() or queued_for < QUEUED_STRANDED_SECONDS:
         return None
@@ -514,15 +461,11 @@ async def abandon_stranded(
     state = read_state(user_id, ticket_id)
     if state is None or state.state != "queued":
         return None
-    new_balance = await _xp_charge.refund(user_id, state.xp_charged)
     failed = _state(
         ticket_id,
         "failed",
         state.batch_week,
-        refund=state.xp_charged,
-        new_coin_balance=new_balance,
         error=SEARCH_UNAVAILABLE,
-        xp_charged=state.xp_charged,
     )
     _write_state(user_id, failed)
     _log.error(

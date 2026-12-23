@@ -59,7 +59,7 @@ def delete_state(key: str) -> None:
 
 
 def cancel_pipeline(user_id: str, ticket_id: str) -> None:
-    """Drop a queued RQ job so a late runner cannot complete a refunded ticket."""
+    """Drop a queued RQ job so a late runner cannot complete an abandoned ticket."""
     from rq.exceptions import NoSuchJobError
     from rq.job import Job
 

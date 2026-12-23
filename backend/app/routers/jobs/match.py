@@ -280,8 +280,6 @@ async def start_job_refresh(
         state=ticket.state,
         progress_label=ticket.progress_label,
         batch_week=ticket.batch_week,
-        xp_charged=ticket.xp_charged,
-        new_coin_balance=ticket.new_coin_balance,
         matches_written=ticket.matches_written,
     )
 
@@ -300,8 +298,6 @@ async def get_job_refresh_status(
         progress_label=state.progress_label,
         batch_week=state.batch_week,
         matches_written=state.matches_written,
-        refund=state.refund,
-        new_coin_balance=state.new_coin_balance,
         outcome_kind=state.outcome_kind,
         error=state.error,
         debug=state.debug or None,
@@ -371,8 +367,6 @@ async def stream_job_refresh(
                         "progress_label": state.progress_label,
                         "matches_written": state.matches_written,
                         "outcome_kind": state.outcome_kind,
-                        "refund": state.refund,
-                        "new_coin_balance": state.new_coin_balance,
                     },
                 })
                 return
@@ -383,8 +377,6 @@ async def stream_job_refresh(
                     "message": state.error or "Refresh failed. Please try again.",
                     "result": {
                         "state": "failed",
-                        "refund": state.refund,
-                        "new_coin_balance": state.new_coin_balance,
                     },
                 })
                 return

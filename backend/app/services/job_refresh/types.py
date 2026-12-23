@@ -28,16 +28,10 @@ QUEUED_STRANDED_SECONDS = 8.0
 
 @dataclass(frozen=True)
 class RefreshTicket:
-    """Result of `JobRefresh.start`.
-
-    `new_coin_balance` is None when the run was free — a Myro-initiated run
-    charges nothing, so there is no new balance to report and the client keeps
-    the number it already has. Same contract as `RefreshState` below.
-    """
+    """Result of `JobRefresh.start`. A search has no price of its own: each job
+    judged is metered through `judgment_meter` (#68 P4)."""
     id: str
     state: Literal["queued", "computing", "done"]
-    xp_charged: int
-    new_coin_balance: int | None
     batch_week: date
     progress_label: str
     matches_written: int | None = None
@@ -45,7 +39,7 @@ class RefreshTicket:
 
 @dataclass(frozen=True)
 class RefreshState:
-    """Result of `JobRefresh.status`. Terminal states carry final XP balance + refund.
+    """Result of `JobRefresh.status`.
 
     `progress_done`/`progress_total`/`revealed` carry the per-job reveal feed
     during the `computing` phase (ADR-0009): the ranker reports each job as its
@@ -56,13 +50,9 @@ class RefreshState:
     progress_label: str
     batch_week: date
     matches_written: int | None = None
-    refund: int | None = None
-    new_coin_balance: int | None = None
     outcome_kind: RefreshOutcomeKind | None = None
     error: str | None = None
     debug: dict[str, Any] = field(default_factory=dict)
     progress_done: int | None = None
     progress_total: int | None = None
     revealed: list[dict[str, Any]] = field(default_factory=list)
-    # Stamped on `queued` so a stranded ticket can refund without a second wallet read.
-    xp_charged: int = 0

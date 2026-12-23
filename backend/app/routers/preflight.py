@@ -230,18 +230,15 @@ class ApplyRequest(BaseModel):
 
 
 class RunOut(BaseModel):
-    """The dispatched run. Carries the ticket's own label and balance so the
-    client can stream it WITHOUT calling POST /jobs/refresh again — two dispatch
-    calls for one search is two charges."""
+    """The dispatched run. Carries the ticket's own label so the client can
+    stream it WITHOUT calling POST /jobs/refresh again — two dispatch calls for
+    one search judge, and charge for, two sets of jobs."""
 
     ticket_id: str
-    cost: int
     progress_label: str
     #: The ticket's own lifecycle. The gate streams this; it must not invent a
     #: phase the Job Refresh never entered.
     state: Literal["queued", "computing", "done"]
-    #: null when the run was free — no charge, so no new balance. Keep yours.
-    new_coin_balance: int | None = None
     kept: int
     dropped: int
     unanswered: int
@@ -525,10 +522,8 @@ async def run_order(
             counts = await run_in_threadpool(_settled_counts, orders, principal.id)
             return RunOut(
                 ticket_id=existing,
-                cost=0,  # already charged by the call that started this ticket
                 progress_label=state.progress_label,
                 state=state.state,
-                new_coin_balance=None,
                 **counts,
             )
 
@@ -570,10 +565,8 @@ async def run_order(
 
     return RunOut(
         ticket_id=ticket.id,
-        cost=ticket.xp_charged,
         progress_label=ticket.progress_label,
         state=ticket.state,
-        new_coin_balance=ticket.new_coin_balance,
         kept=summary["kept"],
         dropped=summary["dropped"],
         unanswered=summary["unanswered"],

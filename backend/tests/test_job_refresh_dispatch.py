@@ -41,8 +41,6 @@ def test_dispatch_runs_inline_when_redis_is_unset(monkeypatch: pytest.MonkeyPatc
             user_id="user-1",
             batch_week=date(2026, 6, 1),
             excluded_job_ids=[],
-            xp_charged=50,
-            new_coin_balance=450,
         )
         assert ticket.state == "queued"
         await asyncio.sleep(0)
@@ -67,13 +65,7 @@ def test_dispatch_refuses_when_redis_has_no_worker(monkeypatch: pytest.MonkeyPat
     )
     writes: list[Any] = []
     monkeypatch.setattr(_dispatch, "_write_state", lambda _user_id, state: writes.append(state))
-    refunds: list[int] = []
 
-    async def fake_refund(_user_id: str, amount: int) -> int:
-        refunds.append(amount)
-        return 400
-
-    monkeypatch.setattr(_dispatch._xp_charge, "refund", fake_refund)
 
     async def run() -> None:
         # ServiceUnavailable: the boundary passes "try again" through, not a blank 5xx.
@@ -82,14 +74,11 @@ def test_dispatch_refuses_when_redis_has_no_worker(monkeypatch: pytest.MonkeyPat
                 user_id="user-1",
                 batch_week=date(2026, 6, 1),
                 excluded_job_ids=[],
-                xp_charged=50,
-                new_coin_balance=450,
             )
         assert ei.value.status_code == 503
         assert ei.value.detail == SEARCH_UNAVAILABLE
 
     asyncio.run(run())
-    assert refunds == [50]
     assert writes == []
 
 
@@ -105,37 +94,28 @@ def test_start_does_not_charge_when_the_runner_is_down(monkeypatch: pytest.Monke
     assert judgment_wallet.balance == before
 
 
-def _queued(**kw: Any) -> RefreshState:
+def _queued() -> RefreshState:
     return RefreshState(
         ticket_id="t1",
         state="queued",
         progress_label=PROGRESS_LABELS["queued"],
         batch_week=date(2026, 6, 1),
-        xp_charged=kw.get("xp_charged", 50),
     )
 
 
-def test_abandon_stranded_refunds_when_the_runner_is_gone(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_abandon_stranded_fails_the_ticket_when_the_runner_is_gone(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(_dispatch.settings, "redis_url", "redis://fake:6379/0")
     monkeypatch.setattr(_dispatch, "_has_active_refresh_worker", lambda: False)
     monkeypatch.setattr(_dispatch, "read_state", lambda _u, _t: _queued())
     monkeypatch.setattr(_dispatch, "_cancel_queued_job", lambda _u, _t: None)
     writes: list[RefreshState] = []
     monkeypatch.setattr(_dispatch, "_write_state", lambda _u, state: writes.append(state))
-    refunds: list[int] = []
 
-    async def fake_refund(_user_id: str, amount: int) -> int:
-        refunds.append(amount)
-        return 400
-
-    monkeypatch.setattr(_dispatch._xp_charge, "refund", fake_refund)
 
     result = asyncio.run(_dispatch.abandon_stranded("u1", "t1", queued_for=float(QUEUED_STRANDED_SECONDS)))
     assert result is not None
     assert result.state == "failed"
     assert result.error == SEARCH_UNAVAILABLE
-    assert result.refund == 50
-    assert refunds == [50]
     assert writes and writes[-1].state == "failed"
 
 
@@ -169,7 +149,6 @@ def test_abandon_stranded_does_not_overwrite_a_started_run(monkeypatch: pytest.M
         state="computing",
         progress_label=PROGRESS_LABELS["computing"],
         batch_week=date(2026, 6, 1),
-        xp_charged=50,
     )
     monkeypatch.setattr(_dispatch, "read_state", lambda _u, _t: started)
     monkeypatch.setattr(_dispatch, "_cancel_queued_job", lambda _u, _t: None)
@@ -207,8 +186,6 @@ def _fake_ticket(**kwargs: Any):
             "state": "queued",
             "progress_label": "Waiting to start",
             "batch_week": kwargs["batch_week"],
-            "xp_charged": kwargs["xp_charged"],
-            "new_coin_balance": kwargs["new_coin_balance"],
             "matches_written": None,
         },
     )()
@@ -230,27 +207,21 @@ def test_refresh_excludes_all_prior_match_jobs_for_novelty(monkeypatch: pytest.M
     assert ticket.id == "ticket-1"
     assert repo.batch_week_arg is None
     assert captured["excluded_job_ids"] == ["old-job", "older-job"]
-    assert captured["xp_charged"] == 0  # #68 P4: metered per job judged, no flat charge
 
 
 def test_refresh_has_no_upfront_wallet_debit(monkeypatch: pytest.MonkeyPatch, judgment_wallet) -> None:
     """#68 P4: Match Run takes no upfront flat debit; verdicts meter 1 coin each."""
     repo = _RefreshRepo(new_jobs=12)
-    captured: dict[str, Any] = {}
     before = judgment_wallet.balance
 
     async def fake_dispatch(**kwargs: Any):
-        captured.update(kwargs)
         return _fake_ticket(**kwargs)
 
     monkeypatch.setattr(_dispatch, "cannot_run", lambda: False)
     monkeypatch.setattr("app.services.job_refresh._dispatch.dispatch", fake_dispatch)
 
-    ticket = asyncio.run(JobRefresh.start("user-1", repo, date(2026, 6, 1)))  # type: ignore[arg-type]
+    asyncio.run(JobRefresh.start("user-1", repo, date(2026, 6, 1)))  # type: ignore[arg-type]
 
-    assert ticket.xp_charged == 0
-    assert captured["xp_charged"] == 0
-    assert captured["new_coin_balance"] is None
     assert judgment_wallet.balance == before
 
 
@@ -258,33 +229,25 @@ def test_a_failed_run_does_not_surface_the_exception(monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(_dispatch.settings, "redis_url", "   ")
     states: list[Any] = []
     monkeypatch.setattr(_dispatch, "_write_state", lambda _u, state: states.append(state))
-    refunds: list[int] = []
 
     async def boom(*_a: Any, **_k: Any) -> MatchComputeOutcome:
         raise RuntimeError("httpx.InvalidURL URL component 'query' too long")
 
-    async def fake_refund(_user_id: str, amount: int) -> int:
-        refunds.append(amount)
-        return 400
-
     monkeypatch.setattr(_dispatch._pipeline, "run", boom)
-    monkeypatch.setattr(_dispatch._xp_charge, "refund", fake_refund)
 
-    final = asyncio.run(_dispatch._run_inline("u1", "t1", date(2026, 6, 1), [], 50))
+    final = asyncio.run(_dispatch._run_inline("u1", "t1", date(2026, 6, 1), []))
 
     assert final.state == "failed"
     assert final.error == SEARCH_FAILED
     assert "InvalidURL" not in (final.error or "")
     assert "query too long" not in (final.error or "")
-    assert refunds == [50]
     assert any(s.progress_label == SEARCH_RETRYING for s in states)
 
 
-def test_one_retry_inside_the_ticket_does_not_refund(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_one_retry_inside_the_ticket_still_lands(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(_dispatch.settings, "redis_url", "   ")
     states: list[Any] = []
     monkeypatch.setattr(_dispatch, "_write_state", lambda _u, state: states.append(state))
-    refunds: list[int] = []
     calls = {"n": 0}
 
     async def flaky(*_a: Any, **_k: Any) -> MatchComputeOutcome:
@@ -293,19 +256,13 @@ def test_one_retry_inside_the_ticket_does_not_refund(monkeypatch: pytest.MonkeyP
             raise RuntimeError("blip")
         return MatchComputeOutcome(kind="written", matches_written=3, batch_week=date(2026, 6, 1))
 
-    async def fake_refund(_user_id: str, amount: int) -> int:
-        refunds.append(amount)
-        return 400
-
     monkeypatch.setattr(_dispatch._pipeline, "run", flaky)
-    monkeypatch.setattr(_dispatch._xp_charge, "refund", fake_refund)
 
-    final = asyncio.run(_dispatch._run_inline("u1", "t1", date(2026, 6, 1), [], 50))
+    final = asyncio.run(_dispatch._run_inline("u1", "t1", date(2026, 6, 1), []))
 
     assert calls["n"] == 2
     assert final.state == "done"
     assert final.matches_written == 3
-    assert refunds == []
     assert any(s.progress_label == SEARCH_RETRYING for s in states)
 
 
@@ -387,7 +344,6 @@ def test_job_refresh_runs_on_fast_work_lane_and_bills_real_user(monkeypatch: pyt
             "ticket_id": f"ticket-{uid[:4]}",
             "batch_week": "2026-06-01",
             "excluded_job_ids": [],
-            "xp_charged": 0,
         }
         asyncio.run(bg_dispatch._invoke("job_refresh", payload, allow_retry=True))
 
@@ -397,7 +353,7 @@ def test_job_refresh_runs_on_fast_work_lane_and_bills_real_user(monkeypatch: pyt
     assert done_state.matches_written == 4
 
 
-def test_abandoned_job_refresh_on_work_lane_refunds_and_fails_live_ticket(
+def test_abandoned_job_refresh_on_work_lane_fails_live_ticket(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from app.services.background import dispatch as bg_dispatch
@@ -405,15 +361,9 @@ def test_abandoned_job_refresh_on_work_lane_refunds_and_fails_live_ticket(
     monkeypatch.setattr(_dispatch.settings, "redis_url", "")
     _dispatch.clear_inline_state()
     week = date(2026, 6, 1)
-    _dispatch._write_state("u-aban", _dispatch._state("t-aban", "computing", week, xp_charged=50))
+    _dispatch._write_state("u-aban", _dispatch._state("t-aban", "computing", week))
 
-    refunds: list[int] = []
 
-    async def fake_refund(_uid: str, amount: int) -> int:
-        refunds.append(amount)
-        return 450
-
-    monkeypatch.setattr(_dispatch._xp_charge, "refund", fake_refund)
     fn = bg_dispatch._FAILURE_HANDLERS["job_refresh"]
     asyncio.run(
         fn(
@@ -421,7 +371,6 @@ def test_abandoned_job_refresh_on_work_lane_refunds_and_fails_live_ticket(
                 "user_id": "u-aban",
                 "ticket_id": "t-aban",
                 "batch_week": "2026-06-01",
-                "xp_charged": 50,
                 "_abandoned": True,
             }
         )
@@ -429,5 +378,4 @@ def test_abandoned_job_refresh_on_work_lane_refunds_and_fails_live_ticket(
     final = _dispatch.read_state("u-aban", "t-aban")
     assert final is not None and final.state == "failed"
     assert final.error == SEARCH_UNAVAILABLE
-    assert refunds == [50]
 

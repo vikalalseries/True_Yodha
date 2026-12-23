@@ -3432,9 +3432,6 @@ export interface RefreshTicketResponse {
   state: "queued" | "computing" | "done"
   progress_label: string
   batch_week: string
-  xp_charged: number
-  /** null when the run was free — no charge, so no new balance. Keep yours. */
-  new_coin_balance: number | null
   matches_written: number | null
 }
 
@@ -3444,8 +3441,6 @@ export interface RefreshStateResponse {
   progress_label: string
   batch_week: string
   matches_written: number | null
-  refund: number | null
-  new_coin_balance: number | null
   outcome_kind: RefreshOutcomeKind | null
   error: string | null
   debug: Record<string, unknown> | null

@@ -1,6 +1,10 @@
 """
 XP wallet service.
 
+A balance moves only through the SQL functions below, which write the balance and
+its `coin_ledger` row in one transaction. Nothing here writes `coin_balance`
+itself: a write from Python left no ledger row, and two at once lost one of them.
+
 All mutations use the admin client (bypasses RLS) so the service can be called
 from any context. The welcome gift is not granted here: the user_profiles
 BEFORE INSERT trigger grants `public.welcome_coins()` (DECISIONS XP-DB1).
@@ -33,85 +37,6 @@ def read_balance(db: Client, user_id: str) -> int:
 
 async def get_xp_balance(user_id: str) -> int:
     return read_balance(get_supabase_admin(), user_id)
-
-
-async def earn_xp(user_id: str, amount: int) -> int:
-    """Add XP to wallet. Returns new balance."""
-    admin = get_supabase_admin()
-    current = await get_xp_balance(user_id)
-    new_balance = current + amount
-    admin.table("user_profiles").update({"coin_balance": new_balance}).eq("id", user_id).execute()
-    return new_balance
-
-
-async def grant_linkedin_profile_xp(user_id: str) -> tuple[int, int]:
-    """Grant LinkedIn profile XP once. Returns (coins_earned, new_balance)."""
-    admin = get_supabase_admin()
-    check = (
-        admin.table("user_profiles")
-        .select("coin_balance, linkedin_coins_granted")
-        .eq("id", user_id)
-        .single()
-        .execute()
-    )
-    data = check.data or {}
-    current = int(data.get("coin_balance", 0))
-    if data.get("linkedin_coins_granted"):
-        return 0, current
-
-    new_balance = current + LINKEDIN_PROFILE_XP
-    admin.table("user_profiles").update(
-        {"coin_balance": new_balance, "linkedin_coins_granted": True}
-    ).eq("id", user_id).execute()
-    _log.info(
-        "XP earn: user=%s action=linkedin_profile amount=%d balance=%d→%d",
-        user_id,
-        LINKEDIN_PROFILE_XP,
-        current,
-        new_balance,
-    )
-    return LINKEDIN_PROFILE_XP, new_balance
-
-
-async def spend_xp(user_id: str, amount: int, action: str) -> int:
-    """Deduct XP from wallet. Raises 400 if insufficient. Returns new balance."""
-    admin = get_supabase_admin()
-    current = await get_xp_balance(user_id)
-    if current < amount:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Insufficient Myro Coins — need {amount}, have {current}. Action: {action}",
-        )
-    new_balance = current - amount
-    admin.table("user_profiles").update({"coin_balance": new_balance}).eq("id", user_id).execute()
-    _log.info("XP spend: user=%s action=%s amount=%d balance=%d→%d", user_id, action, amount, current, new_balance)
-    return new_balance
-
-
-async def assert_can_spend_xp(user_id: str, amount: int, action: str) -> int:
-    """Preflight an XP spend without mutating the wallet."""
-    current = await get_xp_balance(user_id)
-    if current < amount:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Insufficient Myro Coins — need {amount}, have {current}. Action: {action}",
-        )
-    return current
-
-
-async def spend_xp_to_floor(user_id: str, amount: int, action: str, floor: int = -30) -> int:
-    """Deduct XP allowing balance down to `floor`. Raises 400 if floor would be breached."""
-    admin = get_supabase_admin()
-    current = await get_xp_balance(user_id)
-    new_balance = current - amount
-    if new_balance < floor:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Myro Coin floor reached — balance would be {new_balance} (floor: {floor}). Action: {action}",
-        )
-    admin.table("user_profiles").update({"coin_balance": new_balance}).eq("id", user_id).execute()
-    _log.info("XP spend: user=%s action=%s amount=%d balance=%d→%d", user_id, action, amount, current, new_balance)
-    return new_balance
 
 
 # ── ADR-0004: atomic charge / refund via SQL RPCs ─────────────────────────────
@@ -252,3 +177,32 @@ async def reward(
         user_id, action, amount, new_balance, ref_table, ref_id,
     )
     return new_balance
+
+
+async def grant_linkedin_profile_xp(user_id: str) -> tuple[int, int]:
+    """Grant LinkedIn profile XP once. Returns (coins_earned, new_balance).
+
+    The reward comes before the flag: if the flag write is lost, the ledger row
+    already stops a second payment. The flag still answers for the people paid
+    before this reward had a ledger row."""
+    admin = get_supabase_admin()
+    profile = (
+        admin.table("user_profiles")
+        .select("coin_balance, linkedin_coins_granted")
+        .eq("id", user_id)
+        .single()
+        .execute()
+    ).data or {}
+    if profile.get("linkedin_coins_granted"):
+        return 0, int(profile.get("coin_balance", 0))
+
+    new_balance = await reward(
+        user_id,
+        LINKEDIN_PROFILE_XP,
+        "linkedin_profile",
+        "LinkedIn profile added",
+        ref_table="user_profiles",
+        ref_id=user_id,
+    )
+    admin.table("user_profiles").update({"linkedin_coins_granted": True}).eq("id", user_id).execute()
+    return LINKEDIN_PROFILE_XP, new_balance

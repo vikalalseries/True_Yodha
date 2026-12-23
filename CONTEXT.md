@@ -240,7 +240,7 @@ Each transition writes a `progress_label` the UI renders as-is: `"Waiting to sta
 ```py
 class JobRefresh:
     @staticmethod
-    async def start(user_id) -> RefreshTicket            # charges XP, returns ticket
+    async def start(user_id) -> RefreshTicket            # refuses at 0 coins, returns ticket
     @staticmethod
     async def status(user_id, ticket_id) -> RefreshState # poll-shaped read
 ```
@@ -248,12 +248,11 @@ class JobRefresh:
 Internals (private):
 
 - `_dispatch.py` — Redis + live Job Runner → RQ; Redis + no runner → 503; no Redis → inline. Router and frontend never branch on this.
-- `_xp_charge.py` — debit-then-refund-on-failure semantics. Single SQL transaction owns balance mutation; preflight is no longer separate from spend.
 - `_pipeline.py` — calls `jobs_workflow.compute_job_matches`, maps the typed `MatchComputeOutcome` onto `RefreshState`.
 
 **Status surface**
 
-- `POST /jobs/refresh` → returns `RefreshTicket{id, state: "queued", xp_charged, new_coin_balance}`. `new_coin_balance` is null on a free run — see "Coin balance".
+- `POST /jobs/refresh` → returns `RefreshTicket{id, state: "queued"}`. A search has no price of its own: each job judged is metered at 1 coin (`judgment_meter`, #68 P4).
 - `GET  /jobs/refresh/{ticket_id}/stream` → **SSE, the live path** (ADR-0009 PR2). A snapshot-watch relay: it tails the same state key the poll read and emits typed `progress` / `phase` / `done` / `error` frames, so per-job reveal lands as each role is ranked instead of at the end. A terminal frame closes the stream; a hard timeout guarantees the connection never hangs. `useJobRefresh` consumes this.
 - `GET  /jobs/refresh/{ticket_id}` → returns `RefreshState`. Legacy poll, superseded by the stream — kept for deploy-window compatibility and as a manual fallback. (The old note here said "polls every 1s, max 30s, no SSE"; that stopped being true at ADR-0009 PR2.)
 
@@ -1000,11 +999,11 @@ complete stream. There is deliberately **no generic "spend N coins" endpoint**: 
 client-driven debit has no LLM call behind it to justify itself, so it cannot
 satisfy this rule by construction.
 
-The one legitimate debit-first path is Job Refresh, because the work is
-dispatched to a worker the request can't await: `_xp_charge` debits at start and
-`_dispatch` refunds on enqueue failure, compute failure, and any run that
-produces nothing chargeable. Debit-then-refund is the *exception the async lane
-forces*, not a second pattern to copy.
+Job Refresh used to debit first and refund on failure. It no longer charges for
+the run at all (#68 P4, 2026-12-12): the worker meters each verdict as it is
+written, so there is nothing to give back. That old debit wrote `coin_balance`
+from Python and left no `coin_ledger` row. A coin moves only through the SQL
+functions, which write both in one transaction.
 
 **2 — What to report.** `new_coin_balance`, on every endpoint that can touch the
 wallet:

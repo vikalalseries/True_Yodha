@@ -429,16 +429,11 @@ class CompanyJobsResponse(BaseModel):
 
 
 class RefreshTicketResponse(BaseModel):
-    """POST /jobs/refresh — coins already charged at this point.
-
-    `new_coin_balance` is null when the run was free (`xp_charged == 0`): no
-    charge means no new balance, and the client keeps the number it has."""
+    """POST /jobs/refresh — the search has started."""
     id: str
     state: Literal["queued", "computing", "done"]
     progress_label: str
     batch_week: date
-    xp_charged: int
-    new_coin_balance: int | None = None
     matches_written: int | None = None
 
 
@@ -449,8 +444,6 @@ class RefreshStateResponse(BaseModel):
     progress_label: str
     batch_week: date
     matches_written: int | None = None
-    refund: int | None = None
-    new_coin_balance: int | None = None
     outcome_kind: Literal["written", "cache_hit", "exhausted", "needs_onboarding"] | None = None
     error: str | None = None
     debug: dict[str, Any] | None = None

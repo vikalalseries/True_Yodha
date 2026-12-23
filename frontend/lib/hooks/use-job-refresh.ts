@@ -51,19 +51,12 @@ export interface AttachedTicket {
   ticket_id: string
   state?: "queued" | "computing" | "done"
   progress_label: string
-  new_coin_balance?: number | null
 }
 
 interface DoneResult {
   matches_written?: number | null
   outcome_kind?: RefreshOutcomeKind | null
-  new_coin_balance?: number | null
   progress_label?: string | null
-}
-
-interface ErrResult {
-  state?: string
-  new_coin_balance?: number | null
 }
 
 let activeStreamAbort: AbortController | null = null
@@ -104,20 +97,13 @@ export interface JobRefreshStoreState {
 /**
  * Deep shell-persistent Job Refresh module (ADR-0009).
  *
- * Owns the SSE connection, per-job reveal tape, coin-balance updates, and
- * query-cache invalidation behind one Zustand store + hook interface so
- * navigating from `/market` to `/cv` or `/preparations` never aborts an
- * in-flight Myro Search stream.
+ * Owns the SSE connection, per-job reveal tape and query-cache invalidation
+ * behind one Zustand store + hook interface so navigating from `/market` to
+ * `/cv` or `/preparations` never aborts an in-flight Myro Search stream.
  */
 export const useJobRefreshStore = create<JobRefreshStoreState>((set, get) => {
   const finishDone = (token: string | null, result: DoneResult) => {
     abortActiveStream()
-    if (result.new_coin_balance != null) {
-      useXPStore.getState().applyXpChange({
-        newBalance: result.new_coin_balance,
-        action: "match_refresh",
-      })
-    }
     syncRankingFlag("done")
     set({
       state: "done",
@@ -138,14 +124,8 @@ export const useJobRefreshStore = create<JobRefreshStoreState>((set, get) => {
     }
   }
 
-  const finishError = (message: string, refundBalance?: number | null) => {
+  const finishError = (message: string) => {
     abortActiveStream()
-    if (refundBalance != null) {
-      useXPStore.getState().applyXpChange({
-        newBalance: refundBalance,
-        action: "match_refresh",
-      })
-    }
     syncRankingFlag("error_failed")
     set({
       state: "error_failed",
@@ -185,11 +165,7 @@ export const useJobRefreshStore = create<JobRefreshStoreState>((set, get) => {
       } else if (ev.type === "done") {
         finishDone(token, (ev.result as DoneResult) ?? {})
       } else if (ev.type === "error") {
-        const res = (ev.result as ErrResult) ?? {}
-        finishError(
-          (ev.message as string) || "Refresh failed. Please try again.",
-          res.new_coin_balance,
-        )
+        finishError((ev.message as string) || "Refresh failed. Please try again.")
       }
     }
 
@@ -247,12 +223,6 @@ export const useJobRefreshStore = create<JobRefreshStoreState>((set, get) => {
       })
       try {
         const ticket = await jobs.refresh(token)
-        if (ticket.new_coin_balance != null) {
-          useXPStore.getState().applyXpChange({
-            newBalance: ticket.new_coin_balance,
-            action: "match_refresh",
-          })
-        }
         const nextState = lifecycleOf(ticket.state)
         syncRankingFlag(nextState)
         set({
@@ -284,12 +254,6 @@ export const useJobRefreshStore = create<JobRefreshStoreState>((set, get) => {
     },
 
     attachTicket: (token, ticket) => {
-      if (ticket.new_coin_balance != null) {
-        useXPStore.getState().applyXpChange({
-          newBalance: ticket.new_coin_balance,
-          action: "match_refresh",
-        })
-      }
       const nextState = lifecycleOf(ticket.state)
       syncRankingFlag(nextState)
       set({

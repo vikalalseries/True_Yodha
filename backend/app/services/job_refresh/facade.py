@@ -41,8 +41,6 @@ class JobRefresh:
             user_id=user_id,
             batch_week=batch_week,
             excluded_job_ids=excluded_job_ids,
-            xp_charged=0,
-            new_coin_balance=None,
         )
 
     @staticmethod
