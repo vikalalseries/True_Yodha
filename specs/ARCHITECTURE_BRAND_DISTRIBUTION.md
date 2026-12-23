@@ -21,8 +21,8 @@ is in [AGENT.md](../marketing/AGENT.md).
   The agreed text is in [INSTAGRAM_PROFILE.md](../marketing/INSTAGRAM_PROFILE.md). Links can be
   edited only in the phone app.
 - **Publish to Instagram** (`ba1197dd`) never ran and was retired on 2026-12-12:
-  every post goes out from Chrome. The empty `growth-media` bucket stays in the
-  database.
+  every post goes out from Chrome. The empty `growth-media` bucket was deleted on
+  2026-12-24.
 - **Each issue kit is hand-run scripts and SQL**: per-slide captions,
   `captions.txt`, `caption-laptop.txt`, the kit section, the tracker rows. Each new
   issue repeats them.

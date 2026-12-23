@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-24 — Orphan DB Objects & `>30d` Stale Operational Telemetry Purged
+
+- Dropped orphan ad-hoc materialized view `public.taxonomy_priority_v` (`20261224033000_drop_orphan_taxonomy_priority_v.sql`, `360 kB`, `0` callers), deleted retired empty storage bucket `growth-media` (`0` objects, Instagram publisher retired `2026-12-12`) via the Storage API, and drained `184,366` zero-reader `>30d` operational telemetry rows (`82,419` `job_retirement_events`, `76,373` `job_recommendation_exposures`, `12,025` `scrape_diagnostics`, `8,543` anonymous `user_id IS NULL` `search_queries` while preserving all `60` signed-in user search rows, and `5,006` `cv_upload_phase_events`) in Micro-safe 1,000-row PK batches.
+
 ## 2026-12-24 — Phone CV Tailor → Export → Apply Polish, Dead CV Cleanup & `/cv` LCP/Bundle Optimization
 
 - **Phone CV tap-tap-tap loop & dead-code removal:** unified single primary button progression (`mobileJobPrimaryStep`: Tailor → Export → Apply) on `MobileCVHub` + `MobileCVExportLayout` with `useApplyCapture` / `ApplyCapturePrompt` and `applySnapshot`, fixed stale Main CV preview on phone job hubs (`hidden` + `sectionOrder` + `company` + `footerMarkHidden` + zero-CLS reserved frame), added `100dvh` + `env(safe-area-inset-*)` + 44px targets to `tailor-weave.css`, deleted dead `preview-rail.tsx` + ~370 lines of dead CV builder CSS/exports (`playground-v2-rail.css`, `playground-v2-base.css`, `cv-builder.css`, `library-shared.tsx`, `library-view.css`, `keyword-utils.tsx`), and lazy-split `LibraryView`, `CvTabView`, `MobileMainEditor`, `CVExportView`, `MobileCVHistory`, `DownloadCVButton`, `runContentChecks`/`runCvScreens`, and below-the-fold cards — cutting `/cv` initial transfer **`352.0 kB → 306.4 kB` gz JS (`-45.6 kB`)** and **`28.9 kB → 21.5 kB` gz CSS (`-7.4 kB`)** (`cv_tailor_desktop` Lighthouse Perf `72 → 100`, LCP `2121 ms → 388 ms`, CLS `0.341 → 0.000`; `cv_library_mobile` LCP `1991 ms → 1440 ms`, CLS `0.000`).
