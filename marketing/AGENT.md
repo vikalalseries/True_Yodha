@@ -102,8 +102,9 @@ list in INSTAGRAM_PROFILE.md stopped on 26 Nov; it is history, not state.
 
 ## The score
 
-**Attributed signups.** Every link carries `utm_source`, `utm_medium` and a
-`utm_campaign` per item; Instagram counts under `ig-bio`. Partner doors count too.
+**Attributed signups.** Links whose address is hidden carry `utm_source`, `utm_medium`
+and a `utm_campaign` per item; Instagram counts under `ig-bio`, and plain links in
+LinkedIn comments are not counted ([MARKETING_SCHEDULE.md](MARKETING_SCHEDULE.md)). Partner doors count too.
 The report always shows two lines, **public channels** and **partner doors**, so one
 cannot hide the other, with Myro's own accounts excluded. A channel that held its
 slots for four weeks with no signups is flagged. **Shivam decides every cut.**

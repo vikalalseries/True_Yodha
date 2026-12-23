@@ -69,7 +69,8 @@ your CV", "Tailor your CV to jobs like these". Never "Learn more".
 
 - **Posts send people to the CV upload on himyro.com, never to the newsletter**
   (Shivam, 2026-11-22). The issue is the proof; the upload is the ask.
-- Every link carries `utm_source`, `utm_medium` and a `utm_campaign` per item.
+- A link people can read is plain `himyro.com`; tracking tags go only where the
+  address is hidden (MARKETING_SCHEDULE.md).
 - LinkedIn: the link goes in the first comment. Instagram: the one fixed bio
   link. X: the link in the last post of a thread.
 

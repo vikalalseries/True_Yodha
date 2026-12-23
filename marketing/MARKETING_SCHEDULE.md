@@ -53,8 +53,9 @@ core engineering, finance and risk, sales and marketing), and who hires at 3 yea
   month. In December that dropped Accenture: 99% of its roles were last seen in November.
 - **Page invites go out the same week** ([OUTREACH.md](OUTREACH.md)), so the people invited
   land on a page whose top post is the list.
-- **Copy:** `scripts/newsletter-carousel-specs/YYYY-MM-top-hirers-distribution.md`. Links carry
-  `utm_campaign=hiring-YYYY-MM`.
+- **Cover:** the hook in one line, then the five tracks as bullets with their open roles, so
+  one look says what the list is (Shivam, 2026-12-23).
+- **Copy:** `scripts/newsletter-carousel-specs/YYYY-MM-top-hirers-distribution.md`.
 
 This is the floor: two LinkedIn, two Instagram, one issue a week. The brand guide
 allows more. Add slots only once these hold for a month.
@@ -82,9 +83,10 @@ allows more. Add slots only once these hold for a month.
   post sends people to the CV upload on `himyro.com`'s home page; the issue is
   the proof, the upload is the ask. Through 22 Nov, while posts pointed at the
   newsletter, 0 of the 11 attributed signups came from Instagram or LinkedIn.
-  Every link carries `utm_source`, `utm_medium=social` and a `utm_campaign` per
-  item (`brag-loop`, `issue-026`). Signup stores them
-  (`frontend/lib/attribution.ts`), so each post's signups can be counted.
+  **A link people can read is plain `himyro.com`** (Shivam, 2026-12-23): a tracking
+  tail in a comment reads as an ad. Tags go only where the address is hidden: the
+  Instagram bio, a story's link sticker, a button. Signup stores only tagged visits
+  (`frontend/lib/attribution.ts`), so a LinkedIn post's signups are no longer counted.
 - **LinkedIn:** no link in the post body. It goes in the first comment, and the
   post carries the carousel as one PDF document (`issue-0NN-linkedin.pdf`
   beside the slides: a Page can boost a document post, never a multi-image

@@ -1,35 +1,189 @@
 {
-  "issue": 202612,
-  "foot": "December 2026 · each title counted once",
-  "slides": [
-    {"kind": "statement",
-     "h1": "The companies hiring most in India this December, by track.",
-     "sub": "Software, data and AI, core engineering, finance, sales. 49,000+ live openings on 266 company career pages, and who hires at 3 years or less.",
-     "foot": "Myro India Jobs Report · December 2026"},
-    {"kind": "bars", "kicker": "Software and IT · open roles",
-     "headline": "In software and IT, start with Deloitte.",
-     "bars": [["Deloitte", 1169, "1,169"], ["Infosys", 447, "447"], ["Wipro", 389, "389"], ["EY", 277, "277"], ["Siemens", 271, "271"]],
-     "max": 1169, "note": "At 3 years or less: Deloitte 223, Qualcomm 65, Infosys 52."},
-    {"kind": "bars", "kicker": "Data and AI · open roles",
-     "headline": "In data and AI, services firms hire the most.",
-     "bars": [["Deloitte", 255, "255"], ["EY", 122, "122"], ["Wipro", 94, "94"], ["Genpact", 90, "90"], ["Infosys", 83, "83"]],
-     "max": 255, "note": "At 3 years or less: Deloitte 63, Qualcomm 22, Siemens 15."},
-    {"kind": "bars", "kicker": "Core engineering · open roles",
-     "headline": "Core engineers, look at chips and power.",
-     "bars": [["Qualcomm", 180, "180"], ["Siemens", 162, "162"], ["Micron", 111, "111"], ["Adani Thermal", 108, "108"], ["Schneider Electric", 102, "102"]],
-     "max": 180, "note": "At 3 years or less: Siemens 39, NVIDIA 37, Qualcomm 36."},
-    {"kind": "bars", "kicker": "Finance and risk · open roles",
-     "headline": "In finance and risk, EY out-hires the banks.",
-     "bars": [["EY", 544, "544"], ["Deloitte", 426, "426"], ["Kotak Mahindra", 248, "248"], ["Axis Bank", 173, "173"], ["Genpact", 92, "92"]],
-     "max": 544, "note": "At 3 years or less: EY 191, Deloitte 126, Axis 36."},
-    {"kind": "bars", "kicker": "Sales and marketing · open roles",
-     "headline": "In sales, two banks lead: Kotak and Axis.",
-     "bars": [["Kotak Mahindra", 723, "723"], ["Axis Bank", 186, "186"], ["Siemens", 77, "77"], ["Schneider Electric", 72, "72"], ["Asian Paints", 53, "53"]],
-     "max": 723, "note": "At 3 years or less: Kotak 50, Axis 39, Asian Paints 16."},
-    {"kind": "cta",
-     "h1": "Deloitte, EY and Siemens are on three lists each. Every role needs its own CV.",
-     "sub": "Myro tailors yours to the role you pick. You apply on the company's page.",
-     "pill": "Upload your CV: himyro.com",
-     "foot": "Myro India Jobs Report · December 2026"}
-  ]
+ "issue": 202612,
+ "foot": "December 2026 · each title counted once",
+ "slides": [
+  {
+   "kind": "statement",
+   "h1": "The best companies hiring in India this December.",
+   "sub": "Find your track:<div style=\"margin-top:22px\">•&nbsp;&nbsp;Software and IT: 6,851 open roles</div><div style=\"margin-top:22px\">•&nbsp;&nbsp;Data and AI: 2,094 open roles</div><div style=\"margin-top:22px\">•&nbsp;&nbsp;Core engineering: 1,813 open roles</div><div style=\"margin-top:22px\">•&nbsp;&nbsp;Finance and risk: 2,894 open roles</div><div style=\"margin-top:22px\">•&nbsp;&nbsp;Sales and marketing: 2,055 open roles</div>",
+   "foot": "49,000+ live openings. Swipe to your track →"
+  },
+  {
+   "kind": "bars",
+   "kicker": "Software and IT · open roles",
+   "headline": "In software and IT, start with Deloitte.",
+   "bars": [
+    [
+     "Deloitte",
+     1169,
+     "1,169"
+    ],
+    [
+     "Infosys",
+     447,
+     "447"
+    ],
+    [
+     "Wipro",
+     389,
+     "389"
+    ],
+    [
+     "EY",
+     277,
+     "277"
+    ],
+    [
+     "Siemens",
+     271,
+     "271"
+    ]
+   ],
+   "max": 1169,
+   "note": "At 3 years or less: Deloitte 223, Qualcomm 65, Infosys 52."
+  },
+  {
+   "kind": "bars",
+   "kicker": "Data and AI · open roles",
+   "headline": "In data and AI, services firms hire the most.",
+   "bars": [
+    [
+     "Deloitte",
+     255,
+     "255"
+    ],
+    [
+     "EY",
+     122,
+     "122"
+    ],
+    [
+     "Wipro",
+     94,
+     "94"
+    ],
+    [
+     "Genpact",
+     90,
+     "90"
+    ],
+    [
+     "Infosys",
+     83,
+     "83"
+    ]
+   ],
+   "max": 255,
+   "note": "At 3 years or less: Deloitte 63, Qualcomm 22, Siemens 15."
+  },
+  {
+   "kind": "bars",
+   "kicker": "Core engineering · open roles",
+   "headline": "Core engineers, look at chips and power.",
+   "bars": [
+    [
+     "Qualcomm",
+     180,
+     "180"
+    ],
+    [
+     "Siemens",
+     162,
+     "162"
+    ],
+    [
+     "Micron",
+     111,
+     "111"
+    ],
+    [
+     "Adani Thermal",
+     108,
+     "108"
+    ],
+    [
+     "Schneider Electric",
+     102,
+     "102"
+    ]
+   ],
+   "max": 180,
+   "note": "At 3 years or less: Siemens 39, NVIDIA 37, Qualcomm 36."
+  },
+  {
+   "kind": "bars",
+   "kicker": "Finance and risk · open roles",
+   "headline": "In finance and risk, EY out-hires the banks.",
+   "bars": [
+    [
+     "EY",
+     544,
+     "544"
+    ],
+    [
+     "Deloitte",
+     426,
+     "426"
+    ],
+    [
+     "Kotak Mahindra",
+     248,
+     "248"
+    ],
+    [
+     "Axis Bank",
+     173,
+     "173"
+    ],
+    [
+     "Genpact",
+     92,
+     "92"
+    ]
+   ],
+   "max": 544,
+   "note": "At 3 years or less: EY 191, Deloitte 126, Axis 36."
+  },
+  {
+   "kind": "bars",
+   "kicker": "Sales and marketing · open roles",
+   "headline": "In sales, two banks lead: Kotak and Axis.",
+   "bars": [
+    [
+     "Kotak Mahindra",
+     723,
+     "723"
+    ],
+    [
+     "Axis Bank",
+     186,
+     "186"
+    ],
+    [
+     "Siemens",
+     77,
+     "77"
+    ],
+    [
+     "Schneider Electric",
+     72,
+     "72"
+    ],
+    [
+     "Asian Paints",
+     53,
+     "53"
+    ]
+   ],
+   "max": 723,
+   "note": "At 3 years or less: Kotak 50, Axis 39, Asian Paints 16."
+  },
+  {
+   "kind": "cta",
+   "h1": "Deloitte, EY and Siemens are on three lists each. Every role needs its own CV.",
+   "sub": "Myro tailors yours to the role you pick. You apply on the company's page.",
+   "pill": "Upload your CV: himyro.com",
+   "foot": "Myro India Jobs Report · December 2026"
+  }
+ ]
 }

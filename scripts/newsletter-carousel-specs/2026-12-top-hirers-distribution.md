@@ -23,7 +23,7 @@ Upload your CV and see which of these roles you fit. Link in the first comment.
 
 #jobsinindia #hiring #freshers
 
-First comment: Upload your CV: https://www.himyro.com/?utm_source=linkedin&utm_medium=social&utm_campaign=hiring-2026-12
+First comment: Find your track: himyro.com
 
 Post it as a document, titled "Companies hiring in India, December 2026, by track".
 
