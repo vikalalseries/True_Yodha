@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+from fastapi import HTTPException
+
 from app.services import onboarding_first_role, onboarding_service
 
 
@@ -266,3 +269,44 @@ def test_a_completed_user_with_a_real_direction_still_lands_on_market(monkeypatc
 
     assert result["redirect_to"] == "/market"
     assert result["kind"] == "onboarding_complete"
+
+
+def test_a_job_picked_at_the_door_becomes_the_first_role(monkeypatch) -> None:
+    """Picked on the first screen before any CV, so it is not in their list yet."""
+    class _Jobs(_JobsRepo):
+        def __init__(self) -> None:
+            super().__init__()
+            self.owned: dict[str, Any] | None = None
+
+        def get_job_card(self, job_id: str) -> dict[str, Any] | None:
+            return {"job_id": job_id} if job_id == "wd_42" else None
+
+        def get_application_with_job(self, _user_id: str, job_id: str) -> dict[str, Any] | None:
+            return self.owned if self.owned and self.owned["job_id"] == job_id else None
+
+        def upsert_application(self, user_id: str, job_id: str, payload: dict[str, Any]) -> None:
+            super().upsert_application(user_id, job_id, payload)
+            self.owned = {**payload, "job_id": job_id, "jobs": {"job_title": "Business Analyst", "company_name": "Axis"}}
+
+        def get_user_applications(self, _user_id: str) -> list[dict[str, Any]]:
+            return [self.owned] if self.owned else []
+
+    jobs = _Jobs()
+    monkeypatch.setattr(onboarding_first_role, "OnboardingRepository", lambda _db: _OnboardingRepo())
+
+    receipt = onboarding_first_role.accept_first_job(object(), jobs, "u1", "wd_42")
+
+    assert receipt["tailor_href"] == "/cv?jobId=wd_42"
+    assert jobs.writes == [("u1", "wd_42", {"status": "saved", "source": onboarding_first_role.DOOR_SOURCE})]
+
+
+def test_a_job_that_is_not_listed_is_refused(monkeypatch) -> None:
+    jobs = _JobsRepo()
+    jobs.get_job_card = lambda _job_id: None
+    monkeypatch.setattr(onboarding_first_role, "OnboardingRepository", lambda _db: _OnboardingRepo())
+
+    with pytest.raises(HTTPException) as refused:
+        onboarding_first_role.accept_first_job(object(), jobs, "u1", "gone")
+
+    assert refused.value.status_code == 404
+    assert jobs.writes == []

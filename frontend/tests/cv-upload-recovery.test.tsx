@@ -24,7 +24,7 @@ test("ExperienceStep opens the typed experience box immediately on unreadable_te
 
   assert.match(html, /Describe your experience instead/)
   assert.match(html, /id="experience-description"/)
-  assert.doesNotMatch(html, /No CV\? Describe your experience/)
+  assert.doesNotMatch(html, /No CV\? <button[^>]*>Describe your experience<\/button>/)
 })
 
 test("ExperienceStep keeps the typed box collapsed on ordinary errors", () => {
@@ -42,7 +42,7 @@ test("ExperienceStep keeps the typed box collapsed on ordinary errors", () => {
   )
 
   assert.doesNotMatch(html, /id="experience-description"/)
-  assert.match(html, /No CV\? Describe your experience/)
+  assert.match(html, /No CV\? <button[^>]*>Describe your experience<\/button>/)
   assert.match(html, /Network connection lost\./)
 })
 

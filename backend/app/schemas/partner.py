@@ -16,6 +16,15 @@ class SsoSessionRequest(BaseModel):
     external_id: str = Field(min_length=1, max_length=128, description="Your stable id for this user.")
     email: EmailStr
     full_name: str | None = Field(default=None, max_length=120)
+    programme: str | None = Field(
+        default=None,
+        max_length=200,
+        description=(
+            "Optional. The programme this user is on, in your own words, e.g. "
+            "'Business Analyst with Excel'. Myro opens on live jobs for the role "
+            "it trains for. Leave it out and the user picks a role."
+        ),
+    )
 
 
 class SsoSessionResponse(BaseModel):

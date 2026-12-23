@@ -2312,7 +2312,7 @@ export function emitJourneyPhase(
  *  constraint — keep this union on one line. */
 export type SaleSurface = "cv" | "room" | "stakes" | "linkedin" | "fuel" | "pack" | "filing" | "myrology"
 
-export type CoreLoopStep = "card_tailor" | "panel_opened" | "panel_tailor" | "editor_opened" | "mentor_opened" | "downloaded" | "apply_asked" | "door_shown" | "door_paste" | "door_extension" | "door_fit" | "job_imported" | "upload_shown" | "upload_picker" | "upload_describe" | "upload_browse" | "room_opened"
+export type CoreLoopStep = "card_tailor" | "panel_opened" | "panel_tailor" | "editor_opened" | "mentor_opened" | "downloaded" | "apply_asked" | "door_shown" | "door_paste" | "door_extension" | "door_fit" | "job_imported" | "upload_shown" | "upload_picker" | "upload_describe" | "upload_role" | "upload_job_open" | "upload_job_cv" | "room_opened"
 
 const CORE_LOOP_TELEMETRY_PATH = "/v1/telemetry/loop-step"
 
@@ -4302,6 +4302,28 @@ export interface IntentFilterDiff {
   superpower: string | null
 }
 
+export interface RoleDoorJob {
+  job_id: string
+  title: string
+  company: string | null
+  location_city: string | null
+  location_country: string | null
+  location_mode: string | null
+  /** ISO day the listing was first seen. */
+  first_seen: string | null
+}
+
+export interface RoleDoorResponse {
+  roles: { slug: string; label: string }[]
+  /** The role these jobs are for; null for a typed search. */
+  role: string | null
+  from_programme: boolean
+  total: number
+  /** The count hit the read's ceiling: show "500+". */
+  capped: boolean
+  jobs: RoleDoorJob[]
+}
+
 export const jobs = {
   companySkillIntelligence: (company: string, limit = 20) =>
     request<CompanySkillIntelligence>(
@@ -4827,6 +4849,17 @@ export const jobs = {
     request<SkillGapResponse>(`/jobs/${jobId}/skill-gap`, {
       headers: { Authorization: `Bearer ${token}` },
     }),
+  /** The first screen's roles and the live jobs for one (`routers/jobs/door`).
+   *  No role and no query: the role the person's partner programme points at. */
+  door: (token: string, pick: { role?: string; q?: string } = {}) => {
+    const params = new URLSearchParams()
+    if (pick.role) params.set("role", pick.role)
+    if (pick.q) params.set("q", pick.q)
+    const query = params.toString()
+    return request<RoleDoorResponse>(`/jobs/door${query ? `?${query}` : ""}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+  },
   /** Full JD, on demand. List payloads carry only a 600-char snippet; call this
    *  when `job_description_truncated` is set and the user opened the JD panel. */
   jobDescription: (token: string, jobId: string) =>

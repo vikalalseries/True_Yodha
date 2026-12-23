@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react"
 import { LoaderCircle, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { CV_UPLOAD_ACCEPT, CV_UPLOAD_FORMATS, preflightCVUploadFile } from "@/lib/cv-file-detect"
@@ -38,6 +38,16 @@ interface CVUploadStepProps {
   /** The file chooser opened. A pick that follows is recorded by the upload itself;
    *  this is what tells "opened it and had nothing to choose" from "never tried". */
   onPickerOpen?: () => void
+  /**
+   * One row under a heading the owner renders, instead of the page-sized drop
+   * box with its own title. Onboarding opens on jobs; the upload is the line
+   * above them for whoever arrived with a CV.
+   */
+  compact?: boolean
+  /** Filled with a function that opens the file chooser, for a control the
+   *  owner renders elsewhere ("Upload CV for this job"). Call it inside the
+   *  click handler: a chooser opened outside a user gesture is blocked. */
+  openPickerRef?: MutableRefObject<(() => void) | null>
   children?: ReactNode
 }
 
@@ -46,7 +56,7 @@ interface CVUploadStepProps {
  * flow and the direct CV Hub use this visual contract; their alternate paths
  * (description vs. anonymous paste) are supplied as children.
  */
-export function CVUploadStep({ busy, error = null, retryable = false, inputSource, progressPct = null, showSteps = true, onUpload, onReject, onPickerOpen, children }: CVUploadStepProps) {
+export function CVUploadStep({ busy, error = null, retryable = false, inputSource, progressPct = null, showSteps = true, onUpload, onReject, onPickerOpen, compact = false, openPickerRef, children }: CVUploadStepProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [fileError, setFileError] = useState<string | null>(null)
   const [dragOver, setDragOver] = useState(false)
@@ -79,6 +89,16 @@ export function CVUploadStep({ busy, error = null, retryable = false, inputSourc
     onUpload(safeFile)
   }
 
+  function openPicker() {
+    onPickerOpen?.()
+    inputRef.current?.click()
+  }
+  useEffect(() => {
+    if (!openPickerRef) return
+    openPickerRef.current = openPicker
+    return () => { openPickerRef.current = null }
+  })
+
   const message = fileError ?? error
   // Only a real percentage earns a bar — including 100%, which is still the
   // send until this surface unmounts. The multipart fallback reports none, and
@@ -87,11 +107,11 @@ export function CVUploadStep({ busy, error = null, retryable = false, inputSourc
   const measured = busy && progressPct !== null
 
   return (
-    <section className="w-full max-w-xl" aria-labelledby="cv-upload-title">
-      <h1 id="cv-upload-title" className="text-balance text-3xl font-semibold tracking-normal text-[var(--tm-text)]">
+    <section className={cn("w-full", !compact && "max-w-xl")} aria-labelledby={compact ? undefined : "cv-upload-title"} aria-label={compact ? "Upload your CV" : undefined}>
+      {!compact && <h1 id="cv-upload-title" className="text-balance text-3xl font-semibold tracking-normal text-[var(--tm-text)]">
         Upload your CV
-      </h1>
-      {showSteps && <ol className="mt-4 grid grid-cols-3 gap-2" aria-label="What happens next">
+      </h1>}
+      {showSteps && !compact && <ol className="mt-4 grid grid-cols-3 gap-2" aria-label="What happens next">
         {STEPS.map((step, index) => {
           const current = index === 0
           return (
@@ -110,7 +130,7 @@ export function CVUploadStep({ busy, error = null, retryable = false, inputSourc
       </ol>}
 
       <div
-        className="mt-6"
+        className={compact ? "mt-4" : "mt-6"}
         onDragOver={(event) => { event.preventDefault(); setDragOver(true) }}
         onDragLeave={() => setDragOver(false)}
         onDrop={(event) => {
@@ -122,11 +142,31 @@ export function CVUploadStep({ busy, error = null, retryable = false, inputSourc
       >
         <button
           type="button"
-          onClick={() => { onPickerOpen?.(); inputRef.current?.click() }}
+          onClick={openPicker}
           disabled={busy}
           aria-busy={busy}
-          className={cn("tm-control-focus flex min-h-52 w-full flex-col items-center justify-center gap-3 rounded-md border border-dashed px-6 text-center", dragOver ? "border-[var(--tm-interactive)] bg-[var(--tm-int-bg-wash)]" : "border-[var(--tm-border)] bg-[var(--tm-surface)] hover:border-[var(--tm-interactive)]")}
+          className={cn(
+            "tm-control-focus flex w-full cursor-pointer rounded-md border border-dashed",
+            compact ? "min-h-14 flex-row items-center gap-3 px-3 text-left" : "min-h-52 flex-col items-center justify-center gap-3 px-6 text-center",
+            dragOver ? "border-[var(--tm-interactive)] bg-[var(--tm-int-bg-wash)]" : "border-[var(--tm-border)] bg-[var(--tm-surface)] hover:border-[var(--tm-interactive)]",
+          )}
         >
+          {compact ? (
+            <>
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[var(--tm-int-bg-wash)] text-[var(--tm-interactive)]">
+                {busy ? <LoaderCircle className="size-5 animate-spin" aria-hidden="true" /> : <Upload className="size-5" strokeWidth={1.5} aria-hidden="true" />}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium text-[var(--tm-text)]">{busy ? "Sending your CV…" : <>Have your CV?<span className="hidden sm:inline"> Drop it here</span></>}</span>
+                {measured ? (
+                  <span className="mt-1.5 block h-1 w-full max-w-64 overflow-hidden rounded-full bg-[var(--tm-border)]" aria-hidden="true">
+                    <span className="block h-full rounded-full bg-[var(--tm-interactive)] transition-[width] duration-200 ease-out" style={{ width: `${progressPct}%` }} />
+                  </span>
+                ) : null}
+              </span>
+              {!busy && <span className="shrink-0 rounded-md border border-[var(--tm-border)] px-3 py-2 text-sm text-[var(--tm-text)]">Choose file</span>}
+            </>
+          ) : (<>
           <span className="flex size-12 items-center justify-center rounded-full bg-[var(--tm-int-bg-wash)] text-[var(--tm-interactive)]">
             {busy ? <LoaderCircle className="size-6 animate-spin" aria-hidden="true" /> : <Upload className="size-6" aria-hidden="true" />}
           </span>
@@ -143,6 +183,7 @@ export function CVUploadStep({ busy, error = null, retryable = false, inputSourc
           ) : !busy ? (
             <span className="text-sm text-[var(--tm-text-muted)]">{CV_UPLOAD_FORMATS}, up to 10 MB</span>
           ) : null}
+          </>)}
         </button>
         <input
           ref={inputRef}

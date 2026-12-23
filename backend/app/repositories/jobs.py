@@ -1604,6 +1604,46 @@ class JobsRepository:
         _search_cache[cache_key] = (now, {"rows": ranked})
         return ranked
 
+    def live_title_phrases(self, phrases: tuple[str, ...], *, limit: int = 500) -> list[dict[str, Any]]:
+        """Live jobs whose title holds any ONE of `phrases` whole (the role door).
+
+        Not `live_job_search`: that splits a role into words and wants all of
+        them, so "product manager" also finds "Manager, Product Marketing". A
+        door role is a list of phrases a title must contain as written. Newest
+        first; the caller decides the order a person sees.
+        """
+        terms = [" ".join(p.split()) for p in phrases if p and p.strip()]
+        if not terms:
+            return []
+        rows = self._admin_db.rpc(
+            "search_live_jobs",
+            {
+                "p_terms": terms,
+                "p_cities": None,
+                "p_countries": None,
+                "p_mode": None,
+                "p_match_all": False,
+                "p_limit": max(1, min(500, int(limit))),
+            },
+        ).execute().data or []
+        for row in rows:
+            _hydrate_location_fields(row)
+        return sorted(rows, key=lambda row: int(row.get("first_seen") or 0), reverse=True)
+
+    def ids_with_description(self, job_ids: list[str]) -> set[str]:
+        """Which of these listings carry a description (`job_search_index.has_jd`,
+        the `listing_description` rule). By id, so it reads only what is asked."""
+        if not job_ids:
+            return set()
+        rows = (
+            self._admin_db.table("job_search_index")
+            .select("job_id")
+            .in_("job_id", job_ids)
+            .eq("has_jd", True)
+            .execute()
+        ).data or []
+        return {str(row["job_id"]) for row in rows}
+
     def public_job_query(
         self,
         *,

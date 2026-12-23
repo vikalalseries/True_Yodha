@@ -19,18 +19,32 @@ const DOOR_JOB = "onboarding"
  * The step after skills when there is no direction: three ways to name a job.
  * Paste and the extension finish on the tailored CV. Jobs that fit is Direction.
  */
-export function JobChoice({ token, onFit }: { token: string; onFit: () => void }) {
+export function JobChoice({ token, carriedJobId = null, onFit }: {
+  token: string
+  /** A job picked on the first screen ("Upload CV for this job"). It becomes
+   *  the first role as soon as this step is reached; the doors show only if
+   *  that fails. */
+  carriedJobId?: string | null
+  onFit: () => void
+}) {
   const router = useRouter()
   const firstDoor = useRef<HTMLButtonElement>(null)
   const importJob = useJobImport(token, "onboarding")
   const [mode, setMode] = useState<"choose" | "paste" | "extension">("choose")
-  const [saving, setSaving] = useState(false)
+  const carried = useRef(carriedJobId)
+  const [saving, setSaving] = useState(Boolean(carriedJobId))
   const [error, setError] = useState<string | null>(null)
   const [sourceUrl, setSourceUrl] = useState("")
   const known = useRef<Set<string> | null>(null)
   const finishRef = useRef<(jobId: string) => void>(() => {})
 
   useEffect(() => {
+    const jobId = carried.current
+    carried.current = null
+    if (jobId) {
+      void finishRef.current(jobId)
+      return
+    }
     firstDoor.current?.focus()
     emitLoopStep(token, "door_shown", DOOR_JOB, "onboarding")
   }, [token])
@@ -84,6 +98,14 @@ export function JobChoice({ token, onFit }: { token: string; onFit: () => void }
   async function savePaste() {
     const imported = await importJob.confirm()
     if (imported) void finish(imported.jobId)
+  }
+
+  if (carriedJobId && saving && !error) {
+    return (
+      <section className="tm-job-choice" aria-busy="true">
+        <h1>Writing your CV for this job</h1>
+      </section>
+    )
   }
 
   return (

@@ -138,7 +138,7 @@ export default function OnboardingResultPage() {
       return <FirstRunPlayground token={token} result={result.data} onConfirmed={advance} onForward={furthest > 1 ? forward : undefined} />
     }
     if (result.data.kind === "awaiting_job_choice") {
-      return <JobChoice token={token} onFit={() => setFitting(true)} />
+      return <JobChoice token={token} carriedJobId={searchParams.get("job")} onFit={() => setFitting(true)} />
     }
     if (result.data.kind === "awaiting_target") {
       return (

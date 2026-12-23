@@ -7,6 +7,7 @@ from .apply import router as apply_router
 from .filing import router as filing_router
 from .collections import router as collections_router
 from .detail import router as detail_router
+from .door import router as door_router
 from .intelligence import router as intelligence_router
 from .internships import router as internships_router
 from .list import router as list_router
@@ -24,6 +25,7 @@ from .skill_demand import router as skill_demand_router
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
 router.include_router(list_router)
+router.include_router(door_router)
 router.include_router(internships_router)
 # Before detail_router: its `/{job_id}` would otherwise swallow `/skill-demand`
 # and `/contributions`.

@@ -10,10 +10,12 @@ from app.repositories.jobs import JobsRepository
 from app.repositories.onboarding import OnboardingRepository
 
 
-# A first role is one the person chose, however it arrived. A pasted job and a job
-# saved with the extension are the same receipt. Nothing writes
-# `onboarding_shortlist` any more; its rows are still receipts.
-FIRST_ROLE_SOURCES = frozenset({"onboarding_shortlist", "onboarding_import", "extension"})
+# A first role is one the person chose, however it arrived. A pasted job, a job
+# saved with the extension and a job picked on the first screen before any CV
+# (`role_door`) are the same receipt. Nothing writes `onboarding_shortlist` any
+# more; its rows are still receipts.
+DOOR_SOURCE = "onboarding_door"
+FIRST_ROLE_SOURCES = frozenset({"onboarding_shortlist", "onboarding_import", "extension", DOOR_SOURCE})
 
 
 def saved_first_role(
@@ -63,9 +65,17 @@ def accept_first_job(
 
     owned = jobs_repo.get_application_with_job(user_id, job_id)
     if owned is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="That job is not in your list.")
-    source = str(owned.get("source") or "")
-    if source not in FIRST_ROLE_SOURCES:
+        # Picked on the first screen, before there was a CV: a listed job that
+        # is not in their list yet. Anything else is not a job.
+        if jobs_repo.get_job_card(job_id) is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="That job is no longer listed.")
+        jobs_repo.upsert_application(user_id, job_id, {"status": "saved", "source": DOOR_SOURCE})
+        if jobs_repo.get_application_with_job(user_id, job_id) is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="The role was not saved. Try again.",
+            )
+    elif str(owned.get("source") or "") not in FIRST_ROLE_SOURCES:
         if not job_id.startswith("ext_"):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,

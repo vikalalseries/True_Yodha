@@ -47,6 +47,11 @@ def create_sso_session(
         # It used to run inline, on the new-account path, before the partner got
         # a url at all. post-signin seeds too, so a race converges either way.
         background_tasks.add_task(ensure_user_provisioned, *outcome.provision)
+    programme = " ".join((body.programme or "").split())
+    if programme:
+        # Right after provisioning: the first screen reads it to open on that
+        # programme's role, and the user lands there seconds from now.
+        background_tasks.add_task(repo.set_programme, outcome.user_ref, programme)
     if outcome.mode == "direct":
         background_tasks.add_task(repo.touch_sso, outcome.user_ref)
     # Metered in BOTH modes, with the mode recorded. `direct` hands the user a

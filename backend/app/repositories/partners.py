@@ -289,6 +289,30 @@ class PartnersRepository:
         except Exception as exc:  # noqa: BLE001 — telemetry, not control flow
             logger.warning("partner sso touch failed link=%s: %s", link_id, exc)
 
+    def set_programme(self, link_id: str, programme: str) -> None:
+        """The partner's own name for the programme this person is on, as sent
+        on their latest SSO call. A later call naming another programme wins."""
+        self._db.table("partner_users").update({"programme": programme}).eq("id", link_id).execute()
+
+    def programme_for_user(self, user_id: str) -> str | None:
+        """The programme a linked partner last named for this user, if any.
+
+        Only a LINKED seat speaks for the user: a pending consent seat names an
+        address, not yet a person who agreed to the link.
+        """
+        resp = (
+            self._db.table("partner_users")
+            .select("programme")
+            .eq("user_id", user_id)
+            .eq("link_state", "linked")
+            .not_.is_("programme", "null")
+            .order("last_sso_at", desc=True, nullsfirst=False)
+            .limit(1)
+            .execute()
+        )
+        rows = resp.data or []
+        return str(rows[0]["programme"]) if rows else None
+
     def linked_users(self, partner_id: str, *, limit: int = 500) -> list[dict[str, Any]]:
         """Seats that can actually receive job alerts — verified links only."""
         resp = (

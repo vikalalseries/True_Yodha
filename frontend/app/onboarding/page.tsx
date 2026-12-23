@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation"
 import { MyroLogo } from "@/components/myro-logo"
 import { Button } from "@/components/ui/button"
 import { ExperienceStep } from "@/components/onboarding/experience-step"
-import { JourneyProgress } from "@/components/onboarding/journey-progress"
 import {
   beginCVUpload,
   CVUploadFailure,
@@ -50,7 +49,12 @@ export default function OnboardingPage() {
     if (data?.position === "result") router.replace("/onboarding/result")
   }, [router, state.data, state.isError, state.isFetchedAfterMount])
 
-  async function handleUpload(file: File) {
+  // A job picked on this screen rides to the result page, which turns it into
+  // that job's tailored CV once the CV is read (JobChoice `carriedJobId`).
+  const resultPath = (jobId: string | null) =>
+    jobId ? `/onboarding/result?job=${encodeURIComponent(jobId)}` : "/onboarding/result"
+
+  async function handleUpload(file: File, pickedJobId: string | null) {
     if (!token) return
     setBusy(true)
     setError(null)
@@ -58,14 +62,14 @@ export default function OnboardingPage() {
     setTransferPct(0)
     try {
       const { initial } = await beginCVUpload(token, file, "pdf_upload", setTransferPct)
-      const jobId = initial.status === "processing" ? initial.job_id : null
+      const uploadJobId = initial.status === "processing" ? initial.job_id : null
       await onboarding.saveExperience(token, {
         entry_mode: "uploaded_cv",
-        upload_job_id: jobId,
+        upload_job_id: uploadJobId,
         file_metadata: { name: file.name, mime: file.type, size_bytes: file.size },
       })
       refresh()
-      router.push("/onboarding/result")
+      router.push(resultPath(pickedJobId))
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "The CV could not be accepted.")
       if (reason instanceof CVUploadFailure) setFailure({ code: reason.code, retryable: reason.retryable })
@@ -79,14 +83,14 @@ export default function OnboardingPage() {
   // that ended on an estimate range and a "profile preview" screen; that shadowed
   // the Upload Guarantee without inheriting it, and put a second definition of
   // "how good is this person" beside the canonical Myro Score.
-  async function handleDescription(description: string) {
+  async function handleDescription(description: string, jobId: string | null) {
     if (!token) return
     setBusy(true)
     setError(null)
     try {
       await onboarding.approveBaseline(token, description, crypto.randomUUID())
       refresh()
-      router.push("/onboarding/result")
+      router.push(resultPath(jobId))
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "The description could not be saved.")
       setBusy(false)
@@ -105,9 +109,9 @@ export default function OnboardingPage() {
         </div>
       </header>
       <div className="mx-auto flex min-h-[calc(100dvh-80px)] max-w-5xl flex-col px-5 py-6 sm:px-8 sm:py-8">
-        {/* Same rail, same component, same labels as /onboarding/result. */}
-        <JourneyProgress current={1} />
-        <div className="flex flex-1 items-center justify-center py-8">
+        {/* No progress rail here: this screen is both of its steps at once, a
+            CV and a job. The rail starts on /onboarding/result. */}
+        <div className="flex flex-1 justify-center py-2 sm:py-6">
           {state.isError ? (
             <section className="w-full max-w-lg text-center" aria-labelledby="onboarding-load-error">
               <h1 id="onboarding-load-error" className="text-balance text-2xl font-semibold text-[var(--tm-text)]">Couldn&apos;t load your next step</h1>
@@ -122,11 +126,11 @@ export default function OnboardingPage() {
             errorCode={failure.code}
             retryable={failure.retryable}
             progressPct={transferPct}
-            onUpload={(file) => void handleUpload(file)}
+            onUpload={(file, jobId) => void handleUpload(file, jobId)}
             onReject={({ file, code, message }) => {
               if (token) recordCVUploadPickRejected(token, file, code, message)
             }}
-            onDescribe={(description) => void handleDescription(description)}
+            onDescribe={(description, jobId) => void handleDescription(description, jobId)}
             // The generator opens from the URL, not from a stored stage. "Which
             // screen am I on" is the client's own intent here — persisting it as
             // server state is what grew a second answer to where the user is.
