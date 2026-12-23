@@ -14,21 +14,21 @@ import Link from "next/link"
 import type { ApplicationResponse, CVStructured, CVVersion, UserProfile } from "@/lib/api"
 import type { OpenJobCv } from "@/lib/cv/open-document"
 import dynamic from "next/dynamic"
-import { CvTabView } from "./cv-tab-view"
 import { ForwardPassPanel } from "./forward-pass-panel"
 import { DesktopCvFlowRibbon, FlowRibbon } from "./flow-ribbon"
 import { I, LIcon } from "./library-icons"
 import { useViewport } from "@/mobile"
 
+const CvTabView = dynamic(() => import("./cv-tab-view").then((m) => m.CvTabView))
 const MemoryPanel = dynamic(() => import("./memory-panel").then((m) => m.MemoryPanel))
 const ReservoirProfile = dynamic(() => import("./reservoir-profile").then((m) => m.ReservoirProfile))
 const MobileCVHub = dynamic(() => import("../mobile/mobile-cv-hub").then((m) => m.MobileCVHub))
+const CVRewriteCard = dynamic(() => import("@/components/apply-pack/cv-rewrite-card").then((m) => m.CVRewriteCard))
+const LinkedInCheckCard = dynamic(() => import("@/components/apply-pack/linkedin-check-card").then((m) => m.LinkedInCheckCard))
+const PackOffer = dynamic(() => import("@/components/apply-pack/pack-offer").then((m) => m.PackOffer))
 import "./library-view.css"
 import "../mobile/mobile-cv-hub.css"
 import "../mobile/mobile-cv-editor.css"
-import { CVRewriteCard } from "@/components/apply-pack/cv-rewrite-card"
-import { LinkedInCheckCard } from "@/components/apply-pack/linkedin-check-card"
-import { PackOffer } from "@/components/apply-pack/pack-offer"
 import { CvLayoutStatusBanner, CvStructuredRecovery } from "@/components/cv/cv-structured-recovery"
 
 type View = "cv" | "stories" | "memory"

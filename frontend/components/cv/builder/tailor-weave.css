@@ -384,12 +384,25 @@ button.tw-prov-chip:hover { color: var(--tm-text); border-color: var(--tm-int-bo
 /* ── mobile ────────────────────────────────────────────────────────────── */
 @media (max-width: 720px) {
   .tw-backdrop { padding: 0; }
-  .tw-modal, .tw-modal[data-act="review"] { width: 100%; height: 100%; max-height: none; border-radius: 0; border: none; }
+  .tw-modal, .tw-modal[data-act="review"] {
+    width: 100%; height: 100dvh; max-height: none; border-radius: 0; border: none;
+  }
+  .tw-modal .cvb-modal-head { padding-top: calc(14px + env(safe-area-inset-top)); }
   .tw-stage { padding: 14px 16px 20px; }
   .tw-pick-grid { grid-template-columns: 1fr; }
+  .tw-pick-btn, .tw-opt { min-height: 44px; }
+  .tw-claim-opts button,
+  .tw-start-actions button,
+  .tw-int-actions button,
+  .tw-review-actions button { min-height: 44px; }
+  .tw-start-actions,
+  .tw-int-actions { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
   .tw-dropped-row { flex-direction: column; align-items: flex-start; }
-  .tw-review-actions { position: sticky; bottom: 0; padding: 10px 0;
-    background: linear-gradient(to top, var(--tm-bg) 78%, transparent); }
+  .tw-review-actions {
+    position: sticky; bottom: 0;
+    padding: 10px 0 calc(12px + env(safe-area-inset-bottom));
+    background: linear-gradient(to top, var(--tm-bg) 78%, transparent);
+  }
 }
 
 /* ── reduced motion ────────────────────────────────────────────────────── */

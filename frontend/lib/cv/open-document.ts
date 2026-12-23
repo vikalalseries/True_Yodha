@@ -26,6 +26,9 @@ export interface OpenJobCv {
   setItemsHidden: (iids: string[], hide: boolean) => void
   /** Tailor with Mentor wrote a version: open it. */
   onTailored: (versionId: number) => void
+  /** Apply transport fields so phones can apply and capture submission from the CV hub/export. */
+  sourceUrl?: string | null
+  listingVenue?: string | null
   /** `?mentor=1` / `?gaps=1`: a link asked for Mentor to open on arrival. */
   mentorRequested: boolean
   gapsRequested: { focus: string | null } | null

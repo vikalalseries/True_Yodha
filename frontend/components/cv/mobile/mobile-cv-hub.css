@@ -69,6 +69,7 @@
 .tm-mcv-preview-frame {
   position: relative;
   width: 100%;
+  aspect-ratio: 816 / 1056;
   overflow: hidden;
   background: var(--tm-surface-2);
   border: 1px solid var(--tm-border-soft);
@@ -84,12 +85,14 @@
 }
 
 .tm-mcv-preview-button .tm-mcv-preview-frame {
+  height: 320px;
   max-height: 320px;
   -webkit-mask-image: linear-gradient(to bottom, #000 78%, transparent 100%);
   mask-image: linear-gradient(to bottom, #000 78%, transparent 100%);
 }
 
-.tm-mcv-tailor { width: 100%; margin-top: 12px; }
+.tm-mcv-tailor,
+.tm-mcv-apply { width: 100%; margin-top: 12px; }
 .tm-mcv-hub-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;

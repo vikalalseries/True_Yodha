@@ -179,14 +179,6 @@
 
 /* ─── Role + bullet rows ────────────────────────────────────── */
 
-mark.cvb-kw {
-  background: var(--tm-int-bg-wash);
-  color: var(--tm-interactive);
-  border-radius: 2px;
-  padding: 0 3px;
-  box-shadow: inset 0 0 0 1px var(--tm-int-border);
-}
-
 /* ─── Preview ───────────────────────────────────────────────── */
 
 /* ─── Intel strip ─────────────────────────────── */
@@ -450,7 +442,6 @@ mark.cvb-kw {
   padding: 10px 12px;
   display: flex; flex-direction: column; gap: 8px;
 }
-.cvb-rw-status { font-size: var(--tm-fs-caption); color: var(--tm-interactive); }
 .cvb-rw-ask { display: flex; flex-direction: column; gap: 8px; }
 .cvb-rw-ask-q { font-size: var(--tm-fs-meta); line-height: 1.5; color: var(--tm-text); }
 .cvb-rw-ask-row { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -467,19 +458,11 @@ mark.cvb-kw {
   line-height: 1.55; resize: none; overflow-y: auto;
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
-.cvb-rw-skip {
-  align-self: flex-start; background: none; border: none; padding: 0;
-  font: inherit; font-size: var(--tm-fs-caption); color: var(--tm-interactive); cursor: pointer;
-}
 .cvb-rw-nofab { font-size: var(--tm-fs-caption); color: var(--tm-text-faint); }
 .cvb-rw-diff { display: flex; flex-direction: column; gap: 10px; }
 .cvb-rw-diff-tag {
   font-size: var(--tm-fs-caption); font-weight: 600; letter-spacing: 0.08em;
   text-transform: uppercase; color: var(--tm-text-muted);
-}
-.cvb-rw-diff-old {
-  font-size: var(--tm-fs-meta); line-height: 1.5; color: var(--tm-text-faint);
-  text-decoration: line-through; text-decoration-color: var(--tm-border-soft);
 }
 .cvb-rw-diff-new {
   font-size: var(--tm-fs-body); line-height: 1.65; color: var(--tm-text);
@@ -600,7 +583,6 @@ mark.cvb-jd-mark {
 }
 @keyframes cvb-rw-caret-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .cvb-rw-caret { animation: none; } }
-.cvb-rw-diff-afterhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 /* Refine in place: the standing draft dims + pulses while Mentor reworks it,
    so iterating reads as building on top — not a fresh start. */
 .cvb-rw-reworking {
@@ -614,13 +596,6 @@ mark.cvb-jd-mark {
 @media (prefers-reduced-motion: reduce) {
   .cvb-rw-diff.reworking .cvb-rw-diff-new { animation: none; }
 }
-.cvb-rw-edit {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 24px; height: 24px; padding: 0; background: none;
-  border: 1px solid var(--tm-border-soft); border-radius: var(--tm-radius-sm);
-  color: var(--tm-text-muted); cursor: pointer;
-}
-.cvb-rw-edit:hover { color: var(--tm-text); border-color: var(--tm-int-border); }
 .cvb-rw-diff-edit {
   height: auto; min-height: 60px; padding: 8px 10px; line-height: 1.55;
   resize: vertical;
@@ -629,7 +604,6 @@ mark.cvb-jd-mark {
   display: flex; flex-direction: column; gap: 6px;
   margin-top: 8px; padding-top: 10px; border-top: 1px dashed var(--tm-border-soft);
 }
-.cvb-rw-refine-q { font-size: var(--tm-fs-caption); color: var(--tm-text-muted); line-height: 1.4; }
 .cvb-rw-refine-row { display: flex; gap: 8px; align-items: center; }
 .cvb-rw-refine-err { font-size: var(--tm-fs-caption); color: var(--tm-danger); }
 .cvb-rw-rationale { font-size: var(--tm-fs-caption); color: var(--tm-text-muted); margin-top: 2px; }
@@ -847,7 +821,6 @@ mark.cvb-jd-mark {
   color: var(--tm-text); margin: 0; text-wrap: balance;
 }
 .cvb-gs-card-h strong { color: var(--tm-accent-text); font-weight: 600; }
-.cvb-gs-card-lede { font-size: var(--tm-fs-meta); line-height: 1.5; color: var(--tm-text-muted); margin: 0; }
 
 /* Inline verbatim JD proof quote */
 .cvb-gs-jd-proof {
@@ -983,8 +956,6 @@ mark.cvb-jd-mark {
 }
 
 .cvb-gs-ask { display: flex; flex-direction: column; gap: 8px; }
-.cvb-gs-ask-q { font-size: var(--tm-fs-meta); color: var(--tm-text); font-weight: 600; }
-.cvb-gs-nofab { font-size: var(--tm-fs-caption); color: var(--tm-text-faint); }
 .cvb-gs-resolved {
   display: inline-flex; align-items: center; gap: 6px; margin-top: 6px;
   font-size: var(--tm-fs-meta); font-weight: 600; color: var(--tm-success);
@@ -1277,12 +1248,6 @@ mark.cvb-jd-mark {
   100% { transform: scale(1); }
 }
 
-.cvb-pgc-overflow { position: relative; }
-.cvb-pgc-overflow-btn {
-  width: 34px; height: 34px; border: 1px solid var(--tm-border); background: var(--tm-surface);
-  border-radius: 9px; cursor: pointer; color: var(--tm-text-muted); font-size: var(--tm-fs-heading); line-height: 1;
-}
-.cvb-pgc-overflow-btn:hover { border-color: var(--tm-int-border); color: var(--tm-text); }
 .cvb-pgc-menu {
   position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 248px;
   background: var(--tm-surface); border: 1px solid var(--tm-border); border-radius: 10px;

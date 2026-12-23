@@ -6,6 +6,10 @@
 
 ---
 
+## 2026-12-24 — Phone CV Tailor → Export → Apply Polish, Dead CV Cleanup & `/cv` LCP/Bundle Optimization
+
+- **Phone CV tap-tap-tap loop & dead-code removal:** unified single primary button progression (`mobileJobPrimaryStep`: Tailor → Export → Apply) on `MobileCVHub` + `MobileCVExportLayout` with `useApplyCapture` / `ApplyCapturePrompt` and `applySnapshot`, fixed stale Main CV preview on phone job hubs (`hidden` + `sectionOrder` + `company` + `footerMarkHidden` + zero-CLS reserved frame), added `100dvh` + `env(safe-area-inset-*)` + 44px targets to `tailor-weave.css`, deleted dead `preview-rail.tsx` + ~370 lines of dead CV builder CSS/exports (`playground-v2-rail.css`, `playground-v2-base.css`, `cv-builder.css`, `library-shared.tsx`, `library-view.css`, `keyword-utils.tsx`), and lazy-split `LibraryView`, `CvTabView`, `MobileMainEditor`, `CVExportView`, `MobileCVHistory`, `DownloadCVButton`, `runContentChecks`/`runCvScreens`, and below-the-fold cards — cutting `/cv` initial transfer **`352.0 kB → 306.4 kB` gz JS (`-45.6 kB`)** and **`28.9 kB → 21.5 kB` gz CSS (`-7.4 kB`)** (`cv_tailor_desktop` Lighthouse Perf `72 → 100`, LCP `2121 ms → 388 ms`, CLS `0.341 → 0.000`; `cv_library_mobile` LCP `1991 ms → 1440 ms`, CLS `0.000`).
+
 ## 2026-12-24 — Intern UX & UI-Drift Bug-Fix Batch Merged (`#394`–`#413`)
 
 - **UI Drift `disabledOnPending: 7 → 0` (`#402`–`#405`, Ashwani):** shared `<DecisionButtons>` (`applicant-view.tsx`, `internship-review.tsx`), `MyrologyOptInPrompt` stays open until save settles with inline error (`OptInActions`), `SkillProvenance` optimistic strike/restore in tab order (`aria-busy` / `aria-disabled`), and `<TailorRows>` `<Button loading>` in CV stories (`reservoir-profile.tsx`). Aligns with `ANTI_SLOP.md` Four Beats of a Click and `ADR-0028` SSR interface tests.

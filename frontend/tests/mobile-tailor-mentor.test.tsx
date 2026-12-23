@@ -1,5 +1,6 @@
 /**
- * L3: Tailor with Mentor has a phone entry on a tailored CV's hub (ADR-0028).
+ * L3: Tailor with Mentor phone entry, one-main-button progression, hidden-item
+ * preview honesty, and mobile export Apply handoff (ADR-0028).
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -8,8 +9,13 @@ import { renderToStaticMarkup } from "react-dom/server"
 
 import type { CVStructured } from "../lib/api"
 import type { OpenJobCv } from "../lib/cv/open-document"
+import { itemId } from "../lib/cv-compose"
 import { MobileTailorMentor } from "../components/cv/mobile/mobile-tailor-mentor"
+import { MobileDocumentPreview } from "../components/cv/mobile/mobile-document-preview"
+import { MobileCVExportLayout } from "../components/cv/mobile/mobile-cv-export-layout"
+import { mobileJobPrimaryStep } from "../components/cv/mobile/mobile-cv-model"
 import { tailorLabel } from "../lib/cv/tailor-order"
+import type { ApplyCapture } from "../components/jobs/use-apply-capture"
 
 const cv: CVStructured = {
   contact: { name: "Asha", title: "PM", email: "asha@example.com", phone: "", location: "", linkedin: "" },
@@ -17,7 +23,13 @@ const cv: CVStructured = {
   skills_line: "SQL",
   education: [],
   achievements: [],
-  experience: [{ company: "Acme", role: "PM", dates: "2023 – Present", location: "", bullets: ["Shipped onboarding"] }],
+  experience: [{
+    company: "Acme",
+    role: "PM",
+    dates: "2023 – Present",
+    location: "",
+    bullets: ["Shipped onboarding", "Removed legacy funnel"],
+  }],
   projects: [],
   certs: [],
 }
@@ -34,15 +46,16 @@ const job: OpenJobCv = {
   save: async () => {},
   setItemsHidden: () => {},
   onTailored: () => {},
+  sourceUrl: "https://careers.zepto.example/pm",
   mentorRequested: false,
   gapsRequested: null,
 }
 
-function render() {
+function render(primary?: boolean) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
-      <MobileTailorMentor token="t" cv={cv} profile={null} allVersions={[]} job={job} />
+      <MobileTailorMentor token="t" cv={cv} profile={null} allVersions={[]} job={job} primary={primary} />
     </QueryClientProvider>,
   )
 }
@@ -59,4 +72,99 @@ test("the phone label matches the desktop header", () => {
   assert.equal(tailorLabel(false, 4), "Tailor with Mentor")
   assert.equal(tailorLabel(true, 1), "✓ Tailored · 1 section")
   assert.equal(tailorLabel(true, 4), "✓ Tailored · 4 sections")
+})
+
+test("mobile job primary button progresses Tailor → Export → Apply", () => {
+  assert.equal(mobileJobPrimaryStep({ tailored: false, downloaded: false, hasApplyUrl: true }), "tailor")
+  assert.equal(mobileJobPrimaryStep({ tailored: true, downloaded: false, hasApplyUrl: true }), "export")
+  assert.equal(mobileJobPrimaryStep({ tailored: true, downloaded: true, hasApplyUrl: true }), "apply")
+  assert.equal(mobileJobPrimaryStep({ tailored: true, downloaded: true, hasApplyUrl: false }), "export")
+})
+
+test("MobileDocumentPreview omits hidden job items instead of showing a stale Main CV preview", () => {
+  const hiddenBulletId = itemId("exp_bullet", 1, "Removed legacy funnel")
+  const html = renderToStaticMarkup(
+    <MobileDocumentPreview
+      cv={cv}
+      contact={{ name: "Asha", title: "PM", email: "asha@example.com", phone: "", location: "", linkedin: "" }}
+      hidden={new Set([hiddenBulletId])}
+      company="Zepto"
+    />,
+  )
+
+  assert.match(html, /Shipped onboarding/)
+  assert.doesNotMatch(html, /Removed legacy funnel/)
+})
+
+test("MobileCVExportLayout surfaces Apply beside download and shifts primary focus after download", () => {
+  const capture: ApplyCapture = {
+    target: {
+      kind: "direct",
+      url: "https://careers.zepto.example/pm",
+      company: "Zepto",
+      actionLabel: "Apply",
+      destinationType: "direct_role",
+    },
+    href: "https://careers.zepto.example/pm",
+    onApply: () => true,
+    open: () => {},
+    state: "idle",
+    pending: false,
+    answer: () => {},
+    reportIssue: () => {},
+    retry: () => {},
+    jobId: "job-1",
+    token: "t",
+  }
+
+  const beforeDownload = renderToStaticMarkup(
+    <MobileCVExportLayout
+      page={<div>Sheet</div>}
+      template="classic"
+      onTemplateChange={() => {}}
+      checks={[]}
+      passedCount={0}
+      totalChecks={0}
+      markHidden
+      markBusy={false}
+      canToggleMark={false}
+      onToggleMark={() => {}}
+      pdfBusy={false}
+      docxBusy={false}
+      docxError={null}
+      downloaded={false}
+      capture={capture}
+      onDownloadPdf={() => {}}
+      onDownloadDocx={() => {}}
+      onBack={() => {}}
+    />,
+  )
+  assert.match(beforeDownload, /bg-transparent[^>]*>↗ Apply<\/a>/)
+  assert.match(beforeDownload, /bg-\[var\(--tm-interactive\)\][^>]*>.*?Download PDF<\/button>/)
+  assert.match(beforeDownload, /https:\/\/careers\.zepto\.example\/pm/)
+
+  const afterDownload = renderToStaticMarkup(
+    <MobileCVExportLayout
+      page={<div>Sheet</div>}
+      template="classic"
+      onTemplateChange={() => {}}
+      checks={[]}
+      passedCount={0}
+      totalChecks={0}
+      markHidden
+      markBusy={false}
+      canToggleMark={false}
+      onToggleMark={() => {}}
+      pdfBusy={false}
+      docxBusy={false}
+      docxError={null}
+      downloaded
+      capture={capture}
+      onDownloadPdf={() => {}}
+      onDownloadDocx={() => {}}
+      onBack={() => {}}
+    />,
+  )
+  assert.match(afterDownload, /bg-\[var\(--tm-interactive\)\][^>]*>↗ Apply<\/a>/)
+  assert.match(afterDownload, /bg-transparent[^>]*>.*?Download PDF<\/button>/)
 })

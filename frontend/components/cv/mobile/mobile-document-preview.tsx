@@ -8,15 +8,21 @@ import { PdfPage, type PdfPageContact } from "@/components/cv/builder/pdf-page"
 interface MobileDocumentPreviewProps {
   cv: CVStructured
   contact: PdfPageContact
+  hidden?: Set<string>
+  sectionOrder?: string[]
   template?: CVTemplate
   footerMarkHidden?: boolean
   company?: string
   className?: string
 }
 
+const EMPTY_HIDDEN: Set<string> = new Set()
+
 export function MobileDocumentPreview({
   cv,
   contact,
+  hidden = EMPTY_HIDDEN,
+  sectionOrder,
   template = "classic",
   footerMarkHidden = true,
   company,
@@ -26,7 +32,8 @@ export function MobileDocumentPreview({
     <MobileScaledSheet className={className}>
       <PdfPage
         cv={cv}
-        hidden={new Set()}
+        hidden={hidden}
+        sectionOrder={sectionOrder}
         contact={contact}
         company={company}
         template={template}
@@ -40,7 +47,7 @@ export function MobileScaledSheet({ children, className = "" }: { children: Reac
   const frameRef = useRef<HTMLDivElement>(null)
   const sheetRef = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(0.4)
-  const [height, setHeight] = useState(430)
+  const [height, setHeight] = useState<number | null>(null)
 
   useEffect(() => {
     const frame = frameRef.current
@@ -61,7 +68,11 @@ export function MobileScaledSheet({ children, className = "" }: { children: Reac
   }, [])
 
   return (
-    <div ref={frameRef} className={`tm-mcv-preview-frame ${className}`.trim()} style={{ height }}>
+    <div
+      ref={frameRef}
+      className={`tm-mcv-preview-frame ${className}`.trim()}
+      style={height != null ? { height } : undefined}
+    >
       <div
         ref={sheetRef}
         className="tm-mcv-preview-sheet"

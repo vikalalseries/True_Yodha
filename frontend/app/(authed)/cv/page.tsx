@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { CvScoreProgress } from "@/components/cv/cv-score-progress"
 import { CvStructuredRecovery } from "@/components/cv/cv-structured-recovery"
-import { DownloadCVButton } from "@/components/cv/download-cv-button"
 import { tokenizedUserMessage, type CVUploadPhase } from "@/lib/cv-upload-state"
 import { claimPendingAnonCv, hasPendingAnonCvClaim } from "@/lib/anon-cv-claim"
 import { clearInternshipRoleReturn } from "@/lib/internship-role-return"
@@ -16,8 +15,14 @@ import { CVRouteSkeleton } from "@/components/loading/route-loading/skeleton-mir
 import { CVWorkstationSkeleton } from "@/components/loading/route-loading/skeleton-mirrors/cv-workstation-skeleton"
 import dynamic from "next/dynamic"
 import { displayCompany } from "@/components/cv/builder/keyword-utils"
-import { LibraryView } from "@/components/cv/builder/library-view"
 
+const LibraryView = dynamic(
+  () => import("@/components/cv/builder/library-view").then((m) => m.LibraryView),
+  { loading: () => <CVBaselineSkeleton /> },
+)
+const DownloadCVButton = dynamic(
+  () => import("@/components/cv/download-cv-button").then((m) => m.DownloadCVButton),
+)
 const PlaygroundView = dynamic(
   () => import("@/components/cv/builder/playground-view").then((m) => m.PlaygroundView),
   { loading: () => <CVWorkstationSkeleton /> },
@@ -27,8 +32,6 @@ const MasterWorkspace = dynamic(
   { loading: () => <CVWorkstationSkeleton /> },
 )
 import { Icon } from "@/components/cv/builder/icons"
-import { runContentChecks } from "@/components/cv/builder/content-checks"
-import { runCvScreens } from "@/lib/cv/screens"
 import { domainLabel } from "@/lib/domain-labels"
 import {
   CVUploadFailure,
@@ -86,6 +89,7 @@ function CVPage() {
   const [uploading, setUploading] = useState(false)
   const [activeUploadJobId, setActiveUploadJobId] = useState<string | null>(null)
   const [uploadResult, setUploadResult] = useState<{ skills_detected: number; score: number } | null>(null)
+  const [uploadRevealFixCount, setUploadRevealFixCount] = useState<number | null>(null)
   // #6 deploy-style loading: live phase + start-time + the done-morph's Improve target.
   const [uploadPhase, setUploadPhase] = useState<CVUploadPhase | null>(null)
   const [uploadStartedAt, setUploadStartedAt] = useState<string | null>(null)
@@ -132,6 +136,24 @@ function CVPage() {
   const hasBaseline = baselines.length > 0
   const cvData = playground.structured
   const bodyText = playground.currentBaseline?.body_text?.trim() ?? ""
+
+  useEffect(() => {
+    if (!uploadResult || !cvData) {
+      setUploadRevealFixCount(null)
+      return
+    }
+    let cancelled = false
+    void Promise.all([
+      import("@/components/cv/builder/content-checks"),
+      import("@/lib/cv/screens"),
+    ]).then(([checksMod, screensMod]) => {
+      if (cancelled) return
+      setUploadRevealFixCount(
+        checksMod.runContentChecks(cvData).length + screensMod.runCvScreens(cvData).length,
+      )
+    })
+    return () => { cancelled = true }
+  }, [uploadResult, cvData])
 
   const profileQuery = useQuery({
     queryKey: dataKeys.profile(),
@@ -559,6 +581,8 @@ function CVPage() {
     save: playground.saveJobCv,
     setItemsHidden: playground.setItemsHidden,
     onTailored: playground.selectVersion,
+    sourceUrl: jobApp?.source_url ?? null,
+    listingVenue: jobApp?.listing_venue ?? null,
     mentorRequested,
     gapsRequested,
   } : null
@@ -741,8 +765,8 @@ function CVPage() {
                   // named the work, and telling them to pick a target they can see on
                   // Career Path is how a product reads as broken.
                   needsTarget: !(profileQuery.data?.direction?.is_set ?? false),
-                  reveal: cvData ? {
-                    fixCount: runContentChecks(cvData).length + runCvScreens(cvData).length,
+                  reveal: cvData && uploadRevealFixCount != null ? {
+                    fixCount: uploadRevealFixCount,
                     strongDomain: strongWeakFromCache().strong,
                     weakDomain: strongWeakFromCache().weak,
                   } : undefined,

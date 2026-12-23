@@ -51,12 +51,6 @@
   border-radius: 6px; padding: 4px 8px; min-width: 0; width: 100%;
 }
 .cvb-v2-jobinput:focus { outline: none; border-color: var(--tm-interactive); }
-.cvb-v2-jobsave {
-  flex: none; font: 600 var(--tm-fs-caption) var(--tm-font-sans); cursor: pointer;
-  color: var(--tm-interactive-fg); background: var(--tm-interactive);
-  border: 1px solid var(--tm-interactive); border-radius: 6px; padding: 4px 12px;
-}
-.cvb-v2-jobsave:disabled { opacity: 0.5; cursor: default; }
 .cvb-v2-jobcancel {
   flex: none; display: inline-flex; cursor: pointer; color: var(--tm-text-muted);
   background: none; border: 0; padding: 4px;
@@ -245,13 +239,6 @@
 .cvb-v2-tabbtn.active { background: var(--tm-text); border-color: var(--tm-text); color: var(--tm-bg); }
 .cvb-v2-tabbtn.wide { min-width: 96px; }
 
-.cvb-v2-ghostbtn {
-  border: 1px solid var(--tm-border); background: transparent; color: var(--tm-text-muted);
-  font: 500 var(--tm-fs-caption) var(--tm-font-sans); padding: 7px 12px; border-radius: 8px; cursor: pointer;
-  transition: color var(--tm-dur-fast) var(--tm-ease), border-color var(--tm-dur-fast) var(--tm-ease);
-}
-.cvb-v2-ghostbtn:hover { color: var(--tm-text); border-color: var(--tm-int-border); }
-.cvb-v2-ghostbtn:disabled { opacity: 0.4; cursor: not-allowed; }
 .cvb-v2-intakebtn {
   display: inline-flex; align-items: center; gap: 6px;
   border: 1px solid var(--tm-int-border); background: var(--tm-int-bg-wash);
@@ -260,11 +247,6 @@
   transition: background var(--tm-dur-fast) var(--tm-ease);
 }
 .cvb-v2-intakebtn:hover { background: var(--tm-int-bg-hover); }
-.cvb-v2-linkbtn {
-  border: none; background: none; padding: 0; cursor: pointer;
-  font: 600 var(--tm-fs-caption) var(--tm-font-sans); color: var(--tm-interactive-text);
-}
-.cvb-v2-linkbtn:hover { text-decoration: underline; }
 
 /* ── Skill provenance: where each skill came from in the CV (audit, homed here) ── */
 .cvb-prov-status {

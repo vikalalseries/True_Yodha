@@ -8,7 +8,7 @@
  * and puts one control on the tailored CV's hub. `useTailorLanding` decides what
  * opens, so a phone and a desktop never disagree about the next step.
  */
-import { useMemo } from "react"
+import { useEffect, useMemo } from "react"
 import dynamic from "next/dynamic"
 import { useQueryClient } from "@tanstack/react-query"
 import type { CVStructured, CVVersion, UserProfile } from "@/lib/api"
@@ -30,12 +30,23 @@ import type { OpenJobCv } from "@/lib/cv/open-document"
 import { buildShowcaseItems } from "@/lib/cv/weave-showcase"
 import { dataKeys } from "@/lib/domain-data"
 
-export function MobileTailorMentor({ token, cv, profile, allVersions, job }: {
+export function MobileTailorMentor({
+  token,
+  cv,
+  profile,
+  allVersions,
+  job,
+  primary,
+  onTailoredStateChange,
+}: {
   token: string
   cv: CVStructured
   profile: UserProfile | null
   allVersions?: readonly CVVersion[]
   job: OpenJobCv
+  /** Explicit primary-button override from MobileCVHub (spec #80 one-main-button law). */
+  primary?: boolean
+  onTailoredStateChange?: (done: boolean) => void
 }) {
   const queryClient = useQueryClient()
   const hiddenItems = useMemo(() => new Set(job.hiddenItems), [job.hiddenItems])
@@ -59,6 +70,10 @@ export function MobileTailorMentor({ token, cv, profile, allVersions, job }: {
     [cv, hiddenItems],
   )
   const done = tailor.tailored || gapCount === 0
+  const isPrimary = primary ?? !done
+  useEffect(() => {
+    onTailoredStateChange?.(done)
+  }, [done, onTailoredStateChange])
   const company = m.company || job.company
   const jobTitle = m.jobTitle || job.title
 
@@ -67,7 +82,7 @@ export function MobileTailorMentor({ token, cv, profile, allVersions, job }: {
       <Button
         type="button"
         size="lg"
-        variant={done ? "outline" : "solid"}
+        variant={isPrimary ? "solid" : "outline"}
         className="tm-mcv-tailor"
         onClick={tailor.onHeader}
       >

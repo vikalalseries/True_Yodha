@@ -2,8 +2,11 @@
 
 import type { AtsCheck } from "@/components/cv/builder/ats-checks"
 import { Icon } from "@/components/cv/builder/icons"
+import { ApplyCapturePrompt } from "@/components/jobs/apply-capture-prompt"
+import type { ApplyCapture } from "@/components/jobs/use-apply-capture"
 import { Button } from "@/components/ui/button"
 import { CV_TEMPLATES, type CVTemplate } from "@/lib/cv/templates"
+import { applyLinkAttrs } from "@/lib/jobs/apply-transport"
 import { MobileScaledSheet } from "./mobile-document-preview"
 
 interface Props {
@@ -21,6 +24,8 @@ interface Props {
   pdfBusy: boolean
   docxBusy: boolean
   docxError: string | null
+  downloaded?: boolean
+  capture?: ApplyCapture | null
   onDownloadPdf: () => void
   onDownloadDocx: () => void
   onBack: () => void
@@ -41,11 +46,15 @@ export function MobileCVExportLayout({
   pdfBusy,
   docxBusy,
   docxError,
+  downloaded = false,
+  capture = null,
   onDownloadPdf,
   onDownloadDocx,
   onBack,
 }: Props) {
   const firstIssue = checks.find(check => !check.pass)
+  const canApply = Boolean(capture?.target.url && capture?.target.actionLabel)
+  const applyPrimary = downloaded && canApply
 
   return (
     <div className="tm-mcv-focus tm-mcv-export" role="dialog" aria-modal="true" aria-label="Export CV">
@@ -110,10 +119,31 @@ export function MobileCVExportLayout({
         </label>
 
         {docxError && <p className="tm-mcv-inline-error" role="alert">{docxError}</p>}
+        {capture ? <ApplyCapturePrompt capture={capture} /> : null}
       </main>
 
       <footer className="tm-mcv-export-actions">
-        <Button type="button" size="lg" loading={pdfBusy} onClick={onDownloadPdf}>
+        {canApply && capture ? (
+          <Button
+            variant={applyPrimary ? "solid" : "outline"}
+            size="lg"
+            render={
+              <a
+                {...applyLinkAttrs(capture.target)}
+                onClick={capture.onApply}
+              />
+            }
+          >
+            {capture.target.kind === "direct" ? "↗ " : ""}{capture.target.actionLabel}
+          </Button>
+        ) : null}
+        <Button
+          type="button"
+          variant={applyPrimary ? "outline" : "solid"}
+          size="lg"
+          loading={pdfBusy}
+          onClick={onDownloadPdf}
+        >
           <Icon name="download" /> {pdfBusy ? "Building PDF" : "Download PDF"}
         </Button>
         <Button type="button" variant="outline" size="lg" loading={docxBusy} onClick={onDownloadDocx}>

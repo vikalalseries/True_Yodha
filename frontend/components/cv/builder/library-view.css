@@ -391,40 +391,6 @@
   line-height: 1.6;
 }
 
-/* Stat strip */
-.tm-lib-stat-tile {
-  background: var(--tm-surface);
-  border: 1px solid var(--tm-border-soft);
-  border-radius: 8px;
-  padding: 9px 11px;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-height: 60px;
-  justify-content: center;
-}
-.tm-lib-stat-num {
-  font-family: var(--tm-font-mono);
-  font-size: var(--tm-fs-title);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.05;
-  color: var(--tm-text);
-}
-.tm-lib-stat-sub {
-  font-size: var(--tm-fs-caption);
-  color: var(--tm-text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* ── Folders header ─────────────────────────────────────────────── */
-
-/* ── Company folder list ─────────────────────────────────────────── */
-
-/* ── Folder row card ─────────────────────────────────────────────── */
-
 /* Pill */
 .tm-lib-pill {
   display: inline-flex;
@@ -457,47 +423,6 @@
   letter-spacing: 0;
   flex-shrink: 0;
 }
-
-/* ── Folder body (expandable) ───────────────────────────────────── */
-
-/* ── Job card grid ──────────────────────────────────────────────── */
-
-/* ── CV Job card ────────────────────────────────────────────────── */
-.tm-lib-stage-dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-}
-
-/* Fit bar */
-.tm-lib-fit-bar-wrap {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 60px;
-}
-.tm-lib-fit-track {
-  position: relative;
-  width: 32px;
-  height: 4px;
-  border-radius: 4px;
-  background: var(--tm-border-soft);
-  overflow: hidden;
-  flex-shrink: 0;
-}
-.tm-lib-fit-fill {
-  position: absolute;
-  inset: 0;
-  border-radius: 4px;
-}
-.tm-lib-fit-num {
-  font-family: var(--tm-font-mono);
-  font-size: var(--tm-fs-caption);
-  font-weight: 600;
-}
-
-/* Job card actions */
 
 /* ── Empty state ─────────────────────────────────────────────────── */
 .tm-lib-empty-sub { font-size: var(--tm-fs-caption); color: var(--tm-text-muted); max-width: 360px; line-height: 1.5; }
@@ -546,39 +471,6 @@
     transition: none;
   }
 }
-
-/* ── Lens + filter bar (tracker→CV merge 2026-06-02) ───────────────── */
-
-/* Active-view stat strip — full width, sits below the pills. */
-
-/* Desktop: stats ride beside the toggle in the page head — content-width on the
-   right, no strip margins (the head owns the spacing). Wraps below the pills via
-   the page-head's flex-wrap when the row gets tight; full-width row on mobile. */
-
-/* Closed verdicts — the desktop aside is .tm-lib-rail (already styled as a
-   300px sticky sidebar). The inline twin reuses the rail internals but drops
-   the sidebar chrome and appears only when the aside is hidden (<1100px). The
-   compound selector outranks the plain `.tm-lib-rail { display:none }` rule. */
-.tm-lib-rail.tm-lib-closed-inline { display: none; }
-@media (max-width: 1100px) {
-  .tm-lib-rail.tm-lib-closed-inline {
-    display: flex;
-    width: auto;
-    height: auto;
-    max-height: 70vh;
-    position: static;
-    top: auto;
-    border: 1px solid var(--tm-border-soft);
-    border-radius: 12px;
-    margin-top: 20px;
-    overflow: hidden;
-  }
-}
-
-/* Inline stage picker on a job card (tracker→CV merge: drop By-stage lens). */
-
-/* CV ↔ Stories mode pill (Career Story Reservoir toggle). Link-based seg
-   buttons: same look as .tm-lib-seg-btn, plus anchor resets. */
 
 /* Mobile Stories view wrapper — the reservoir owns its own rhythm. */
 .tm-mcv-stories { padding: 14px 14px 32px; }

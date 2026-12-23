@@ -85,6 +85,8 @@ interface CVExportViewProps {
   /** Mobile full-screen composition; shares the same export handlers and PdfPage. */
   mobile?: boolean
   onFixContact?: () => void
+  /** Notifies the host (e.g. MobileCVHub) once PDF or DOCX has been downloaded. */
+  onDownloaded?: () => void
   /** Route a failing audit check into the editor. When set, audit rows route
    *  here instead of the same-page section scroll. */
   onAtsFix?: (target: AtsFixTarget) => void
@@ -119,7 +121,7 @@ export function CVExportView({
   token, cv, hidden, contact, profile, context,
   template, versionId = null, footerMarkHidden = false, sectionOrder = null,
   company, jobTitle, jobId, matchScore = 0, appliedAt = null,
-  onBack, backLabel = "Back", mobile = false, onFixContact, onAtsFix,
+  onBack, backLabel = "Back", mobile = false, onFixContact, onDownloaded, onAtsFix,
   onBulletClick, selectedBulletId = null, skin: skinOverride,
   onTemplateChange, hidePicker = false, paperOnly = false, command,
 }: CVExportViewProps) {
@@ -253,6 +255,7 @@ export function CVExportView({
       // Nothing to grab — use the browser's native Save-as-PDF.
       printCvPage(filename)
       setDownloaded(true)
+      onDownloaded?.()
       return
     }
     setPdfBusy(true)
@@ -266,6 +269,7 @@ export function CVExportView({
     } finally {
       setPdfBusy(false)
       setDownloaded(true)
+      onDownloaded?.()
     }
   }
 
@@ -302,6 +306,7 @@ export function CVExportView({
       }))
       triggerBlobDownload(blob, docxName, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
       setDownloaded(true)
+      onDownloaded?.()
     } catch {
       setDocxError("Couldn't build the DOCX — tap Download DOCX to retry.")
     } finally {
@@ -379,6 +384,8 @@ export function CVExportView({
         docxError={docxError}
         onDownloadPdf={handleDownloadPdf}
         onDownloadDocx={handleDownloadDocx}
+        downloaded={downloaded}
+        capture={jobId ? capture : null}
         onBack={onBack}
       />
     )

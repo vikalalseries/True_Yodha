@@ -1,14 +1,13 @@
 "use client"
 
-import { useState } from "react"
-import type { CVStructured, CVVersion, UserProfile } from "@/lib/api"
-import { CVExportView } from "@/components/cv/builder/cv-export-view"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { cv as cvApi, type CVStructured, type CVVersion, type UserProfile } from "@/lib/api"
 import { FinishTailoringLane } from "@/components/cv/builder/finish-tailoring-lane"
 import { ForwardPassPanel } from "@/components/cv/builder/forward-pass-panel"
-import { CVRewriteCard } from "@/components/apply-pack/cv-rewrite-card"
-import { LinkedInCheckCard } from "@/components/apply-pack/linkedin-check-card"
-import { PackOffer } from "@/components/apply-pack/pack-offer"
 import { Icon } from "@/components/cv/builder/icons"
+import { ApplyCapturePrompt } from "@/components/jobs/apply-capture-prompt"
+import { useApplyCapture } from "@/components/jobs/use-apply-capture"
+import { useSectionTitles } from "@/components/cv/section-titles-provider"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -19,15 +18,33 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { formatRelativeAge } from "@/lib/format"
+import { selectVisibleCV } from "@/lib/cv/visible-cv"
+import { applyLinkAttrs } from "@/lib/jobs/apply-transport"
 import dynamic from "next/dynamic"
 import { MobileDocumentPreview } from "./mobile-document-preview"
-import { MobileMainEditor } from "./mobile-main-editor"
-import { MobileCVHistory } from "./mobile-cv-history"
 import type { OpenJobCv } from "@/lib/cv/open-document"
-import { previewContact, type MobileCVSection, withContact } from "./mobile-cv-model"
+import { mobileJobPrimaryStep, previewContact, type MobileCVSection, withContact } from "./mobile-cv-model"
 
+const MobileMainEditor = dynamic(() =>
+  import("./mobile-main-editor").then((m) => m.MobileMainEditor),
+)
+const CVExportView = dynamic(() =>
+  import("@/components/cv/builder/cv-export-view").then((m) => m.CVExportView),
+)
+const MobileCVHistory = dynamic(() =>
+  import("./mobile-cv-history").then((m) => m.MobileCVHistory),
+)
 const MobileTailorMentor = dynamic(() =>
   import("./mobile-tailor-mentor").then((m) => m.MobileTailorMentor),
+)
+const CVRewriteCard = dynamic(() =>
+  import("@/components/apply-pack/cv-rewrite-card").then((m) => m.CVRewriteCard),
+)
+const LinkedInCheckCard = dynamic(() =>
+  import("@/components/apply-pack/linkedin-check-card").then((m) => m.LinkedInCheckCard),
+)
+const PackOffer = dynamic(() =>
+  import("@/components/apply-pack/pack-offer").then((m) => m.PackOffer),
 )
 
 interface Props {
@@ -59,7 +76,57 @@ export function MobileCVHub({
   const [editorSection, setEditorSection] = useState<MobileCVSection | null>(null)
   const [moreOpen, setMoreOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [tailored, setTailored] = useState(Boolean(openJob?.versionBelongsToJob))
+  const [downloaded, setDownloaded] = useState(false)
+  const submittedSnapshotWritten = useRef(false)
   const contact = previewContact(cv, profile)
+  const sectionTitles = useSectionTitles()
+  const hiddenSet = useMemo(
+    () => new Set(openJob ? openJob.hiddenItems : (currentBaseline?.hidden_items ?? [])),
+    [openJob, currentBaseline?.hidden_items],
+  )
+  const footerMarkHidden = openJob ? openJob.footerMarkHidden : (currentBaseline?.footer_mark_hidden ?? true)
+
+  useEffect(() => {
+    setTailored(Boolean(openJob?.versionBelongsToJob))
+    setDownloaded(false)
+    submittedSnapshotWritten.current = false
+  }, [openJob?.jobId, openJob?.versionBelongsToJob])
+
+  const recordSubmittedCv = useCallback(async () => {
+    if (!openJob?.jobId || submittedSnapshotWritten.current) return
+    const visible = selectVisibleCV(cv, hiddenSet, openJob.sectionOrder, sectionTitles)
+    await cvApi.applySnapshot(token, {
+      job_id: openJob.jobId,
+      cv_snapshot: {
+        title: openJob.title,
+        company: openJob.company,
+        score: 0,
+        structured: visible,
+        hidden: Array.from(hiddenSet),
+      },
+      cv_version_id: openJob.versionId,
+      applied_url: openJob.sourceUrl ?? null,
+    }).catch(() => {})
+    submittedSnapshotWritten.current = true
+  }, [openJob, cv, hiddenSet, sectionTitles, token])
+
+  const capture = useApplyCapture({
+    token,
+    job: {
+      job_id: openJob?.jobId ?? "",
+      source_url: openJob?.sourceUrl ?? null,
+      company: openJob?.company || null,
+      listing_venue: openJob?.listingVenue ?? null,
+    },
+    surface: "other",
+    intentSurface: "cv_playground",
+    onSubmitted: recordSubmittedCv,
+  })
+  const hasApplyUrl = Boolean(openJob && capture.target.url && capture.target.actionLabel)
+  const primaryStep = openJob
+    ? mobileJobPrimaryStep({ tailored, downloaded, hasApplyUrl })
+    : null
 
   function openEditor(section: MobileCVSection | null = null) {
     setEditorSection(section)
@@ -94,12 +161,12 @@ export function MobileCVHub({
       <CVExportView
         token={token}
         cv={cv}
-        hidden={new Set(openJob ? openJob.hiddenItems : (currentBaseline?.hidden_items ?? []))}
+        hidden={hiddenSet}
         contact={contact}
         profile={profile}
         context={openJob ? "tailored" : "master"}
         versionId={openJob ? (openJob.versionBelongsToJob ? openJob.versionId : null) : (currentBaseline?.id ?? null)}
-        footerMarkHidden={openJob ? openJob.footerMarkHidden : (currentBaseline?.footer_mark_hidden ?? true)}
+        footerMarkHidden={footerMarkHidden}
         sectionOrder={openJob?.sectionOrder}
         company={openJob?.company}
         jobTitle={openJob?.title}
@@ -107,6 +174,7 @@ export function MobileCVHub({
         mobile
         onBack={() => setMode("hub")}
         onFixContact={() => openEditor("contact")}
+        onDownloaded={() => setDownloaded(true)}
       />
     )
   }
@@ -152,14 +220,66 @@ export function MobileCVHub({
           <h2 id="tm-mcv-main-title"><Icon name="file" size={18} /> {openJob ? (openJob.title || "CV") : "Main CV"}</h2>
           {openJob ? null : currentBaseline && <span>Updated {formatRelativeAge(Math.min(new Date(currentBaseline.created_at).getTime(), Date.now()))}</span>}
         </header>
-        <button type="button" className="tm-mcv-preview-button" onClick={() => setMode("export")} aria-label="Open Main CV preview and export">
-          <MobileDocumentPreview cv={cv} contact={contact} />
+        <button
+          type="button"
+          className="tm-mcv-preview-button"
+          onClick={() => setMode("export")}
+          aria-label={openJob ? "Open tailored CV preview and export" : "Open Main CV preview and export"}
+        >
+          <MobileDocumentPreview
+            cv={cv}
+            contact={contact}
+            hidden={hiddenSet}
+            sectionOrder={openJob?.sectionOrder}
+            company={openJob?.company || undefined}
+            footerMarkHidden={footerMarkHidden}
+          />
         </button>
-        {openJob ? <MobileTailorMentor token={token} cv={cv} profile={profile} allVersions={allVersions} job={openJob} /> : null}
+        {openJob ? (
+          <MobileTailorMentor
+            token={token}
+            cv={cv}
+            profile={profile}
+            allVersions={allVersions}
+            job={openJob}
+            primary={primaryStep === "tailor"}
+            onTailoredStateChange={setTailored}
+          />
+        ) : null}
         <div className="tm-mcv-hub-actions">
-          <Button type="button" size="lg" onClick={() => openEditor()}><Icon name="edit" /> Edit CV</Button>
-          <Button type="button" variant="outline" size="lg" onClick={() => setMode("export")}><Icon name="download" /> Export</Button>
+          <Button
+            type="button"
+            variant={openJob ? "outline" : "solid"}
+            size="lg"
+            onClick={() => openEditor()}
+          >
+            <Icon name="edit" /> Edit CV
+          </Button>
+          <Button
+            type="button"
+            variant={primaryStep === "export" ? "solid" : "outline"}
+            size="lg"
+            onClick={() => setMode("export")}
+          >
+            <Icon name="download" /> Export
+          </Button>
         </div>
+        {hasApplyUrl ? (
+          <Button
+            variant={primaryStep === "apply" ? "solid" : "outline"}
+            size="lg"
+            className="tm-mcv-apply"
+            render={
+              <a
+                {...applyLinkAttrs(capture.target)}
+                onClick={capture.onApply}
+              />
+            }
+          >
+            {capture.target.kind === "direct" ? "↗ " : ""}{capture.target.actionLabel}
+          </Button>
+        ) : null}
+        {openJob ? <ApplyCapturePrompt capture={capture} /> : null}
       </section>
 
       {openJob ? null : <CVRewriteCard token={token} />}

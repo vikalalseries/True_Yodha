@@ -82,3 +82,22 @@ export function sectionOf(issue: Issue): MobileCVSection | null {
   }
   return null
 }
+
+export type MobileJobPrimaryStep = "tailor" | "export" | "apply"
+
+/**
+ * Single primary button progression on a phone job CV (matches desktop
+ * PlaygroundHeader 1→2→3 and spec #80 one-main-button law):
+ *   1. Tailor with Mentor until tailored
+ *   2. Export (download tailored PDF) once tailored
+ *   3. Apply at company once downloaded and an apply URL exists
+ */
+export function mobileJobPrimaryStep(opts: {
+  tailored: boolean
+  downloaded: boolean
+  hasApplyUrl: boolean
+}): MobileJobPrimaryStep {
+  if (!opts.tailored) return "tailor"
+  if (opts.downloaded && opts.hasApplyUrl) return "apply"
+  return "export"
+}
