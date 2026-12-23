@@ -136,10 +136,10 @@ export function CompaniesDirectory({ companies, pool, pulses, totalCount, sector
           <SignalLabel>Companies</SignalLabel>
           <h1 className="cd-h1">
             {hasCompletedDirectory
-              ? `${formatCount(visibleTotalCount)} MNCs, tracked live.`
+              ? `${formatCount(visibleTotalCount)} MNCs hiring now.`
               : "Companies, tracked live."}
           </h1>
-          <p className="cd-sub">Every careers feed Myro watches, ranked by how hard it&rsquo;s hiring right now.</p>
+          <p className="cd-sub">Companies with open roles, ranked by how hard they&rsquo;re hiring right now.</p>
         </div>
         <SlotsMeter used={follow.count} error={follow.error?.message ?? null} />
       </div>
