@@ -4,7 +4,7 @@ import test from "node:test"
 import { ApiError } from "../lib/api-error"
 import { jobInView, mentor, mentorConfigured } from "../lib/mentor"
 import { publicApiConnectOrigins } from "../lib/public-api"
-import { asMessages, refreshKeysFor, type MentorEntry } from "../store/mentorStore"
+import { asMessages, loadPersistedEntries, refreshKeysFor, savePersistedEntries, useMentorStore, type MentorEntry } from "../store/mentorStore"
 
 const URL = "https://mentor.example"
 
@@ -100,4 +100,39 @@ test("confirmed Mentor cards invalidate every surface whose state moved", () => 
 
   const memKeys = refreshKeysFor("remember").map((k) => k.join(":"))
   assert.ok(memKeys.includes("preflight:order"))
+})
+
+test("Mentor persists conversation across reloads in sessionStorage and opens instantaneously without blocking", () => {
+  const bag = new Map<string, string>()
+  const fakeWindow = {
+    location: { pathname: "/market", search: "" },
+    sessionStorage: {
+      getItem: (k: string) => bag.get(k) ?? null,
+      setItem: (k: string, v: string) => { bag.set(k, v) },
+    },
+  }
+  const prevWindow = (globalThis as { window?: unknown }).window
+  ;(globalThis as { window?: unknown }).window = fakeWindow
+  try {
+    const entries: MentorEntry[] = [
+      { id: 1, kind: "said", who: "mentor", text: "Hi Namitha.", retry: () => {} },
+      { id: 2, kind: "said", who: "me", text: "Switch me to Strategy & Marketing" },
+    ]
+    savePersistedEntries("user-namitha", entries)
+    const restored = loadPersistedEntries("user-namitha")
+    assert.equal(restored.length, 2)
+    assert.equal(restored[1]?.kind === "said" ? restored[1].text : "", "Switch me to Strategy & Marketing")
+    assert.equal("retry" in (restored[0] ?? {}), false)
+
+    // Opening on /market (no jobId in view) must never auto-lock the composer with a quiz fetch.
+    const fakeToken = `hdr.${Buffer.from(JSON.stringify({ sub: "user-fresh-toggle" })).toString("base64url")}.sig`
+    useMentorStore.setState({ open: false, entries: [], doing: null, answering: null, draft: "" })
+    useMentorStore.getState().toggle(fakeToken, "Namitha")
+    assert.equal(useMentorStore.getState().open, true)
+    assert.equal(useMentorStore.getState().doing, null)
+    assert.equal(useMentorStore.getState().entries.length, 1)
+  } finally {
+    if (prevWindow === undefined) delete (globalThis as { window?: unknown }).window
+    else (globalThis as { window?: unknown }).window = prevWindow
+  }
 })

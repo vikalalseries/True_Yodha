@@ -25,7 +25,11 @@ import { openRefreshGate } from "@/store/refreshGateStore"
 import "./mentor-panel.css"
 
 const PANEL_ID = "myro-mentor"
-const STARTERS = ["Which job am I closest to?", "What should I fix first?", "What does Myro cost?"]
+const STARTERS = [
+  "Which job am I closest to?",
+  "Update my target roles & cities",
+  "What should I fix on my CV?",
+]
 const MARKS: [MentorMark, string][] = [
   ["answers_it", "Answers it"],
   ["your_part", "Your part"],
@@ -61,7 +65,7 @@ export function MentorPanel({ token }: { token: string | null }) {
 }
 
 function Panel({ token }: { token: string }) {
-  const { entries, doing, answering, draft, setDraft, close, send, pickUp } = useMentorStore()
+  const { entries, doing, answering, draft, setDraft, close, send, pickUp, nextQuestion } = useMentorStore()
   const thread = React.useRef<HTMLDivElement>(null)
   const box = React.useRef<HTMLTextAreaElement>(null)
 
@@ -113,6 +117,9 @@ function Panel({ token }: { token: string }) {
           {STARTERS.map((q) => (
             <Button key={q} variant="neutral" size="sm" disabled={doing !== null} onClick={() => void send(token, q)}>{q}</Button>
           ))}
+          <Button variant="neutral" size="sm" disabled={doing !== null} onClick={() => void nextQuestion(token, false)}>
+            Practise a question
+          </Button>
         </div>
       ) : null}
 

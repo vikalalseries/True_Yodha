@@ -126,6 +126,14 @@ def seniority_for_candidate_title(title: str) -> str:
     return max(known, key=_SENIORITY_RANK.__getitem__) if known else ""
 
 
+_INTERN_ROLE_RE = re.compile(r"\b(?:intern|internship|trainee|apprentice)\b", re.IGNORECASE)
+
+
+def _is_internship_entry(row: dict) -> bool:
+    role_text = f"{row.get('role') or ''} {row.get('title') or ''}".strip()
+    return bool(role_text and _INTERN_ROLE_RE.search(role_text))
+
+
 def seniority_from_cv(baseline: dict | None, *, today: date | None = None) -> dict:
     """The seniority band this CV implies, with the evidence for it.
 
@@ -145,7 +153,13 @@ def seniority_from_cv(baseline: dict | None, *, today: date | None = None) -> di
     contact = structured.get("contact") or {}
     experience = [row for row in (structured.get("experience") or []) if isinstance(row, dict)]
 
-    years = total_experience_years([str(row.get("dates") or "") for row in experience], today=today)
+    # Exclude summer/campus internships when summing full-time years so an MBA
+    # internship doesn't inflate a mid-level candidate into `senior`. Keep them
+    # when every experience entry is an internship (students/freshers).
+    full_time = [row for row in experience if not _is_internship_entry(row)]
+    counted = full_time or experience
+
+    years = total_experience_years([str(row.get("dates") or "") for row in counted], today=today)
     if years is not None:
         return {
             "value": seniority_for_experience_years(years),

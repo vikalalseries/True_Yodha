@@ -51,14 +51,20 @@ ESTIMATED_DRAFT_OUTPUT_TOKENS = 220
 _SENIOR_LEVELS = frozenset({"senior", "lead", "executive"})
 _JUNIOR_NEGATIVES = ("intern", "internship", "trainee", "fresher", "apprentice")
 _SENIOR_BOOSTS = ("senior", "staff", "principal", "lead", "head", "director", "vp")
-_MID_BOOSTS = ("senior", "lead", "manager")
+_MID_BOOSTS = ("manager", "lead", "senior", "associate manager", "senior consultant")
 _ENTRY_BOOSTS = ("associate", "junior", "analyst", "graduate", "entry")
 _INTERN_BOOSTS = ("intern", "internship", "trainee")
+_MID_DISALLOWED_BOOSTS = frozenset({
+    "principal", "staff", "director", "vp", "vice president", "head",
+    "head of", "chief", "executive", "partner", "managing director",
+})
+_ENTRY_DISALLOWED_BOOSTS = _MID_DISALLOWED_BOOSTS | frozenset({"senior", "sr", "lead", "manager"})
 
 _NON_ALNUM_EDGES = re.compile(r"[^a-z0-9+#./&-]+")
 _SHORT_ALNUM = re.compile(r"^[a-z0-9]{2,3}$")
-#: Bare title/level words with no domain signal — never allowed as 1-word
-#: recall stems in `positive_stems`, or they would match half the job market.
+#: Bare title/level/broad-domain single words with high corpus cardinality —
+#: never allowed as 1-word positive stems, or `public.title_scan` matches tens
+#: of thousands of rows and blows Postgres Micro's statement timeout (57014).
 _GENERIC_SINGLE_WORDS = frozenset({
     "manager", "lead", "leader", "head", "director", "vp", "president", "chief",
     "officer", "executive", "specialist", "consultant", "coordinator", "associate",
@@ -66,6 +72,13 @@ _GENERIC_SINGLE_WORDS = frozenset({
     "trainee", "fresher", "entry", "level", "role", "job", "team", "member",
     "generalist", "professional", "representative", "advisor", "partner",
     "analyst", "engineer", "developer", "architect", "designer", "administrator",
+    "business", "product", "analysis", "operations", "solutions", "services",
+    "management", "technology", "support", "client", "customer", "project",
+    "program", "enterprise", "global", "regional", "corporate", "commercial",
+    "delivery", "development", "research", "consulting", "strategy", "growth",
+    "marketing", "sales", "digital", "data", "finance", "brand", "analytics",
+    "systems", "platform", "engineering", "software", "cloud", "network",
+    "security",
 })
 
 
@@ -324,16 +337,21 @@ Rules:
    - Cover realistic synonyms and adjacent titles across BOTH target role titles and target role families.
    - NEVER prefix phrases with seniority words ("senior", "lead", "principal", "staff", "associate", "junior", "head of", "director of") — seniority belongs ONLY in `seniority_boost`.
    - NEVER include company names, requisition codes (like "USI-EH27"), city names, or "/" / "&" taxonomy strings.
-2. `positive_stems` (4–10 single-word domain/function stems):
-   - Domain/function words that catch non-standard ATS titles for this direction (e.g. "gtm", "revops", "pre-sales", "partnerships", "alliances", "sales", "marketing", "analytics", "procurement", "devops", "frontend", "backend", "fullstack", "finance", "accounting", "tax", "audit", "recruiting", "talent", "ux", "clinical", "pharma", "embedded", "cybersecurity").
-   - NEVER put domain-free generic role words here ("manager", "lead", "analyst", "engineer", "developer", "designer", "associate", "consultant", "specialist", "executive", "director").
+2. `positive_stems` (0–4 specific single-word niche stems ONLY):
+   - Narrow, low-noise words that catch non-standard ATS titles (e.g. "gtm", "revops", "pre-sales", "partnerships", "alliances", "procurement", "devops", "frontend", "backend", "fullstack", "accounting", "recruiting", "ux", "clinical", "pharma", "embedded", "cybersecurity").
+   - NEVER put generic role nouns ("manager", "lead", "analyst", "engineer", "consultant", "specialist", "director") OR high-volume broad domain words ("business", "product", "analysis", "consulting", "strategy", "marketing", "sales", "growth", "brand", "operations", "management", "data", "digital", "finance", "services", "solutions") here — express those as 2-word phrases in `positive_phrases` instead.
 3. `negative` (5–18 phrases):
-   - Off-direction title phrases that commonly collide with your `positive_stems` (e.g. "software engineer", "python", "devops", "recruiter", "nurse", "driver", "intern" for a senior commercial/GTM direction).
+   - Off-direction title phrases that commonly collide with your positives (e.g. "software engineer", "python", "devops", "recruiter", "nurse", "intern", "trainee").
+   - Use crisp single-word exclusions for won't-take domains when they do not collide with any positive phrase (e.g. "tax", "audit", "forensic", "sap", "servicenow", "branch" — NOT overly narrow 2-word phrases like "tax consulting" that miss "Tax Manager").
    - NEVER include a word that is a substring of any of your own `positive_phrases` or `positive_stems` (e.g. never put "engineer" in `negative` if "solutions engineer" is positive; write "software engineer" instead).
-   - Honour any won't-take lines.
+   - Honour any won't-take lines and exclude clearly off-band levels (e.g. "intern", "trainee" for mid/senior; "director", "vp", "principal" for entry/intern).
    - NEVER add the candidate's current employer to `negative` (the user decides employer exclusions manually).
 4. `seniority_boost` (0–8 phrases):
-   - Level words matching their target level (e.g. "senior", "lead", "principal", "staff", "head", "director", "vp" for senior/lead; empty for entry).
+   - Match their stated target seniority strictly:
+     - `mid`: e.g. "manager", "lead", "senior consultant", "associate manager", "assistant manager", "senior associate" (NEVER "principal", "staff", "director", or "vp").
+     - `senior` / `lead` / `executive`: e.g. "senior", "lead", "principal", "staff", "head", "director", "vp".
+     - `entry`: e.g. "associate", "junior", "analyst", "graduate" (or empty).
+     - `intern`: e.g. "intern", "internship", "trainee".
 5. If saved-job examples are provided, treat them ONLY as clues to role types the user likes. Strip out any employer codes, cities, requisition IDs, or obvious one-off outliers.
 6. Output ONLY the JSON object, no markdown fences or commentary."""
 
@@ -416,22 +434,39 @@ async def draft_with_judge(
         logger.warning("metric title_filter.judge_malformed")
         return base
 
-    raw_phrases = list(parsed.get("positive_phrases") or []) + list(parsed.get("positive") or [])
+    raw_phrases = [
+        p
+        for p in (list(parsed.get("positive_phrases") or []) + list(parsed.get("positive") or []))
+        if str(p or "").strip().casefold() not in _GENERIC_SINGLE_WORDS
+    ]
     raw_stems = [
         s
         for s in (parsed.get("positive_stems") or [])
         if str(s or "").strip().casefold() not in _GENERIC_SINGLE_WORDS
-    ]
+    ][:6]
     positive = normalize_phrases(raw_phrases + raw_stems, cap=MAX_POSITIVE_PHRASES)
     if not positive:
         positive = base.positive
     pos_lower = [p.lower() for p in positive]
+    raw_negatives = list(parsed.get("negative") or [])
+    if base.negative and not any(
+        str(n or "").strip().casefold() in {b.casefold() for b in base.negative}
+        for n in raw_negatives
+    ):
+        raw_negatives.extend(base.negative)
     negative = tuple(
         n
-        for n in normalize_phrases(parsed.get("negative") or [], cap=MAX_NEGATIVE_PHRASES)
+        for n in normalize_phrases(raw_negatives, cap=MAX_NEGATIVE_PHRASES)
         if not any(phrase_in_title(n, pl) for pl in pos_lower)
     )
-    boost = normalize_phrases(parsed.get("seniority_boost") or [], cap=MAX_BOOST_PHRASES)
+    level = direction.of(profile).level
+    raw_boost = normalize_phrases(parsed.get("seniority_boost") or [], cap=MAX_BOOST_PHRASES)
+    if level == "mid":
+        boost = tuple(b for b in raw_boost if b.casefold() not in _MID_DISALLOWED_BOOSTS) or base.seniority_boost
+    elif level == "entry":
+        boost = tuple(b for b in raw_boost if b.casefold() not in _ENTRY_DISALLOWED_BOOSTS)
+    else:
+        boost = raw_boost
     model_name = getattr(llm, "last_model", None) or getattr(llm, "model", None)
     return TitleFilter(
         positive=positive,

@@ -343,3 +343,31 @@ def test_title_filter_api_get_put_and_redraft(monkeypatch: pytest.MonkeyPatch) -
         assert enqueued and enqueued[0]["force"] is True
     finally:
         app.dependency_overrides.clear()
+
+
+def test_judge_draft_drops_broad_single_word_bombs_and_enforces_mid_guardrails() -> None:
+    """High-cardinality single words ('business', 'product', 'analysis', 'marketing', 'strategy')
+    blow Postgres Micro's statement timeout in `title_scan` and must be stripped.
+    Mid-level directions must never boost 'principal'/'staff' and must exclude 'intern'."""
+    profile = {
+        "target_role_titles": ["Sales Strategy Manager", "Brand Marketing Manager"],
+        "target_roles": ["Business Strategy", "Brand Management"],
+        "target_seniority": "mid",
+        "years_experience": 4.2,
+    }
+    provider = _FakeProvider(
+        json.dumps(
+            {
+                "positive_phrases": ["Sales Strategy", "Brand Marketing", "business"],
+                "positive_stems": ["gtm", "business", "product", "analysis", "marketing", "strategy", "brand"],
+                "negative": ["Tax", "Audit", "SAP"],
+                "seniority_boost": ["Senior", "Lead", "Principal", "Staff"],
+            }
+        )
+    )
+    tf = asyncio.run(title_filter.draft_with_judge(profile, provider=provider))  # type: ignore[arg-type]
+    assert tf.positive == ("Sales Strategy", "Brand Marketing", "gtm")
+    assert "Principal" not in tf.seniority_boost
+    assert "Staff" not in tf.seniority_boost
+    assert "Senior" in tf.seniority_boost
+    assert "intern" in {n.casefold() for n in tf.negative}

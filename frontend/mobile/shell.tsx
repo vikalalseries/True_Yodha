@@ -45,8 +45,8 @@ export function AppShellSkeleton({ children }: { children: React.ReactNode }) {
       <div className="tm-app-topbar" style={{ gap: 16 }}>
         <Skeleton style={{ width: 120, height: 28 }} />
         <div style={{ flex: 1, display: "flex", justifyContent: "center", gap: 8 }}>
-          {[72, 64, 96, 56, 80, 64].map((w) => (
-            <Skeleton key={w} style={{ width: w, height: 32, borderRadius: 8 }} />
+          {[72, 64, 96, 56, 80, 64].map((w, i) => (
+            <Skeleton key={`${i}-${w}`} style={{ width: w, height: 32, borderRadius: 8 }} />
           ))}
         </div>
         <div style={{ display: "flex", gap: 8 }}>

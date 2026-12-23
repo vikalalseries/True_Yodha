@@ -270,6 +270,58 @@ def scan_for_profile(
     return followed, rest
 
 
+def _filter_admitted(
+    db: Any,
+    profile: dict[str, Any],
+    hits: list[TitleScanHit],
+) -> list[TitleScanHit]:
+    """Keep only hits this person's Admission gate (location + level + liveness)
+    can actually show on `/market`.
+
+    `public.title_scan` scopes by country and rough years; without this filter,
+    `user_piles` fills with out-of-city jobs (e.g. 52%+ Hyderabad/Gurugram rows
+    for a Mumbai/Bengaluru user) and `feed_warm` spends LLM calls and coins
+    judging jobs that `published_list` immediately hides. Fail-soft when the
+    caller's fake DB has no `jobs` rows (unit tests)."""
+    if not hits or not direction.locations(profile) or not hasattr(db, "table"):
+        return hits
+    from app.services.matching import admission
+
+    meta_by_id: dict[str, dict[str, Any]] = {}
+    ids = [h.job_id for h in hits]
+    try:
+        for start in range(0, len(ids), 150):
+            chunk = ids[start : start + 150]
+            rows = (
+                db.table("jobs")
+                .select(
+                    "job_id, location_city, location, location_country, location_mode, "
+                    "location_states, min_years_experience, max_years_experience, "
+                    "seniority_level, is_active, quarantined_at, retired_at"
+                )
+                .in_("job_id", chunk)
+                .execute()
+                .data
+                or []
+            )
+            for row in rows:
+                jid = str(row.get("job_id") or "")
+                if jid:
+                    meta_by_id[jid] = row
+    except Exception as exc:  # noqa: BLE001 — fail-soft if metadata read hiccups
+        logger.warning("metric pile.admission_filter_skipped reason=%s", exc.__class__.__name__)
+        return hits
+
+    if not meta_by_id:
+        return hits
+    kept = [
+        h
+        for h in hits
+        if (meta := meta_by_id.get(h.job_id)) is None or admission.admit(profile, meta).admitted
+    ]
+    return rank_title_hits(kept)
+
+
 def pile_key(
     profile: dict[str, Any],
     tf: TitleFilter,
@@ -277,6 +329,7 @@ def pile_key(
 ) -> str:
     """Deterministic `pile_id` bound to eval context + TitleFilter + followed companies."""
     countries = sorted(c.lower() for c in _clean_list(profile.get("target_location_countries")))
+    locations = sorted(c.lower() for c in _clean_list(profile.get("target_locations")))
     span = person_year_span(profile)
     payload = json.dumps(
         {
@@ -284,6 +337,7 @@ def pile_key(
             "filter": tf.filter_hash,
             "followed": sorted(_clean_list(list(followed_companies or []))),
             "countries": countries,
+            "locations": locations,
             "span": [span[0], span[1]] if span is not None else None,
         },
         sort_keys=True,
@@ -464,6 +518,8 @@ async def build(
     followed_hits, rest_hits = scan_for_profile(
         db, active_tf, profile, followed_companies=names
     )
+    followed_hits = _filter_admitted(db, profile, followed_hits)
+    rest_hits = _filter_admitted(db, profile, rest_hits)
     meaning = adapter if adapter is not None else meaning_adapter.default_adapter()
     meaning_ranks = meaning.rank_candidates(db, profile, rest_hits) if rest_hits else {}
     fused_rest = pile_order.fuse_ranks(rest_hits, meaning_ranks)

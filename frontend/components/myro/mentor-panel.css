@@ -20,7 +20,7 @@
 .mentor-head b { display: block; font-weight: 600; }
 .mentor-head span, .mentor-note { font-size: var(--tm-fs-caption); color: var(--tm-text-muted); }
 
-.mentor-thread { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.mentor-thread { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 .mentor-said { max-width: 90%; padding: 9px 13px; border-radius: var(--tm-radius-card); white-space: pre-line; }
 .mentor-said[data-who="mentor"] { align-self: flex-start; background: var(--tm-hover); border: 1px solid var(--tm-border-soft); }
 .mentor-said[data-who="me"] { align-self: flex-end; background: var(--tm-int-bg-wash); border: 1px solid var(--tm-int-border); }

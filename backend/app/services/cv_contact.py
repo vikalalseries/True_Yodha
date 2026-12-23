@@ -188,25 +188,62 @@ def _name_candidate(segment: str) -> str:
     return " ".join(words) if 1 <= len(words) <= 5 else ""
 
 
+def _collapse_uppercase_kerning(segment: str) -> str:
+    """Repair mixed-chunk tracked-out uppercase PDF text like `N AM I THA SURESH`
+    -> `NAMITHA SURESH` or `P RO F ILE` -> `PROFILE` while keeping normal
+    uppercase words (`SURESH`) and ordinary prose untouched."""
+    tokens = segment.split()
+    if len(tokens) < 3:
+        return segment
+    alpha_chars = [ch for ch in segment if ch.isalpha()]
+    if not alpha_chars or not all(ch.isupper() for ch in alpha_chars):
+        return segment
+
+    out: list[str] = []
+    i = 0
+    while i < len(tokens):
+        if tokens[i].isalpha() and len(tokens[i]) <= 3:
+            j = i
+            while j < len(tokens) and tokens[j].isalpha() and len(tokens[j]) <= 3:
+                j += 1
+            run = tokens[i:j]
+            singles = sum(1 for t in run if len(t) == 1)
+            short2 = sum(1 for t in run if len(t) <= 2)
+            # Collapse only genuinely fragmented words (e.g. `N AM I THA`, `P RO F ILE`,
+            # `WO RK E X P E R I EN C E`): at least 3 chunks, at least one single letter,
+            # and mostly 1–2 char fragments (never ordinary 3-letter acronyms like `MBA BBA CFA`).
+            if len(run) >= 3 and singles >= 1 and short2 >= 2:
+                out.append("".join(run))
+            else:
+                out.extend(run)
+            i = j
+        else:
+            out.append(tokens[i])
+            i += 1
+    return " ".join(out)
+
+
 def despace_letters(line: str) -> str:
-    """Rejoin a letter-spaced heading: `S H R U T I  P A T H A K` → `SHRUTI PATHAK`.
+    """Rejoin a letter-spaced heading: `S H R U T I  P A T H A K` → `SHRUTI PATHAK`
+    and mixed-chunk uppercase PDF kerning: `N AM I THA SURESH` → `NAMITHA SURESH`.
 
     PDF extraction reproduces tracked-out display type one character per token
-    (and occasionally pairs two glyphs like `F EM A L E` or `W O R K  E X P E R I E N C E - 1`).
-    Only rejoins when ≥70% of tokens are single characters (at least 4 single
-    letters) and no alphabetic token exceeds 2 chars, so ordinary prose is untouched.
+    (and occasionally pairs two or three glyphs like `F EM A L E`, `N AM I THA`,
+    or `W O R K  E X P E R I E N C E - 1`). Ordinary mixed-case prose is never touched.
     """
     tokens = line.split()
-    if len(tokens) < 4:
+    if len(tokens) < 3:
         return line
-    if not all(len(t) <= 2 or not t.isalpha() for t in tokens):
-        return line
-    single_alpha = sum(1 for t in tokens if len(t) == 1 and t.isalpha())
-    single_any = sum(1 for t in tokens if len(t) == 1)
-    if single_alpha < 4 or (single_any / len(tokens)) < 0.70:
-        return line
-    # Two or more spaces separate words; single spaces separate letters.
-    return " ".join("".join(word.split()) for word in re.split(r"\s{2,}", line.strip()))
+    if len(tokens) >= 4 and all(len(t) <= 2 or not t.isalpha() for t in tokens):
+        single_alpha = sum(1 for t in tokens if len(t) == 1 and t.isalpha())
+        single_any = sum(1 for t in tokens if len(t) == 1)
+        if single_alpha >= 4 and (single_any / len(tokens)) >= 0.70:
+            # Two or more spaces separate words; single spaces separate letters.
+            return " ".join("".join(word.split()) for word in re.split(r"\s{2,}", line.strip()))
+    # Mixed-chunk ALL-CAPS kerning (e.g. `N AM I THA SURESH`, `A C A D E M I C  P RO F ILE`).
+    parts = [_collapse_uppercase_kerning(part) for part in re.split(r"\s{2,}", line.strip()) if part.strip()]
+    joined = " ".join(parts)
+    return joined if joined != " ".join(tokens) else line
 
 
 def _looks_like_location(segment: str) -> bool:

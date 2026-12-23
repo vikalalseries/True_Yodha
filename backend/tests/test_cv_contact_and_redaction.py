@@ -226,6 +226,25 @@ def test_spaced_dob_is_rejected_and_footer_contacts_are_extracted():
     assert "Capgemini Technology Services" in sent
 
 
+def test_mixed_chunk_uppercase_pdf_kerning_repairs_name_and_headings():
+    """PDF extractors often emit mixed 1–3 char chunks like `N AM I THA SURESH`
+    and `A C A D E M I C  P RO F ILE`."""
+    from app.services.cv_contact import despace_letters
+
+    assert despace_letters("N AM I THA SURESH") == "NAMITHA SURESH"
+    assert despace_letters("A C A D E M I C  P RO F ILE") == "ACADEMIC PROFILE"
+    assert despace_letters("MBA BBA CFA") == "MBA BBA CFA"
+    assert despace_letters("Managed a team of 5 engineers") == "Managed a team of 5 engineers"
+
+    kerning_cv = (
+        "N AM I THA SURESH\n"
+        "+91 8197305617 | namithas.iimk24@gmail.com | LinkedIn\n"
+        "EXPERIENCE\n"
+        "Manager - Sales Strategy and Growth, Capgemini\n"
+    )
+    assert parse_contact(kerning_cv)["name"] == "NAMITHA SURESH"
+
+
 def test_letter_spaced_name_never_leaks_on_outbound_redaction():
     cv = (
         "S H R U T I  P A T H A K\n"

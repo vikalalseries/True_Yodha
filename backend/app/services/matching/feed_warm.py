@@ -131,10 +131,16 @@ async def warm_feed_shortlist(
     skill_rows_by_job = _group_skill_rows(repo.get_all_job_skill_rows(job_ids=to_eval))
     user_skill_map = _user_skill_map(repo.get_user_skill_rows(user_id))
 
+    from app.services.matching import admission
+
     shaped: list[dict[str, Any]] = []
     for jid in to_eval:
         meta = metas.get(jid)
         if meta is None:
+            continue
+        # Defense-in-depth: never burn judge calls or user coins on a job that
+        # `/market` Admission will hide (out-of-city, closed, or level-barred).
+        if not admission.admit(profile, meta).admitted:
             continue
         shaped.append(
             on_demand._shape_single_job(meta, skill_rows_by_job.get(jid, []), user_skill_map)

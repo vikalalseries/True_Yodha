@@ -68,3 +68,11 @@
 }
 
 .say-pad-field::placeholder { color: var(--tm-text-muted); }
+
+/* Prevent iOS Safari viewport auto-zoom when tapping any SayPad input on phones. */
+@media (max-width: 768px) {
+  .say-pad-field {
+    font-size: var(--tm-fs-reading);
+    --say-line: 22px;
+  }
+}

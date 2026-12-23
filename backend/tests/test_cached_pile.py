@@ -269,3 +269,96 @@ def test_candidate_pool_uses_pile_ids_without_legacy_rpc() -> None:
         pool_size=4,
     )
     assert [m["job_id"] for m in merged] == ["ov1", "p1", "p2"]
+
+
+def test_pile_build_filters_out_of_city_jobs_and_keys_on_locations() -> None:
+    """`pile.build` admits only city-compatible jobs when `target_locations` is set,
+    so `feed_warm` never burns judge calls or coins on out-of-city roles."""
+    db = InMemorySupabase(
+        tables={
+            "direction_title_filters": [
+                {
+                    "user_id": "u1",
+                    "track_id": None,
+                    "track_key": 0,
+                    "direction_hash": "any",
+                    "positive": ["Sales Strategy", "Brand Manager"],
+                    "negative": ["Intern"],
+                    "seniority_boost": ["Manager"],
+                    "source": "user",
+                    "model": None,
+                }
+            ],
+            "jobs": [
+                {
+                    "job_id": "j-mum",
+                    "location_city": "Mumbai",
+                    "location": "Mumbai, India",
+                    "location_country": "India",
+                    "is_active": True,
+                },
+                {
+                    "job_id": "j-hyd",
+                    "location_city": "Hyderabad",
+                    "location": "Hyderabad, India",
+                    "location_country": "India",
+                    "is_active": True,
+                },
+                {
+                    "job_id": "j-blr",
+                    "location_city": "Bengaluru",
+                    "location": "Bengaluru, India",
+                    "location_country": "India",
+                    "is_active": True,
+                },
+            ],
+            "user_piles": [],
+        },
+        rpcs={
+            "title_scan": [
+                {
+                    "job_id": "j-mum",
+                    "company_name": "P&G",
+                    "title_score": 2.5,
+                    "hit_count": 1,
+                    "boosted": True,
+                    "has_jd": True,
+                    "last_verified_live_at": "2026-12-23T10:00:00+00:00",
+                },
+                {
+                    "job_id": "j-hyd",
+                    "company_name": "OtherCo",
+                    "title_score": 2.5,
+                    "hit_count": 1,
+                    "boosted": True,
+                    "has_jd": True,
+                    "last_verified_live_at": "2026-12-23T09:00:00+00:00",
+                },
+                {
+                    "job_id": "j-blr",
+                    "company_name": "Razorpay",
+                    "title_score": 2.5,
+                    "hit_count": 1,
+                    "boosted": True,
+                    "has_jd": True,
+                    "last_verified_live_at": "2026-12-23T08:00:00+00:00",
+                },
+            ]
+        },
+    )
+    profile_mum_blr = {
+        "target_role_titles": ["Sales Strategy Manager"],
+        "target_seniority": "mid",
+        "target_locations": ["Mumbai", "Bengaluru"],
+        "target_location_countries": ["India"],
+    }
+    profile_mum_only = {**profile_mum_blr, "target_locations": ["Mumbai"]}
+    tf = TitleFilter(positive=("Sales Strategy", "Brand Manager"), negative=("Intern",), seniority_boost=("Manager",))
+
+    assert pile.pile_key(profile_mum_blr, tf) != pile.pile_key(profile_mum_only, tf)
+
+    built = asyncio.run(
+        pile.build(db, "u1", profile_mum_blr, tf=tf, adapter=_FakeAdapter({"j-mum": 1, "j-blr": 2}))
+    )
+    assert built.rest == ["j-mum", "j-blr"]
+    assert "j-hyd" not in built.ids

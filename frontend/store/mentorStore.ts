@@ -53,11 +53,50 @@ interface MentorState {
 
 const EMPTY = { entries: [], doing: null, answering: null, draft: "" } satisfies Partial<MentorState>
 const KEEP = 12
+const PERSIST_MAX = 30
+const STORAGE_PREFIX = "myro:mentor:v1:"
 
 let nextId = 1
 /** Whose conversation this is, and the job its last question came from. */
 let owner = ""
 let askedFor: string | null = null
+
+function storageKey(person: string): string {
+  return `${STORAGE_PREFIX}${person}`
+}
+
+/** Restore the current tab's thread across page reloads (ADR #79 A3). Fail-soft in SSR/private mode. */
+export function loadPersistedEntries(person: string): MentorEntry[] {
+  try {
+    if (typeof window === "undefined" || !window.sessionStorage) return []
+    const raw = window.sessionStorage.getItem(storageKey(person))
+    if (!raw) return []
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .filter((e): e is MentorEntry => Boolean(e && typeof e === "object" && "kind" in e && "id" in e))
+      .slice(-PERSIST_MAX)
+  } catch {
+    return []
+  }
+}
+
+export function savePersistedEntries(person: string, entries: MentorEntry[]): void {
+  if (!person) return
+  try {
+    if (typeof window === "undefined" || !window.sessionStorage) return
+    const clean = entries.slice(-PERSIST_MAX).map((e) => {
+      if (e.kind === "said" && e.retry) {
+        const { retry: _omit, ...rest } = e
+        return rest
+      }
+      return e
+    })
+    window.sessionStorage.setItem(storageKey(person), JSON.stringify(clean))
+  } catch {
+    // Quota or private-browsing restriction — stay in memory.
+  }
+}
 
 /** The person a login belongs to. Not the login itself: that is renewed every hour. */
 function personOf(token: string): string {
@@ -80,7 +119,23 @@ export function asMessages(entries: MentorEntry[]): MentorMessage[] {
 
 export const useMentorStore = create<MentorState>((set, get) => {
   const say = (entry: NewEntry) =>
-    set((s) => ({ entries: [...s.entries, { ...entry, id: nextId++ } as MentorEntry] }))
+    set((s) => {
+      const entries = [...s.entries, { ...entry, id: nextId++ } as MentorEntry]
+      savePersistedEntries(owner, entries)
+      return { entries }
+    })
+
+  const ensureOwner = (token: string) => {
+    const person = personOf(token)
+    if (person !== owner) {
+      owner = person
+      askedFor = null
+      const restored = loadPersistedEntries(person)
+      const maxId = restored.reduce((m, e) => Math.max(m, e.id), 0)
+      if (maxId >= nextId) nextId = maxId + 1
+      set({ ...EMPTY, entries: restored })
+    }
+  }
 
   /** One thing at a time. A failure is said in the conversation, with a way to try again. */
   async function work(doing: string, run: () => Promise<void>, said = "") {
@@ -115,29 +170,21 @@ export const useMentorStore = create<MentorState>((set, get) => {
 
     toggle: (token, firstName) => {
       if (get().open) return set({ open: false })
-      const person = personOf(token)
-      if (person !== owner) {
-        owner = person
-        askedFor = null
-        set(EMPTY)
-      }
+      ensureOwner(token)
       set({ open: true })
       const first = get().entries.length === 0
       if (first) {
         const hello = firstName ? `Hi ${firstName}.` : "Hi."
         say({ kind: "said", who: "mentor", text: `${hello} Ask me about your jobs, your CV or an interview.` })
       }
-      const onScreen = jobInView(window.location)
-      if (first || (onScreen && onScreen !== askedFor && !get().answering)) void get().nextQuestion(token, false)
+      // Only auto-load a job-specific interview question when opened directly on a job/prep view.
+      // Global opens stay instant (0ms, never locking the composer behind a background quiz fetch).
+      const onScreen = typeof window !== "undefined" ? jobInView(window.location) : null
+      if (onScreen && onScreen !== askedFor && !get().answering) void get().nextQuestion(token, false)
     },
 
     openWithPrompt: async (token, firstName, prompt) => {
-      const person = personOf(token)
-      if (person !== owner) {
-        owner = person
-        askedFor = null
-        set(EMPTY)
-      }
+      ensureOwner(token)
       set({ open: true, answering: null })
       if (get().entries.length === 0) {
         const hello = firstName ? `Hi ${firstName}.` : "Hi."

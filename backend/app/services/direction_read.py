@@ -47,14 +47,19 @@ _LOCAL: dict[int, tuple[dict[str, Any], float]] = {}
 
 _PROMPT = """You read one CV and name the person's next job direction.
 
-Pick from the CATALOGUE only, copying names exactly. Choose the one or two role
+Pick from the CATALOGUE only, copying names exactly. Choose the one or two distinct role
 families this person is most likely to be hired into next, judged by what they
 have actually done (roles, projects, degree, tools), not by the words they use
 most. A student is read by their degree, internships and projects.
 
+For `city`: use ONLY the city where the person currently works or lives (e.g. from their
+contact header or current job). NEVER pick a past university, college, or MBA campus city
+(e.g. Kozhikode, Pilani, Kharagpur) unless they are a current student there or it is
+explicitly their current work/residence city. If uncertain, return empty string "".
+
 Return JSON only:
 {"families": ["<catalogue name>", ...up to 2, best first],
- "city": "<the city the CV says they live or study in, or empty>",
+ "city": "<current work or residence city, or empty>",
  "reason": "<one sentence under 120 characters naming one concrete thing from the CV>"}"""
 
 

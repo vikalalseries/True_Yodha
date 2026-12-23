@@ -906,6 +906,8 @@ html[data-work-strip="open"] {
     textarea
   ) {
     min-height: 24px;
+    /* Prevent iOS Safari auto-zoom on <16px inputs while keeping zero specificity. */
+    font-size: var(--tm-fs-reading);
   }
 
   .tm-dismiss-action {
