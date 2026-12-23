@@ -101,7 +101,7 @@ Company mark · role title and company line · stage dropdown · **main button**
   matches the main button on every other page in every theme.
 - Do not edit `level-rows.tsx` or `level-practice.tsx` (see section 5).
 
-## 4 · Slice B: CV · `intern/cv-button-right`
+## 4 · Slice B: CV · `intern/cv-button-right` *(Shipped 2026-12-24 in `cv-command-bar.tsx`, `library-view.css`, `library-master.tsx`, `tailored-cv-panel.tsx`.)*
 
 Today "Edit" is top right on the Main CV, but a long job title on a tailored CV
 pushes it to the left, under the title. The cause is `flex-wrap: wrap` on

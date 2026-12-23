@@ -59,3 +59,35 @@ test("a failed DOCX says so beside the control", () => {
   assert.match(html, /role="alert"/)
   assert.match(html, /build the DOCX/)
 })
+
+test("Slice B: on Main CV, Edit is the main solid button on the right, Download sits quiet on its left", () => {
+  const html = renderToStaticMarkup(
+    createElement(CvCommandBar, { title: "Main CV", onEdit: () => {}, actions, variant: "main" }),
+  )
+  const downloadIdx = html.indexOf("Download")
+  const editIdx = html.indexOf("Edit")
+  assert.ok(downloadIdx < editIdx, "Download must come before Edit on Main CV")
+  assert.match(html, /class="[^"]*tm-lib-btn primary[^"]*"[^>]*>[\s\S]*?Edit/)
+  assert.doesNotMatch(html, /class="[^"]*tm-lib-btn primary[^"]*"[^>]*>[\s\S]*?Download/)
+  const primaryCount = (html.match(/\bprimary\b/g) || []).length
+  assert.equal(primaryCount, 1, "Exactly one solid primary button must show on Main CV")
+})
+
+test("Slice B: on Tailored CV, Download is the main solid button on the right, Edit sits quiet on its left", () => {
+  const html = renderToStaticMarkup(
+    createElement(CvCommandBar, {
+      title: "Senior Machine Learning Engineer, Applied AI & Distributed Systems",
+      detail: "Google Cloud",
+      onEdit: () => {},
+      actions,
+      variant: "tailored",
+    }),
+  )
+  const editIdx = html.indexOf("Edit")
+  const downloadIdx = html.indexOf("Download")
+  assert.ok(editIdx < downloadIdx, "Edit must come before Download on tailored CV")
+  assert.match(html, /class="[^"]*tm-lib-btn primary[^"]*"[^>]*>[\s\S]*?Download/)
+  assert.doesNotMatch(html, /class="[^"]*tm-lib-btn primary[^"]*"[^>]*>[\s\S]*?Edit/)
+  const primaryCount = (html.match(/\bprimary\b/g) || []).length
+  assert.equal(primaryCount, 1, "Exactly one solid primary button must show on tailored CV")
+})

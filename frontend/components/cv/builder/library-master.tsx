@@ -117,7 +117,7 @@ export function MasterCVPanel({
             onTemplateChange={pickTemplate}
             paperOnly
             command={(actions) => (
-              <CvCommandBar title="Main CV" onEdit={onEditMaster} actions={actions} />
+              <CvCommandBar title="Main CV" onEdit={onEditMaster} actions={actions} variant="main" />
             )}
           />
         ) : fallbackText ? (

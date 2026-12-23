@@ -235,7 +235,9 @@
 /* Command bar — one instrument the width of the paper. Edit grows.
    Download is the other half and opens PDF / DOCX. The primary glow is
    suppressed here: it was sized for a small pill, and across a bar it
-   becomes atmosphere. */
+   becomes atmosphere.
+   Spec #80 Slice B: No flex-wrap on desktop so long job titles never push
+   buttons to a second line. Title truncates; buttons stay top right. */
 .tm-lib-command {
   width: 816px;
   max-width: 100%;
@@ -244,12 +246,12 @@
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
   gap: 12px;
 }
 .tm-lib-command-id {
   min-width: 0;
   flex: 1 1 auto;
+  overflow: hidden;
 }
 .tm-lib-command-title {
   margin: 0;
@@ -258,12 +260,18 @@
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .tm-lib-command-detail {
   margin: 2px 0 0;
   color: var(--tm-text-muted);
   font-size: var(--tm-fs-body);
   line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .tm-lib-command-bar {
   display: flex;
@@ -292,6 +300,16 @@
 .tm-lib-command-download-trigger:hover {
   border-color: var(--tm-int-border);
   color: var(--tm-interactive);
+}
+.tm-lib-command-download-trigger.primary {
+  background: var(--tm-interactive);
+  color: var(--tm-interactive-fg);
+  border-color: var(--tm-interactive);
+}
+.tm-lib-command-download-trigger.primary:hover {
+  background: var(--tm-interactive-hover);
+  border-color: var(--tm-interactive-hover);
+  color: var(--tm-interactive-fg);
 }
 .tm-lib-command-download-trigger[aria-expanded="true"] {
   border-color: var(--tm-interactive);
@@ -343,8 +361,9 @@
   line-height: 1.4;
 }
 @media (max-width: 420px) {
+  .tm-lib-command { flex-wrap: wrap; }
   .tm-lib-command-bar { width: 100%; }
-  .tm-lib-command .tm-lib-btn.primary { flex: 1; }
+  .tm-lib-command .tm-lib-btn { flex: 1; justify-content: center; }
   .tm-lib-command-download { flex: 1; }
   .tm-lib-command-download-trigger { width: 100%; min-width: 0; }
 }
