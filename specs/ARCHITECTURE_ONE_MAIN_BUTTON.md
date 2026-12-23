@@ -257,15 +257,18 @@ matches". Goes with the Jobs page.
   (`job_projection.py`), so the total would come out too low.
 - "Skill gap alert" is the top row where `have` is false. No such row, no card.
 
-**W4 · A company you follow posted a role.** Goes with the page frame.
+**W4 · A company you follow posted a role.** Goes with the page frame. *(Shipped 2026-12-24 in `services/followed_company_alerts.py` + `services/bell.py`.)*
 
-- Following exists (44 people do it), but nothing writes this bell row.
-- No migration. New kind `followed_company_roles`, written beside
-  `new_inventory.announce_for_user` on the same visit, off the read path. Count
-  live roles at each followed company with `ingested_at` after the person's
-  `last_match_run_at`.
-- One row per company, updated in place, never stacked. It obeys the "New
-  matches" switch and opens that company's page.
+- Following exists (44 people do it), and `services/followed_company_alerts.py`
+  now writes this bell row.
+- No migration. Kind `followed_company_roles`, written beside
+  `new_inventory.announce_for_user` on the same visit (`GET /jobs/matches`), off
+  the read path. Counts live roles (`listing_liveness.live_only`) at each
+  followed company with `ingested_at` after the person's `last_match_run_at`.
+- One row per company (`source_id = "company:<lower>"`), updated in place via
+  `idx_user_notifications_source`, never stacked. Obeys the "New matches" switch
+  (`bell.MATCH_KINDS`), opens `/companies/{slug}`, and resolves on search or
+  unfollow.
 
 **W5 · Score change.** "+4 this month". Build it last.
 

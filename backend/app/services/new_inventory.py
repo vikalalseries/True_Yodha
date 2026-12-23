@@ -21,6 +21,7 @@ from typing import Any
 
 from app.database import get_supabase_admin
 from app.repositories.notifications import NotificationsRepository
+from app.services import followed_company_alerts
 
 logger = logging.getLogger(__name__)
 
@@ -92,5 +93,6 @@ def resolve_for_user(user_id: str) -> None:
     try:
         admin = get_supabase_admin()
         NotificationsRepository(admin, admin).resolve_new_inventory(user_id)
+        followed_company_alerts.resolve_for_user(user_id, db=admin)
     except Exception as exc:  # noqa: BLE001
         logger.warning("new_inventory: resolve failed user=%s: %s", user_id, exc)

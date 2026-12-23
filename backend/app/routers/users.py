@@ -1,6 +1,6 @@
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from supabase import Client
@@ -28,7 +28,7 @@ from app.schemas import (
     UserSkillItem,
     UserSkillsByDomainResponse,
 )
-from app.services import followed_companies
+from app.services import followed_companies, followed_company_alerts
 from app.services import forward_pass, presence
 from app.services.matching import match_freshness
 from app.services import direction, skill_correction, targeting_write
@@ -298,6 +298,7 @@ def follow_company(
 @router.delete("/me/following/companies/{company_name}", status_code=status.HTTP_204_NO_CONTENT)
 def unfollow_company(
     company_name: str,
+    background_tasks: BackgroundTasks,
     principal: Principal = Depends(get_principal),
     users_repo: UsersRepository = Depends(get_token_users_repository),
 ) -> None:
@@ -305,6 +306,11 @@ def unfollow_company(
 
     followed_companies.unfollow_company(users_repo, principal.id, company_name)
     pile.invalidate(getattr(users_repo, "_db", None), principal.id, all_tracks=True)
+    background_tasks.add_task(
+        followed_company_alerts.resolve_for_user,
+        principal.id,
+        company_name=company_name,
+    )
 
 
 @router.get("/me/title-filter", response_model=TitleFilterResponse)

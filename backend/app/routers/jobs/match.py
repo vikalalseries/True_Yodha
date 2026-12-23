@@ -17,7 +17,13 @@ from app.schemas import (
     UserSkillDemandResponse,
 )
 from app.schemas.jobs import MatchBrainResult, MatchRetryResponse
-from app.services import background, jobs_workflow, new_inventory, progress_stream
+from app.services import (
+    background,
+    followed_company_alerts,
+    jobs_workflow,
+    new_inventory,
+    progress_stream,
+)
 from app.services.job_refresh import JobRefresh
 from app.services.concurrent_reads import run_concurrently
 from app.services.matching import match_freshness, on_demand, recommendations
@@ -143,6 +149,7 @@ def get_job_matches(
     # never waits on the inbox write, debounced inside the repo.
     if new_jobs_count > 0:
         background_tasks.add_task(new_inventory.announce_for_user, principal.id, new_jobs_count)
+        background_tasks.add_task(followed_company_alerts.announce_for_user, principal.id)
 
     # The two timestamps ride in the same wave member as the inventory count.
     # A fourth section would blow the fan-out budget; omitting the state is

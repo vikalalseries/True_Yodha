@@ -115,13 +115,60 @@ def test_a_running_state_shows_once_at_its_newest() -> None:
 
 
 def test_switching_off_new_matches_hides_them_and_their_count() -> None:
-    rows = [_row(1, "new_jobs"), _row(2, "fresh_matches"), _row(3, "human_check")]
+    rows = [
+        _row(1, "new_jobs"),
+        _row(2, "fresh_matches"),
+        _row(3, "followed_company_roles", action_url="/companies/Stripe"),
+        _row(4, "human_check"),
+    ]
     store = _Store(rows=rows, prefs=Prefs(new_matches=False))
 
     out = bell.read(store, USER, now=NOW)
 
     assert [e["kind"] for e in out["new"]] == ["human_check"]
     assert bell.unread(store, USER) == 1
+
+
+def test_followed_company_roles_keep_one_entry_per_company_and_open_company_page() -> None:
+    rows = [
+        _row(
+            1,
+            "followed_company_roles",
+            at="2026-12-23T10:00:00+00:00",
+            title="Stripe posted 3 new roles",
+            action_url="/companies/Stripe",
+        ),
+        _row(
+            2,
+            "followed_company_roles",
+            at="2026-12-23T09:00:00+00:00",
+            title="Ernst & Young posted 1 new role",
+            action_url="/companies/Ernst%20%26%20Young",
+        ),
+        _row(
+            3,
+            "followed_company_roles",
+            at="2026-12-22T09:00:00+00:00",
+            title="Fallback company alert",
+            read=True,
+        ),
+    ]
+    store = _Store(rows=rows)
+
+    out = bell.read(store, USER, now=NOW)
+
+    assert [e["title"] for e in out["new"]] == [
+        "Stripe posted 3 new roles",
+        "Ernst & Young posted 1 new role",
+        "Fallback company alert",
+    ]
+    assert [e["action_url"] for e in out["new"]] == [
+        "/companies/Stripe",
+        "/companies/Ernst%20%26%20Young",
+        "/companies",
+    ]
+    assert out["unread_count"] == 2
+    assert bell.unread(store, USER) == 2
 
 
 def test_in_progress_is_what_they_started_most_decisive_first() -> None:

@@ -32,7 +32,7 @@ from app.services.listing_liveness import is_live
 
 #: Kinds with no writer left. Their rows stay in the table; the bell never shows them.
 RETIRED_KINDS = frozenset({"collection_attention", "skill_review", "coins_returned"})
-MATCH_KINDS = frozenset({"new_jobs", "fresh_matches"})
+MATCH_KINDS = frozenset({"new_jobs", "fresh_matches", "followed_company_roles"})
 #: Kinds that describe one running state, not separate events: the newest row is
 #: the state, an older one is a number that is no longer true ("20,631 new roles").
 LATEST_ONLY_KINDS = frozenset({"new_jobs", "fresh_matches", "cv_analysis", "saved_jobs_unloaded"})
@@ -146,6 +146,8 @@ def _fallback_url(row: dict[str, Any]) -> str | None:
         return "/cv"
     if kind == "new_jobs":
         return "/market?search=1"
+    if kind == "followed_company_roles":
+        return "/companies"
     return None
 
 
