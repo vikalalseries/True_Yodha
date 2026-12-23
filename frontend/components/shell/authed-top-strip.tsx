@@ -12,6 +12,7 @@ import { MyroLogo } from "@/components/myro-logo"
 import { TopbarNav, NavContentCluster } from "@/components/nav/topbar-nav"
 import { CONTENT_NAV } from "@/lib/nav-items"
 import { NotificationBell } from "@/components/nav/notification-bell"
+import { MentorButton, MentorPanel } from "@/components/myro/mentor-panel"
 import { SettingsModal, type Tab as SettingsTab } from "@/components/settings-modal"
 import { MyrologyOptInPrompt } from "@/components/myrology-optin-prompt"
 import { ThemeControl } from "@/components/ui/theme-control"
@@ -21,7 +22,7 @@ import { BackgroundWorkStrip } from "@/components/shell/background-work-strip"
 import { useIsAndroidApp } from "@/lib/platform/use-android-app"
 import { FeedbackHub, openFeedbackHub, type FeedbackCategory } from "@/components/feedback"
 import { Skeleton } from "@/components/ui/skeleton"
-import { accountInitials } from "@/lib/account-initials"
+import { accountInitials, firstNameOf } from "@/lib/account-initials"
 import {
   MobileBottomNav,
   MobileTopBar,
@@ -121,6 +122,7 @@ export function AuthedTopStrip({ model, mountFeedbackHub = false }: AuthedTopStr
         <div className="tm-topbar-right">
           {/* The NEXT pill and the score left the bar (#73 One Home): the left
               rail of /market carries both, beside the feed they act on. */}
+          <MentorButton token={model.token} firstName={firstNameOf(fullName)} />
           {/* Fresh-match notifications (Backlog #36) */}
           <NotificationBell />
 
@@ -304,6 +306,7 @@ function AuthedPhoneChrome({ model }: { model: ShellModel }) {
       <MobileTopBar />
       <MobileBottomNav />
       <PracticeSheet />
+      <MentorPanel token={model.token} />
       {/* Public routes have no AppShell to host it (same reason the desktop
           standalone passes mountFeedbackHub). */}
       <FeedbackHub
@@ -326,5 +329,10 @@ export function AuthedTopStripStandalone() {
   // Same split AppShell makes, for the same reason — mirrored here so the
   // public bar cannot drift back to a desktop-only answer.
   if (!isDesktop) return <AuthedPhoneChrome model={model} />
-  return <AuthedTopStrip model={model} mountFeedbackHub />
+  return (
+    <>
+      <AuthedTopStrip model={model} mountFeedbackHub />
+      <MentorPanel token={model.token} />
+    </>
+  )
 }

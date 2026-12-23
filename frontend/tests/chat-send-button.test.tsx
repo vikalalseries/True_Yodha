@@ -1,5 +1,5 @@
 /**
- * Myro chat Send. Empty text disables it (a rule about the text); a running send
+ * Mentor Send. Empty text disables it (a rule about the text); a running send
  * does not (busy is not disabled): it shows the dots, keeps its name, and is
  * marked busy.
  */
@@ -8,7 +8,7 @@ import test from "node:test"
 
 import { renderToStaticMarkup } from "react-dom/server"
 
-import { ChatSendButton } from "../components/myro/myro-chat"
+import { ChatSendButton } from "../components/myro/chat-send-button"
 
 const render = (hasText: boolean, pending: boolean) =>
   renderToStaticMarkup(<ChatSendButton hasText={hasText} pending={pending} onSend={() => {}} />)

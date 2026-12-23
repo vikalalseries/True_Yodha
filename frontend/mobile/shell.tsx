@@ -16,6 +16,10 @@ import { SettingsModal, type Tab as SettingsTab } from "@/components/settings-mo
 import { MyroLogo } from "@/components/myro-logo"
 import { NotificationBell } from "@/components/nav/notification-bell"
 import { BackgroundWorkStrip } from "@/components/shell/background-work-strip"
+import { MyroMark } from "@/components/myro-mark"
+import { firstNameOf } from "@/lib/account-initials"
+import { mentorConfigured } from "@/lib/mentor"
+import { useMentorStore } from "@/store/mentorStore"
 import { jobs as jobsApi } from "@/lib/api"
 import { dataKeys } from "@/lib/domain-data"
 import { useAuth } from "@/lib/hooks/use-auth"
@@ -222,14 +226,42 @@ export function MobileTopBar() {
   )
 }
 
+/** Mentor's tab. It opens over the page you are on, so it is a button, not a link. */
+function MentorTab() {
+  const { token } = useAuth()
+  const { profile } = useShellModel()
+  const open = useMentorStore((s) => s.open)
+  const toggle = useMentorStore((s) => s.toggle)
+  if (!mentorConfigured || !token) return null
+  return (
+    <button
+      type="button"
+      className="mm-press"
+      aria-expanded={open}
+      aria-controls="myro-mentor"
+      onClick={() => toggle(token, firstNameOf(profile?.full_name))}
+      style={{
+        flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
+        gap: 3, border: 0, background: "none", cursor: "pointer", minHeight: 44,
+        color: open ? "var(--mm-accent)" : "var(--mm-dim)",
+      }}
+    >
+      <MyroMark size={22} aria-hidden />
+      <span style={{ fontSize: "var(--tm-fs-caption)", fontWeight: 600, letterSpacing: "0.01em" }}>Mentor</span>
+    </button>
+  )
+}
+
 /**
- * MobileBottomNav — the fixed tab bar (Jobs · CV · Preparation).
+ * MobileBottomNav — the fixed tab bar (Jobs · CV · Preparation · Mentor).
  * Handoff: active = accent colour only, no pill; labels are sentence-case.
  * Replaces the old progressive-disclosure nav (full IA swap, mobile only).
  */
 export function MobileBottomNav() {
   const pathname = usePathname()
   const badges = useTabBadges()
+  const mentorOpen = useMentorStore((s) => s.open)
+  const closeMentor = useMentorStore((s) => s.close)
   return (
     <nav
       className="tm-mobile-bottomnav mm-root"
@@ -244,12 +276,14 @@ export function MobileBottomNav() {
       }}
     >
       {TABS.map(tab => {
-        const active = tab.match(pathname)
+        // Mentor covers the page, so while it is open it is the active tab.
+        const active = !mentorOpen && tab.match(pathname)
         const color = active ? "var(--mm-accent)" : "var(--mm-dim)"
         return (
           <Link
             key={tab.key}
             href={tab.href}
+            onClick={closeMentor}
             className="mm-press"
             // Colour alone carries the active tab, which is invisible to a
             // screen reader and to anyone who cannot separate accent from dim.
@@ -267,6 +301,7 @@ export function MobileBottomNav() {
           </Link>
         )
       })}
+      <MentorTab />
     </nav>
   )
 }

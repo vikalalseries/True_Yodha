@@ -355,26 +355,6 @@ export interface CompanyJobsResponse {
   has_next: boolean
 }
 
-/** MYRO_MENTOR's seam. One endpoint, one voice, four surfaces — `surface`
- *  selects the task framing and which proposals are possible, never the
- *  personality. `proposed_diff` is null on every surface without an accept path,
- *  so a caller never has to guess whether a proposal is actionable. */
-export type MentorSurface = "cv" | "skills" | "job_intent" | "prep"
-
-export interface MentorConverseResponse {
-  reply: string
-  proposed_diff: IntentFilterDiff | null
-}
-
-export const mentor = {
-  converse: (token: string, surface: MentorSurface, messages: IntentChatMessage[]) =>
-    request<MentorConverseResponse>("/mentor/converse", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ surface, messages }),
-    }),
-}
-
 /** The pre-flight order. ONE record behind two surfaces — the gate and the
  *  market bottom-sheet — so a change applied from the market is in the gate's
  *  brief without a reload. Both callers use `preflightKeys.order()`.
@@ -4274,27 +4254,6 @@ export interface JobFitItem {
 }
 export interface JobFitBatchResponse {
   fits: JobFitItem[]
-}
-
-export interface IntentChatMessage {
-  role: "user" | "assistant"
-  content: string
-}
-
-export interface IntentFilterDiff {
-  add_roles: string[]
-  remove_roles: string[]
-  locations: string[]
-  seniority: string | null
-  work_mode: string | null
-  salary: string | null
-  /** The three Career-Ops inputs the Myro Search pre-flight exposes. The
-   *  concierge proposes them so a conversation can fill every row the run
-   *  actually uses — the pre-flight applies them to its DRAFT and persists only
-   *  on Run/Save. */
-  deal_breakers: string[]
-  career_goal: string | null
-  superpower: string | null
 }
 
 export interface RoleDoorJob {

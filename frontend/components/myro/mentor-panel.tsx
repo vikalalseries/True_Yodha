@@ -1,0 +1,238 @@
+"use client"
+
+/**
+ * Myro Mentor on screen: the button in the top bar, and the panel it opens.
+ *
+ * One panel for the whole app, mounted once per shell. On a desktop it floats at
+ * the bottom right and the page stays usable beside it; on a phone it fills the
+ * space between the two bars. The conversation is `store/mentorStore`.
+ */
+import * as React from "react"
+import { createPortal } from "react-dom"
+import Link from "next/link"
+import { useMutation } from "@tanstack/react-query"
+import { X } from "lucide-react"
+
+import { ChatSendButton } from "@/components/myro/chat-send-button"
+import { SayPad } from "@/components/myro/say-pad"
+import { MyroLogo } from "@/components/myro-logo"
+import { MyroMark } from "@/components/myro-mark"
+import { Button } from "@/components/ui/button"
+import { formatDate } from "@/lib/format"
+import { mentor, mentorConfigured, type MentorCard, type MentorMark, type MentorReview, type MentorVerdict } from "@/lib/mentor"
+import { refresh, useMentorStore, type MentorEntry } from "@/store/mentorStore"
+import "./mentor-panel.css"
+
+const PANEL_ID = "myro-mentor"
+const STARTERS = ["Which job am I closest to?", "What should I fix first?", "What does Myro cost?"]
+const MARKS: [MentorMark, string][] = [
+  ["answers_it", "Answers it"],
+  ["your_part", "Your part"],
+  ["specific", "Specific"],
+  ["result", "Result"],
+]
+const VERDICT: Record<MentorVerdict, string> = { ready: "Ready", close: "Close", weak: "Not yet" }
+
+/** The desktop top bar's door. The phone's is a tab in `mobile/shell`. */
+export function MentorButton({ token, firstName }: { token: string | null; firstName: string | null }) {
+  const open = useMentorStore((s) => s.open)
+  const toggle = useMentorStore((s) => s.toggle)
+  if (!mentorConfigured || !token) return null
+  return (
+    <Button
+      variant="neutral"
+      size="sm"
+      aria-expanded={open}
+      aria-controls={PANEL_ID}
+      onClick={() => toggle(token, firstName)}
+    >
+      <MyroMark size={15} aria-hidden />
+      Myro Mentor
+    </Button>
+  )
+}
+
+export function MentorPanel({ token }: { token: string | null }) {
+  const open = useMentorStore((s) => s.open)
+  if (!mentorConfigured || !token || !open) return null
+  // Out of the shell: its enter animation and the page's own layers would clip a fixed child.
+  return createPortal(<Panel token={token} />, document.body)
+}
+
+function Panel({ token }: { token: string }) {
+  const { entries, doing, answering, draft, setDraft, close, send, pickUp } = useMentorStore()
+  const thread = React.useRef<HTMLDivElement>(null)
+  const box = React.useRef<HTMLTextAreaElement>(null)
+
+  React.useEffect(() => {
+    const box = thread.current
+    // To the start of the newest thing said: a long review opens on its verdict, not its last line.
+    const newest = box?.querySelector<HTMLElement>(".mentor-said:not(:has(~ .mentor-said))")
+    if (box && newest) box.scrollTo({ top: newest.offsetTop - box.offsetTop - 14 })
+  }, [entries.length, doing])
+
+  // A keyboard that covers the panel on open would hide the question, so phones wait for a tap.
+  React.useEffect(() => {
+    if (answering || window.matchMedia("(min-width: 769px)").matches) box.current?.focus()
+  }, [answering])
+
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close() }
+    document.addEventListener("keydown", onKey)
+    return () => document.removeEventListener("keydown", onKey)
+  }, [close])
+
+  const fresh = !entries.some((e) => (e.kind === "said" && e.who === "me") || e.kind === "review")
+
+  return (
+    <aside id={PANEL_ID} className="mentor" role="dialog" aria-label="Myro Mentor">
+      <header className="mentor-head">
+        <MyroLogo size={28} decorative />
+        <div>
+          <b>Myro Mentor</b>
+          <span>Reads your CV and your jobs</span>
+        </div>
+        <Button variant="neutral" size="icon-sm" aria-label="Close Mentor" onClick={close}>
+          <X aria-hidden strokeWidth={1.5} />
+        </Button>
+      </header>
+
+      <div className="mentor-thread" ref={thread} aria-live="polite">
+        {entries.map((entry) => <Entry key={entry.id} entry={entry} token={token} />)}
+        {doing ? (
+          <p className="mentor-doing">
+            <span aria-hidden><i /><i /><i /></span>
+            {doing}
+          </p>
+        ) : null}
+      </div>
+
+      {fresh && !answering ? (
+        <div className="mentor-starters">
+          {STARTERS.map((q) => (
+            <Button key={q} variant="neutral" size="sm" disabled={doing !== null} onClick={() => void send(token, q)}>{q}</Button>
+          ))}
+        </div>
+      ) : null}
+
+      <form className="mentor-say" onSubmit={(e) => { e.preventDefault(); void send(token, draft) }}>
+        {answering ? (
+          <p className="mentor-answering">
+            Your answer
+            <Button type="button" variant="inline" onClick={() => pickUp(null)}>Cancel</Button>
+          </p>
+        ) : null}
+        <SayPad
+          ref={box}
+          size="compact"
+          value={draft}
+          onChange={setDraft}
+          onSubmit={() => void send(token, draft)}
+          maxLength={4000}
+          placeholder={answering ? "Answer as you would say it" : "Ask about a job, your CV, your prep"}
+          aria-label={answering ? "Your answer" : "Ask Myro Mentor"}
+        />
+        <ChatSendButton hasText={!!draft.trim()} pending={doing !== null} onSend={() => void send(token, draft)} />
+      </form>
+    </aside>
+  )
+}
+
+function Entry({ entry, token }: { entry: MentorEntry; token: string }) {
+  const answering = useMentorStore((s) => s.answering)
+  const pickUp = useMentorStore((s) => s.pickUp)
+
+  if (entry.kind === "said") {
+    return (
+      <>
+        <p className="mentor-said" data-who={entry.who} role={entry.failed ? "alert" : undefined}>{entry.text}</p>
+        {entry.cards?.length || entry.retry ? (
+          <div className="mentor-cards">
+            {entry.cards?.map((card) => <Card key={card.title} card={card} token={token} />)}
+            {entry.retry ? <Button variant="neutral" size="sm" onClick={entry.retry}>Try again</Button> : null}
+          </div>
+        ) : null}
+      </>
+    )
+  }
+  if (entry.kind === "question") {
+    return (
+      <>
+        <div className="mentor-said" data-who="mentor">
+          <b>Today&rsquo;s question</b>
+          <p>{entry.question.text}</p>
+          {entry.lastFix ? <p className="mentor-note">Last time: {entry.lastFix}</p> : null}
+        </div>
+        {answering?.id === entry.question.id ? null : (
+          <div className="mentor-cards">
+            <Button variant="outline" size="sm" onClick={() => pickUp(entry.question)}>Answer</Button>
+          </div>
+        )}
+      </>
+    )
+  }
+  return (
+    <>
+      <Review review={entry.review} />
+      <div className="mentor-cards">
+        {entry.review.verdict === "weak"
+          ? <Button variant="outline" size="sm" onClick={() => pickUp(entry.question)}>Answer again</Button>
+          : null}
+        {entry.review.cards.map((card) => <Card key={card.title} card={card} token={token} />)}
+        <Card card={{ kind: "practise", title: "Another question" }} token={token} />
+      </div>
+    </>
+  )
+}
+
+function Review({ review }: { review: MentorReview }) {
+  return (
+    <div className="mentor-said mentor-review" data-who="mentor">
+      <p className="mentor-verdict">
+        <b data-verdict={review.verdict}>{VERDICT[review.verdict]}</b>
+        <span className="mentor-note">Back {formatDate(review.next_due, "weekday")}</span>
+      </p>
+      <ul className="mentor-marks">
+        {MARKS.map(([key, name]) => (
+          <li key={key} aria-label={`${name}: ${review.marks[key]} of 2`}>
+            <span aria-hidden>
+              <i data-on={review.marks[key] > 0} />
+              <i data-on={review.marks[key] > 1} />
+            </span>
+            {name}
+          </li>
+        ))}
+      </ul>
+      {review.good ? <p>{review.good}</p> : null}
+      <p><b>Fix:</b> {review.fix}</p>
+      {review.better ? <p className="mentor-better">{review.better}</p> : null}
+    </div>
+  )
+}
+
+function Card({ card, token }: { card: MentorCard; token: string }) {
+  const nextQuestion = useMentorStore((s) => s.nextQuestion)
+  const close = useMentorStore((s) => s.close)
+  const tap = useMutation({ mutationFn: () => mentor.tap(token, card), onSuccess: () => refresh(card.kind) })
+
+  if (card.kind === "practise") {
+    return <Button variant="neutral" size="sm" onClick={() => void nextQuestion(token, true)}>{card.title}</Button>
+  }
+  if (card.kind === "open") {
+    // On a phone the panel covers the page it opens, so it steps aside.
+    const leave = () => { if (window.matchMedia("(max-width: 768px)").matches) close() }
+    return (
+      <Button variant="neutral" size="sm" nativeButton={false} onClick={leave} render={<Link href={card.href} />}>
+        {card.title}
+      </Button>
+    )
+  }
+  return (
+    <>
+      <Button variant="neutral" size="sm" title={card.title} loading={tap.isPending} disabled={tap.isSuccess} onClick={() => tap.mutate()}>
+        <span className="mentor-card-title">{tap.data ?? card.title}</span>
+      </Button>
+      {tap.isError ? <p role="alert" className="mentor-error">{tap.error.message}</p> : null}
+    </>
+  )
+}

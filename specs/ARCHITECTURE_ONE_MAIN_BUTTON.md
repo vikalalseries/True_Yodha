@@ -51,7 +51,7 @@ replaces `jobApplyGuidance`. Both room types and both screen sizes read it.
 
 ### Header, left to right
 
-Company mark · role title and company line · stage dropdown · Mentor · **main button**
+Company mark · role title and company line · stage dropdown · **main button**
 
 - It runs the full width of the page, above the rooms list, so the main button
   sits at the same point as on CV.
@@ -137,9 +137,9 @@ starts that drill, whether or not the drill exists yet.
 
 1. Slice A, then slice B. Neither touches PR 392's files, and both work in
    today's page frame.
-2. Mentor's `MA3` after slice A: both edit the Preparation header. Its trigger
-   takes the quiet place left of the main button, never the far right. Its phone
-   sheet covers the new bar.
+2. Mentor is built (Core, 2026-12-24): a button in the top bar and a phone tab,
+   on every page. The Preparation header needs no Mentor button. Its phone panel
+   covers the new bar.
 3. Then the rest of the preview: the page frame (left menu, top search, sidebar,
    phone tabs) in one PR, then one PR per page. Section 7 is the checklist and
    section 8 says what each piece reads.

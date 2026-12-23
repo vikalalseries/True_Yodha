@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation"
 import { XpExplainerModal } from "@/components/xp/xp-explainer-modal"
 import { AuthedTopStrip } from "@/components/shell/authed-top-strip"
 import { FeedbackHub } from "@/components/feedback"
+import { MentorPanel } from "@/components/myro/mentor-panel"
 import { AuthRouteSkeleton } from "@/components/loading/auth-route-skeleton"
 import { skeletonForPath } from "@/components/loading/page-skeletons"
 import { isJobsEntry } from "@/lib/platform/cold-open"
@@ -92,6 +93,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Practice sheet (top-bar bolt) — mobile-only, gated on open state. */}
       {!isDesktop && <PracticeSheet />}
+
+      <MentorPanel token={m.token} />
 
       <XpExplainerModal open={m.xpModalOpen} onClose={() => m.setXPModalOpen(false)} balance={m.xpBalance} />
 

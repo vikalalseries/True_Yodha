@@ -30,10 +30,10 @@ test("one builder names the room, the step and the skill", () => {
 const COMMENT_LINE = /^[^:]+:\d+:\s*(\*|\/\/|\/\*|\{\/\*)/
 
 // The API clients name server endpoints, not app links: `lib/api.ts` calls the
-// backend and `lib/coach.ts` the coach service (its `/practice` marks an answer).
+// backend and `lib/mentor.ts` the Mentor service (its `/practice` marks an answer).
 test("no link in the app points at /practice or /skills any more", () => {
   const hits = execSync(
-    `git grep -nE "[\\"'\\\`(]/(practice|skills)([?\\"'\\\`)/]|$)" -- app components lib mobile ':!lib/api.ts' ':!lib/coach.ts' || true`,
+    `git grep -nE "[\\"'\\\`(]/(practice|skills)([?\\"'\\\`)/]|$)" -- app components lib mobile ':!lib/api.ts' ':!lib/mentor.ts' || true`,
     { encoding: "utf8" },
   )
     .split("\n")

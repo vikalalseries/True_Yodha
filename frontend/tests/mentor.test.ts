@@ -1,0 +1,89 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+
+import { ApiError } from "../lib/api-error"
+import { jobInView, mentor, mentorConfigured } from "../lib/mentor"
+import { publicApiConnectOrigins } from "../lib/public-api"
+import { asMessages, type MentorEntry } from "../store/mentorStore"
+
+const URL = "https://mentor.example"
+
+function answering(status: number, body: string) {
+  const asked: { url: string; init: RequestInit }[] = []
+  return {
+    asked,
+    io: {
+      url: URL,
+      fetch: async (url: string, init: RequestInit) => {
+        asked.push({ url, init })
+        return new Response(body, { status })
+      },
+    },
+  }
+}
+
+test("with no address there is no Mentor", () => {
+  assert.equal(mentorConfigured, false)
+})
+
+test("the reply comes after what it looked up, even when a line arrives in two pieces", async () => {
+  const lines = ['{"doing": "Opening your prep"}\n{"rep', 'ly": "Start with Deloitte.", "cards": []}\n']
+  const body = new ReadableStream<Uint8Array>({
+    start(stream) {
+      for (const piece of lines) stream.enqueue(new TextEncoder().encode(piece))
+      stream.close()
+    },
+  })
+  const doing: string[] = []
+  const io = { url: URL, fetch: async () => new Response(body) }
+  const got = await mentor.ask("t", [{ role: "user", content: "Hi" }], null, (d) => doing.push(d), io)
+  assert.deepEqual(doing, ["Opening your prep"])
+  assert.deepEqual(got, { reply: "Start with Deloitte.", cards: [] })
+})
+
+test("a reply that breaks off is an error, never an empty answer", async () => {
+  const { io } = answering(200, '{"doing": "Opening your prep"}\n')
+  await assert.rejects(mentor.ask("t", [], null, () => {}, io), /stopped halfway/)
+})
+
+test("Mentor's own words reach the person", async () => {
+  const { io, asked } = answering(422, '{"detail": "Say a little more: at least 15 words."}')
+  await assert.rejects(mentor.mark("t", "q1", "I did it", io), (err: unknown) =>
+    err instanceof ApiError && err.status === 422 && /at least 15 words/.test(err.message))
+  assert.equal(asked[0]?.url, `${URL}/practice`)
+})
+
+test("the job on screen comes from the address", () => {
+  const at = (pathname: string, search = "") => jobInView({ pathname, search })
+  assert.equal(at("/preparations/8222299"), "8222299")
+  assert.equal(at("/preparations/role"), null)
+  assert.equal(at("/cv", "?jobId=P-1"), "P-1")
+  assert.equal(at("/market", "?jobId=R%2F2"), "R/2")
+  assert.equal(at("/newsletter", "?jobId=P-1"), null)
+  assert.equal(at("/market"), null)
+})
+
+test("Mentor reads back what was said and marked, and not its own failures", () => {
+  const question = { id: "q", text: "Tell me about a time." }
+  const review = {
+    marks: { answers_it: 1, your_part: 0, specific: 0, result: 0 }, verdict: "weak", good: "",
+    fix: "Say what changed.", better: "", next_due: "2026-12-25", moved_room: false, cards: [],
+  } as const
+  const entries: MentorEntry[] = [
+    { id: 1, kind: "question", question, lastFix: null },
+    { id: 2, kind: "said", who: "me", text: "I did it." },
+    { id: 3, kind: "said", who: "mentor", text: "Myro is busy.", failed: true },
+    { id: 4, kind: "review", review: { ...review, cards: [] }, question, answer: "I did it." },
+  ]
+  assert.deepEqual(asMessages(entries), [
+    { role: "assistant", content: "Tell me about a time." },
+    { role: "user", content: "I did it." },
+    { role: "assistant", content: "Marked weak. Say what changed." },
+  ])
+})
+
+test("the page may only reach Mentor when it has an address", () => {
+  const api = "https://api.himyro.com"
+  assert.deepEqual(publicApiConnectOrigins({ NEXT_PUBLIC_API_URL: api }), [api])
+  assert.deepEqual(publicApiConnectOrigins({ NEXT_PUBLIC_API_URL: api, NEXT_PUBLIC_MENTOR_URL: URL }), [api, URL])
+})

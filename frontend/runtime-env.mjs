@@ -10,8 +10,8 @@ const OPTIONAL_PRODUCTION_DEPLOYMENT_ENV = [
 
 const OPTIONAL_FALLBACK_ENV = [
   "API_INTERNAL_URL",
-  // The career agent. Unset, Preparation has no coach and asks nobody for one.
-  "NEXT_PUBLIC_COACH_URL",
+  // Myro Mentor, the career agent. Unset, the app draws no way into it.
+  "NEXT_PUBLIC_MENTOR_URL",
 ]
 
 export function validateProductionEnv(env) {
@@ -54,7 +54,7 @@ export function validateProductionEnv(env) {
     "NEXT_PUBLIC_API_BASE_URL",
     "NEXT_PUBLIC_API_URL",
     "NEXT_PUBLIC_SITE_URL",
-    "NEXT_PUBLIC_COACH_URL",
+    "NEXT_PUBLIC_MENTOR_URL",
     "API_INTERNAL_URL",
   ]
   for (const name of urlNames) {

@@ -26,14 +26,14 @@ export function publicApiHost(env: EnvLike = process.env): string {
 }
 
 /** Every FastAPI origin the browser may need: ours, and the career agent's
- *  (`lib/coach.ts`). CSP and fetches share this list. */
+ *  (`lib/mentor.ts`). CSP and fetches share this list. */
 export function publicApiConnectOrigins(env: EnvLike = process.env): string[] {
   const seen = new Set<string>()
   const origins: string[] = []
   for (const value of [
     env.NEXT_PUBLIC_API_BASE_URL,
     env.NEXT_PUBLIC_API_URL,
-    env.NEXT_PUBLIC_COACH_URL,
+    env.NEXT_PUBLIC_MENTOR_URL,
   ]) {
     const trimmed = value?.trim()
     if (!trimmed || seen.has(trimmed)) continue
