@@ -1,43 +1,10 @@
 "use client"
 
-import { useEffect, useRef } from "react"
 import Link from "next/link"
 import { SignupForm } from "@/components/auth/signup-form"
-import { formatCount } from "@/lib/format"
+import { MarketStats } from "./market-stats"
 
-/** Animated count-up for the live-intel stat numbers. */
-function useCountUp(active: boolean) {
-  const rootRef = useRef<HTMLDivElement | null>(null)
-  useEffect(() => {
-    if (!active || !rootRef.current) return
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    const nums = rootRef.current.querySelectorAll<HTMLElement>(".es-stat-num[data-target]")
-    const fmt = formatCount
-    const frames: number[] = []
-    nums.forEach((el) => {
-      const target = parseInt(el.dataset.target ?? "0", 10)
-      if (reduce) { el.textContent = fmt(target); return }
-      const dur = 1200, start = performance.now()
-      const tick = (now: number) => {
-        const t = Math.min(1, (now - start) / dur)
-        const e = 1 - Math.pow(1 - t, 5)
-        el.textContent = fmt(Math.round(target * e))
-        if (t < 1) frames.push(requestAnimationFrame(tick))
-      }
-      frames.push(requestAnimationFrame(tick))
-    })
-    const ts = rootRef.current.querySelector<HTMLElement>("[data-intel-ts]")
-    if (ts) {
-      const d = new Date()
-      ts.textContent = `UPDATED ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")} UTC`
-    }
-    return () => frames.forEach(cancelAnimationFrame)
-  }, [active])
-  return rootRef
-}
-
-export function OperatorPane({ active }: { active: boolean }) {
-  const statsRef = useCountUp(active)
+export function OperatorPane() {
   return (
     <>
       <section className="es-left es-mode-fade" aria-label="Why Myro for operators">
@@ -95,31 +62,7 @@ export function OperatorPane({ active }: { active: boolean }) {
           </div>
         </div>
 
-        <div className="es-intel-card" ref={statsRef}>
-          <div className="es-intel-head">
-            <div className="es-intel-head-label">
-              <span className="es-live-dot" aria-hidden="true" /> What&apos;s hiring right now
-            </div>
-            <div className="es-intel-head-ts" data-intel-ts>UPDATED 00:00 UTC</div>
-          </div>
-          <div className="es-intel-stats">
-            <div className="es-stat">
-              <div className="es-stat-num" data-target="48217">0</div>
-              <div className="es-stat-label">Live jobs</div>
-              <div className="es-stat-delta">↑ 1,204 / 24h</div>
-            </div>
-            <div className="es-stat">
-              <div className="es-stat-num" data-target="12463">0</div>
-              <div className="es-stat-label">Companies</div>
-              <div className="es-stat-delta">↑ 38 / 24h</div>
-            </div>
-            <div className="es-stat">
-              <div className="es-stat-num" data-target="38">0</div>
-              <div className="es-stat-label">Industries</div>
-              <div className="es-stat-delta es-flat">— stable</div>
-            </div>
-          </div>
-        </div>
+        <MarketStats />
 
         <div className="es-trust">
           <div className="es-trust-label">As covered in</div>

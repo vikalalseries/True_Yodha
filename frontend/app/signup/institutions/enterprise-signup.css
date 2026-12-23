@@ -224,8 +224,6 @@
 .es-stat { display: flex; flex-direction: column; gap: 4px; }
 .es-stat-num { font-family: var(--tm-font-mono); font-size: var(--tm-fs-display); font-weight: 600; color: var(--tm-text); line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .es-stat-label { font-family: var(--tm-font-mono); font-size: var(--tm-fs-caption); letter-spacing: 0.1em; text-transform: uppercase; color: var(--tm-text-muted); font-weight: 500; }
-.es-stat-delta { font-family: var(--tm-font-mono); font-size: var(--tm-fs-caption); color: var(--tm-success); font-weight: 600; font-variant-numeric: tabular-nums; }
-.es-stat-delta.es-flat { color: var(--tm-text-faint); }
 
 /* ─── cohort distribution (institutions) ───────────── */
 .es-cohort-card {
