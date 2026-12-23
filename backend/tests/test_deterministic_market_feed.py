@@ -313,3 +313,56 @@ def test_profile_read_and_target_refresh_never_auto_enqueue_llm_match_runs(monke
     asyncio.run(onboarding_service.refresh_target_result({"user_id": "u1", "score_fresh": True}, False))
     assert "initial_match" not in enqueued_types
     assert built_piles == ["u1"]
+
+
+def test_deterministic_feed_bars_out_of_city_and_off_direction_followed_roles() -> None:
+    """Out-of-city jobs (e.g. Hyderabad/Ahmedabad for Mumbai/Bengaluru) and completely
+    off-direction followed roles (e.g. Legal Counsel) must never leak onto `/market`."""
+    profile = {
+        "target_roles": ["Business Strategy", "Brand Management"],
+        "target_role_titles": ["Sales Strategy Manager", "Brand Manager"],
+        "target_seniority": "mid",
+        "years_experience": 4.2,
+        "target_locations": ["Mumbai", "Bengaluru"],
+        "target_location_countries": ["India"],
+    }
+    followed = [
+        _live_job(
+            "pg-brand-mum",
+            title="Brand Manager",
+            company="Procter & Gamble",
+            role_family="Brand Management",
+            skills=["Marketing"],
+            city="Mumbai",
+            min_years=2,
+        ),
+        _live_job(
+            "pg-swe-hyd",
+            title="Full Stack Developer Software Engineer",
+            company="Procter & Gamble",
+            role_family="Software Development",
+            skills=["React"],
+            city="Hyderabad",
+            min_years=2,
+        ),
+        _live_job(
+            "pg-legal-mum",
+            title="Legal Counsel",
+            company="Procter & Gamble",
+            role_family="Corporate Law",
+            skills=["Litigation"],
+            city="Mumbai",
+            min_years=3,
+        ),
+    ]
+    rows = deterministic_feed.select_three_tier_rows(
+        followed_jobs=followed,
+        pile_jobs=[],
+        mnc_jobs=[],
+        profile=profile,
+        user_skill_keys={"marketing", "strategy"},
+        pile_rank_by_id={},
+        exclude_job_ids=set(),
+        include_non_followed=True,
+    )
+    assert [r["job_id"] for r in rows] == ["pg-brand-mum"]

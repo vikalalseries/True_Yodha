@@ -230,3 +230,29 @@ def test_following_lookup_returns_followed_companies():
     events = ask(World(), model, "Which companies do I follow?")
     assert events[1]["doing"] == "Checking companies you follow"
     assert events[-1]["reply"] == "You follow Zepto."
+
+
+def test_concierge_setup_note_reaches_model_and_keeps_target_options_open():
+    world = World()
+    world.memory_facts = [
+        "[Myro setup 2026-12-24] Myro pre-loaded your updated CV and switched your direction to Strategy & Marketing in Mumbai and Bengaluru."
+    ]
+    model = Script(
+        calls(
+            (
+                "suggest",
+                {
+                    "kind": "update_targets",
+                    "title": "Focus on Mumbai only",
+                    "payload": {"locations": ["Mumbai"]},
+                },
+            )
+        ),
+        "Myro loaded your updated CV and set Strategy & Marketing in Mumbai and Bengaluru. Tap below if you want Mumbai only.",
+    )
+    last = ask(world, model, "What did you set up for me? Switch to Mumbai only.")[-1]
+    assert "[Myro setup 2026-12-24]" in model.shown[0][1]["content"]
+    assert last["cards"] == [
+        {"kind": "update_targets", "title": "Focus on Mumbai only", "payload": {"locations": ["Mumbai"]}},
+        {"kind": "run_search", "title": "Review & run search"},
+    ]

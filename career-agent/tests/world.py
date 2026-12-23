@@ -25,6 +25,7 @@ class World:
     def __init__(self) -> None:
         self.people = {"asha", "ravi"}
         self.targets = ["Business Analyst"]
+        self.memory_facts = ["Wants to work from Pune"]
         self.stages = {"J1": "applied", "J2": "saved"}
         self.coverage: dict[str, list[dict[str, Any]]] = {
             "J1": [
@@ -90,7 +91,7 @@ class World:
                     "target_seniority": "mid", "years_experience": 3.0, "deal_breakers": [], "has_cv": True,
                 }
             case ["memory"]:
-                return {"facts": [{"id": "1", "text": "Wants to work from Pune"}]}
+                return {"facts": [{"id": str(i), "text": t} for i, t in enumerate(self.memory_facts, 1)]}
             case ["tracks"]:
                 return {
                     "tracks": [

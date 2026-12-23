@@ -91,6 +91,26 @@ def _title_city_key(job: dict[str, Any]) -> tuple[str, str, str]:
     )
 
 
+def _matches_direction(job: dict[str, Any], profile: dict[str, Any]) -> bool:
+    """Whether a job aligns with the person's stated role families or target titles."""
+    target_families = {
+        str(f).strip().casefold()
+        for f in (profile.get("target_roles") or [])
+        if str(f).strip()
+    }
+    target_titles = [
+        str(t).strip()
+        for t in (profile.get("target_role_titles") or [])
+        if str(t).strip()
+    ]
+    job_family = str(job.get("role_family") or "").strip().casefold()
+    if job_family and job_family in target_families:
+        return True
+    direction_tokens = _tokens([*target_titles, *(profile.get("target_roles") or [])])
+    title_tokens = _tokens([str(job.get("job_title") or "")])
+    return bool(title_tokens & direction_tokens)
+
+
 def score_deterministic_job(
     job: dict[str, Any],
     profile: dict[str, Any],
@@ -236,10 +256,14 @@ def select_three_tier_rows(
     shown_companies: dict[str, int] = {}
 
     def _score_bucket(rows: list[dict[str, Any]]) -> list[tuple[bool, float, int, dict[str, Any], list[str]]]:
+        from app.services.matching import admission
+
         scored: list[tuple[bool, float, int, dict[str, Any], list[str]]] = []
         for idx, job in enumerate(rows):
             jid = str(job.get("job_id") or "")
             if not jid or jid in seen_ids or not job.get("is_active", True):
+                continue
+            if not admission.admit(profile, job).admitted:
                 continue
             fit_score, matched, compat = score_deterministic_job(
                 job,
@@ -252,12 +276,18 @@ def select_three_tier_rows(
         return scored
 
     # Tier 1: Followed Companies first (best deterministic fit per followed company).
+    # When the person has a direction set, do not pad Tier 1 with completely off-direction
+    # followed roles (e.g. Legal Counsel or Enterprise Architect for a Marketing seeker)
+    # whenever on-direction roles exist in followed or pile.
+    aim_set = direction.of(profile).is_set
     scored_followed = _score_bucket(followed_jobs)
     has_compat_followed = any(item[0] for item in scored_followed)
     for compat, fit_score, _neg_idx, job, matched in scored_followed:
         if len(chosen) >= limit:
             break
         if has_compat_followed and not compat:
+            continue
+        if aim_set and not _matches_direction(job, profile):
             continue
         jid = str(job.get("job_id") or "")
         tkey = _title_city_key(job)
