@@ -43,6 +43,7 @@ a key by hand during an incident.
 from __future__ import annotations
 
 import json
+import math
 import hashlib
 import logging
 import time
@@ -188,7 +189,7 @@ def _read(key: str) -> tuple[float, Any] | None:
         return None
 
 
-def _write(key: str, data: Any, *, ttl_seconds: int, stale_seconds: int) -> float:
+def _write(key: str, data: Any, *, ttl_seconds: float, stale_seconds: float) -> float:
     computed_at = time.time()
     conn = _redis()
     if conn is None:
@@ -198,11 +199,16 @@ def _write(key: str, data: Any, *, ttl_seconds: int, stale_seconds: int) -> floa
         conn.set(
             f"sc:{key}",
             json.dumps({"computed_at": computed_at, "data": data}),
-            ex=ttl_seconds + stale_seconds,
+            # Redis takes whole seconds and redis-py refuses a float
+            # (`DataError: ex must be datetime.timedelta or int`). The feed
+            # state's 60.0 + 300.0 never reached Redis, so every reader
+            # recomputed it. Rounded up: an entry may outlive its window by
+            # under a second, never expire inside it.
+            ex=math.ceil(ttl_seconds + stale_seconds),
         )
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001 — a cache write must never fail its reader
+        # The answer is still returned to this caller; the next one recomputes.
         logger.warning("metric shared_cache.write_failed key=%s exc=%s", key, exc.__class__.__name__)
-        _LOCAL_CACHE[key] = (computed_at, data)  # at least serve this process
     return computed_at
 
 
@@ -238,7 +244,7 @@ def invalidate_prefix(prefix: str) -> None:
 
 
 def _refresh_now(
-    key: str, compute: Callable[[], T], *, ttl_seconds: int, stale_seconds: int
+    key: str, compute: Callable[[], T], *, ttl_seconds: float, stale_seconds: float
 ) -> T:
     data = compute()
     _write(key, data, ttl_seconds=ttl_seconds, stale_seconds=stale_seconds)
@@ -246,7 +252,7 @@ def _refresh_now(
 
 
 def _background_refresh(
-    key: str, compute: Callable[[], T], *, ttl_seconds: int, stale_seconds: int
+    key: str, compute: Callable[[], T], *, ttl_seconds: float, stale_seconds: float
 ) -> None:
     """Wraps _refresh_now for the fire-and-forget pool submission ONLY. The
     synchronous (cold-miss) call path stays exception-transparent — its caller
@@ -270,8 +276,8 @@ def get_or_compute(
     key: str,
     compute: Callable[[], T],
     *,
-    ttl_seconds: int,
-    stale_seconds: int = 0,
+    ttl_seconds: float,
+    stale_seconds: float = 0,
 ) -> T:
     """See module docstring for the fresh/stale/absent contract.
 
