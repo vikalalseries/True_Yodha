@@ -9,6 +9,7 @@ BEFORE INSERT trigger grants `public.welcome_coins()` (DECISIONS XP-DB1).
 import logging
 
 from fastapi import HTTPException, status
+from supabase import Client
 
 from app.database import get_supabase_admin
 from app.services.xp_policy import LINKEDIN_PROFILE_XP
@@ -16,16 +17,22 @@ from app.services.xp_policy import LINKEDIN_PROFILE_XP
 _log = logging.getLogger(__name__)
 
 
-async def get_xp_balance(user_id: str) -> int:
+def read_balance(db: Client, user_id: str) -> int:
+    """The wallet as stored. A route showing it passes the caller's token
+    client (DECISIONS OQ2); the charge paths below read through the service
+    client because they write the same row next."""
     result = (
-        get_supabase_admin()
-        .table("user_profiles")
+        db.table("user_profiles")
         .select("coin_balance")
         .eq("id", user_id)
         .single()
         .execute()
     )
     return int((result.data or {}).get("coin_balance", 0))
+
+
+async def get_xp_balance(user_id: str) -> int:
+    return read_balance(get_supabase_admin(), user_id)
 
 
 async def earn_xp(user_id: str, amount: int) -> int:

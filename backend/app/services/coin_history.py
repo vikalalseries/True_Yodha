@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.database import get_supabase_admin
 from app.services import xp_service
 
 _COLON_JOB_ACTIONS = frozenset({
@@ -156,6 +155,7 @@ def format_ledger_label(row: dict[str, Any], job_label: str | None = None) -> st
 
 def _resolve_job_labels(
     db: Any,
+    shared: Any,
     user_id: str,
     rows: list[dict[str, Any]],
 ) -> tuple[dict[int, str], dict[str, str], dict[str, str]]:
@@ -215,7 +215,7 @@ def _resolve_job_labels(
     job_labels: dict[str, str] = {}
     if job_ids:
         res = (
-            db.table("jobs")
+            shared.table("jobs")
             .select("job_id, company_name, job_title")
             .in_("job_id", job_ids)
             .execute()
@@ -252,30 +252,21 @@ def _resolve_job_labels(
 async def get_coin_history(
     user_id: str,
     *,
+    own: Any,
+    shared: Any,
     limit: int = 50,
     before_id: int | None = None,
-    db: Any = None,
 ) -> dict[str, Any]:
-    """Return `{balance, items, has_more, next_before_id}` newest-first."""
-    admin = db if db is not None else get_supabase_admin()
-    balance = (
-        await xp_service.get_xp_balance(user_id)
-        if db is None
-        else int(
-            (
-                admin.table("user_profiles")
-                .select("coin_balance")
-                .eq("id", user_id)
-                .single()
-                .execute()
-                .data
-                or {}
-            ).get("coin_balance", 0)
-        )
-    )
+    """Return `{balance, items, has_more, next_before_id}` newest-first.
+
+    `own` is the caller's token client: the ledger, passes and applications are
+    theirs, and RLS keeps them so (DECISIONS OQ2). `shared` reads job titles,
+    including listings that have since closed and so are hidden from a token.
+    """
+    balance = xp_service.read_balance(own, user_id)
 
     query = (
-        admin.table("coin_ledger")
+        own.table("coin_ledger")
         .select("id, delta, balance_after, action, ref_table, ref_id, reason, created_at")
         .eq("user_id", user_id)
     )
@@ -287,7 +278,7 @@ async def get_coin_history(
     has_more = len(raw_rows) > limit
     page_rows = raw_rows[:limit]
 
-    pass_jobs, app_jobs, job_labels = _resolve_job_labels(admin, user_id, page_rows)
+    pass_jobs, app_jobs, job_labels = _resolve_job_labels(own, shared, user_id, page_rows)
 
     items: list[dict[str, Any]] = []
     for row in page_rows:

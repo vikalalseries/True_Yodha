@@ -17,6 +17,8 @@ import random
 
 from fastapi import HTTPException, status
 
+from supabase import Client
+
 from app.database import get_supabase_admin
 from app.repositories.job_skills_read_model import fetch_all_rows
 from app.services import background, practice_payoff, skill_drill, xp_service
@@ -53,14 +55,14 @@ def _clear_ref_id(skill_id: int, level: int) -> str:
 # ── Ladder list ──────────────────────────────────────────────────────────────
 
 
-def list_activity_dates(user_id: str, limit: int = 180) -> list[str]:
+def list_activity_dates(db: Client, user_id: str, limit: int = 180) -> list[str]:
     """Recent practice-activity timestamps (ISO), newest-first — powers the home
     practice streak. Reads graded upskilling sets (quiz_attempts,
     mode='upskilling', submitted); gap calibrations are diagnostic and excluded.
+    `db` is the caller's token client: these are their own attempts (OQ2).
     """
-    admin = get_supabase_admin()
     result = (
-        admin.table("quiz_attempts")
+        db.table("quiz_attempts")
         .select("submitted_at")
         .eq("user_id", user_id)
         .eq("mode", "upskilling")

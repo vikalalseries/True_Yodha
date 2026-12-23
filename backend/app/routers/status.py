@@ -20,7 +20,8 @@ def _git_version() -> str:
 
 def _ping_db() -> bool:
     try:
-        get_supabase_admin().table("user_profiles").select("id").limit(1).execute()
+        # A shared table: the ping reads no one's data (DECISIONS OQ2).
+        get_supabase_admin().table("companies").select("id").limit(1).execute()
         return True
     except Exception:
         return False

@@ -29,8 +29,9 @@ leakage.
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from pydantic import BaseModel
+from supabase import Client
 
-from app.deps import Principal, get_principal
+from app.deps import Principal, get_principal, get_user_db
 from app.repositories.cv import CVVersionsRepository, get_token_cv_repository
 from app.repositories.jobs import JobsRepository, get_token_jobs_repository
 from app.repositories.scores import ScoresRepository, get_token_scores_repository
@@ -74,6 +75,7 @@ def home_bootstrap(
     scores_repo: ScoresRepository = Depends(get_token_scores_repository),
     jobs_repo: JobsRepository = Depends(get_token_jobs_repository),
     cv_repo: CVVersionsRepository = Depends(get_token_cv_repository),
+    db: Client = Depends(get_user_db),
 ) -> HomeBootstrapResponse:
     # Session-start hook (User Memory Phase 2): schedule a behavioural distillation
     # off the response path. maybe_distill self-debounces (≥12h watermark) so the
@@ -109,7 +111,7 @@ def home_bootstrap(
         "applications": lambda: get_applications(principal=principal, repo=jobs_repo, cv_repo=cv_repo),
         "cv_versions": lambda: list_cv_versions(principal=principal, cv_repo=cv_repo),
         "practice_activity": lambda: ActivityDatesResponse(
-            dates=upskilling_service.list_activity_dates(principal.id)
+            dates=upskilling_service.list_activity_dates(db, principal.id)
         ),
     }
     return HomeBootstrapResponse(**run_concurrently(sections, label="home.bootstrap"))

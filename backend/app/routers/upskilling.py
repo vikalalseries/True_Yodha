@@ -7,8 +7,9 @@ the answer key — grading is server-only in /sets/{id}/submit.
 """
 
 from fastapi import APIRouter, Depends, Query, Response, status
+from supabase import Client
 
-from app.deps import Principal, get_principal
+from app.deps import Principal, get_principal, get_user_db
 from app.schemas.upskilling import (
     ActivityDatesResponse,
     DrillBuilding,
@@ -35,9 +36,10 @@ def list_skills(
 @router.get("/activity", response_model=ActivityDatesResponse)
 def activity_dates(
     principal: Principal = Depends(get_principal),
+    db: Client = Depends(get_user_db),
 ) -> ActivityDatesResponse:
     """Recent upskilling-set submission dates — powers the home practice streak."""
-    return ActivityDatesResponse(dates=upskilling_service.list_activity_dates(principal.id))
+    return ActivityDatesResponse(dates=upskilling_service.list_activity_dates(db, principal.id))
 
 
 @router.get("/drills", response_model=DrillStateResponse)

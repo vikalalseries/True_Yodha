@@ -1,59 +1,12 @@
 """Tests for P3 coin history (`coin_history.py` and `GET /users/me/xp/history`)."""
 from __future__ import annotations
 
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from tests.supabase_fake import InMemorySupabase
 
 from app.services import coin_history
-
-
-class _FakeQuery:
-    def __init__(self, rows: list[dict[str, Any]], *, single: bool = False) -> None:
-        self._rows = list(rows)
-        self._single = single
-
-    def select(self, _cols: str) -> _FakeQuery:
-        return self
-
-    def eq(self, col: str, val: Any) -> _FakeQuery:
-        self._rows = [r for r in self._rows if r.get(col) == val]
-        return self
-
-    def in_(self, col: str, vals: list[Any]) -> _FakeQuery:
-        wanted = set(vals)
-        self._rows = [r for r in self._rows if r.get(col) in wanted]
-        return self
-
-    def lt(self, col: str, val: Any) -> _FakeQuery:
-        self._rows = [r for r in self._rows if r.get(col) is not None and r[col] < val]
-        return self
-
-    def order(self, col: str, *, desc: bool = False) -> _FakeQuery:
-        self._rows.sort(key=lambda r: r.get(col), reverse=desc)
-        return self
-
-    def limit(self, n: int) -> _FakeQuery:
-        self._rows = self._rows[:n]
-        return self
-
-    def single(self) -> _FakeQuery:
-        self._single = True
-        return self
-
-    def execute(self) -> Any:
-        if self._single:
-            return SimpleNamespace(data=self._rows[0] if self._rows else None)
-        return SimpleNamespace(data=list(self._rows))
-
-
-class _FakeDB:
-    def __init__(self, tables: dict[str, list[dict[str, Any]]]) -> None:
-        self._tables = tables
-
-    def table(self, name: str) -> _FakeQuery:
-        return _FakeQuery(self._tables.get(name, []))
 
 
 @pytest.mark.parametrize(
@@ -87,7 +40,7 @@ def test_format_ledger_label(row: dict[str, Any], job_label: str | None, expecte
 @pytest.mark.asyncio
 async def test_get_coin_history_resolves_passes_apps_snapshots_and_paginates() -> None:
     uid = "user-1"
-    db = _FakeDB({
+    db = InMemorySupabase({
         "user_profiles": [{"id": uid, "coin_balance": 786}],
         "job_passes": [
             {"id": 11, "user_id": uid, "job_id": "job-live"},
@@ -169,7 +122,7 @@ async def test_get_coin_history_resolves_passes_apps_snapshots_and_paginates() -
         ],
     })
 
-    page1 = await coin_history.get_coin_history(uid, limit=3, db=db)
+    page1 = await coin_history.get_coin_history(uid, own=db, shared=db, limit=3)
     assert page1["balance"] == 786
     assert page1["has_more"] is True
     assert page1["next_before_id"] == 3
@@ -181,7 +134,7 @@ async def test_get_coin_history_resolves_passes_apps_snapshots_and_paginates() -
     assert page1["items"][1]["job_id"] == "job-retired"
     assert page1["items"][2]["job_id"] == "job-live"
 
-    page2 = await coin_history.get_coin_history(uid, limit=3, before_id=page1["next_before_id"], db=db)
+    page2 = await coin_history.get_coin_history(uid, own=db, shared=db, limit=3, before_id=page1["next_before_id"])
     assert page2["has_more"] is False
     assert page2["next_before_id"] is None
     assert [i["label"] for i in page2["items"]] == [
@@ -192,11 +145,11 @@ async def test_get_coin_history_resolves_passes_apps_snapshots_and_paginates() -
 
 @pytest.mark.asyncio
 async def test_get_coin_history_empty_ledger() -> None:
-    db = _FakeDB({
+    db = InMemorySupabase({
         "user_profiles": [{"id": "user-empty", "coin_balance": 1000}],
         "coin_ledger": [],
     })
-    out = await coin_history.get_coin_history("user-empty", db=db)
+    out = await coin_history.get_coin_history("user-empty", own=db, shared=db)
     assert out == {
         "balance": 1000,
         "items": [],

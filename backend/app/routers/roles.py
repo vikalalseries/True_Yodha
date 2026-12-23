@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
+from supabase import Client
 
 from app.database import get_supabase_admin
-from app.deps import Principal, get_principal
+from app.deps import Principal, get_principal, get_user_db
 from app.repositories.role_families import RoleFamiliesRepository
 from app.services import shared_cache
 from app.services.job_eligibility import CareerBand
@@ -80,14 +81,20 @@ class RoleLocation(BaseModel):
 
 
 @router.get("/bands", response_model=list[CareerBandOption])
-def list_bands(principal: Principal = Depends(get_principal)) -> list[dict[str, object]]:
+def list_bands(
+    principal: Principal = Depends(get_principal),
+    db: Client = Depends(get_user_db),
+) -> list[dict[str, object]]:
     """The four Career Bands, best fit first — the Direction journey's first step.
 
     Asked rather than derived: a band read off the CV matches the person's own
     choice only 62.4% of the time (BACKLOG #46). Both numbers are snapshot reads;
     the live equivalent is a 7-second scan.
     """
-    return RoleFamiliesRepository(get_supabase_admin()).list_bands(principal.id)
+    # The caller's skills through their token (DECISIONS OQ2); the bands are
+    # corpus snapshots, read with the service client.
+    skill_ids = RoleFamiliesRepository(db).user_skill_ids(principal.id)
+    return RoleFamiliesRepository(get_supabase_admin()).list_bands(principal.id, skill_ids=skill_ids)
 
 
 @router.get("/families", response_model=list[RoleFamily])
@@ -99,10 +106,12 @@ def list_families(
     # so rather than leaving the reader to find out from the SQL.
     band: list[CareerBand] | None = Query(default=None, max_length=4),
     principal: Principal = Depends(get_principal),
+    db: Client = Depends(get_user_db),
 ) -> list[dict[str, object]]:
     """Top evidenced families, or search results when ``query`` is given."""
+    skill_ids = RoleFamiliesRepository(db).user_skill_ids(principal.id)
     return RoleFamiliesRepository(get_supabase_admin()).list_families(
-        principal.id, query=query, limit=20 if query else 6, bands=band
+        principal.id, query=query, limit=20 if query else 6, bands=band, skill_ids=skill_ids
     )
 
 

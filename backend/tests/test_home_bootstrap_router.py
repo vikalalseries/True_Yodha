@@ -23,7 +23,7 @@ import pytest
 from fastapi import HTTPException, status
 from fastapi.testclient import TestClient
 
-from app.deps import Principal, get_principal
+from app.deps import Principal, get_principal, get_user_db
 from app.main import app
 from app.routers import home as home_module
 from app.routers.home import CVVersionListResponse
@@ -85,7 +85,7 @@ def _stub_all(monkeypatch, *, score_exc: HTTPException | None = None) -> None:
     _stub(monkeypatch, "get_my_score", _score)
     _stub(monkeypatch, "get_applications", lambda **_: [])
     _stub(monkeypatch, "list_cv_versions", lambda **_: CVVersionListResponse(versions=[]))
-    monkeypatch.setattr(home_module.upskilling_service, "list_activity_dates", lambda _: [])
+    monkeypatch.setattr(home_module.upskilling_service, "list_activity_dates", lambda *_: [])
 
 
 @pytest.fixture
@@ -96,6 +96,7 @@ def client():
         get_token_scores_repository,
         get_token_jobs_repository,
         get_token_cv_repository,
+        get_user_db,
     ):
         app.dependency_overrides[dep] = lambda: object()
     yield TestClient(app)
