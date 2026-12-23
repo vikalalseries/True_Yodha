@@ -7,6 +7,7 @@ import { jobs, users } from "@/lib/api"
 import { dataKeys } from "@/lib/domain-data"
 import type { CareerBand, JobLocationFilters } from "@/lib/api"
 import { MarketJobsTab } from "@/components/market/jobs-tab"
+import { useEarlyFeed } from "@/components/market/use-early-feed"
 import { MissionHeroRail } from "@/components/mission-control/mission-hero-rail"
 import { FirstSuccessChecklist } from "@/components/onboarding/first-success-checklist"
 import { HomeRibbon } from "@/components/market/home-ribbon"
@@ -251,12 +252,19 @@ function IntelPageInner() {
   )
 }
 
+function MarketRoute() {
+  useEarlyFeed()
+  return (
+    <RequiresCareerTarget>
+      <IntelPageInner />
+    </RequiresCareerTarget>
+  )
+}
+
 export default function IntelPage() {
   return (
     <Suspense fallback={<MarketSkeleton />}>
-      <RequiresCareerTarget>
-        <IntelPageInner />
-      </RequiresCareerTarget>
+      <MarketRoute />
     </Suspense>
   )
 }

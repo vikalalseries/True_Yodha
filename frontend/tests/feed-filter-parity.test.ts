@@ -2,6 +2,10 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 
+import { jobFeedQuery } from "../components/market/job-feed-query"
+import { jobs } from "../lib/api"
+import { feedScope } from "../lib/feed-scope"
+
 import {
   DEFAULT_FILTERS, activeFilterCount, applyViewFilters, localFilters, resetFilters,
 } from "../components/market/feed-types"
@@ -35,14 +39,12 @@ test("neither surface hand-rolls the legitimacy/stale filter", () => {
   }
 })
 
-test("the list is read with no filter parameters at all", () => {
-  const hook = read("components/market/use-job-feed.ts")
-  assert.match(hook, /jobs\.feed\(token\)/, "the list takes no parameters")
+test("the list is read with no filter parameters at all", async (t) => {
   // A filter on the wire would be a filter retrieval cannot honour, and silence
   // would be the answer.
-  for (const gone of ["sort:", "minSkillMatches", "followingOnly", "includeStretch", "browseScope", "pageParam"]) {
-    assert.ok(!hook.includes(gone), `${gone} outlived the browse feed that read it`)
-  }
+  const read = t.mock.method(jobs, "feed", async () => ({ jobs: [], shortlist_size: 0, ranked_count: 0 }))
+  await jobFeedQuery({ token: "t", scope: feedScope(["Gurugram"]) }).queryFn()
+  assert.deepEqual(read.mock.calls[0]?.arguments, ["t"])
 })
 
 test("the feed narrows through the one pass", () => {

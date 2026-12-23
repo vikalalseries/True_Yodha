@@ -10,6 +10,7 @@ import { agentPicksQueryKey, dropJobFromAgentPicks, removeJobFromInternships, re
 import { useLaneYields } from "@/store/matchRunStore"
 import { applyViewFilters, type FeedFilters } from "./feed-types"
 import { topPicks } from "@/lib/jobs/top-picks"
+import { jobFeedQuery } from "./job-feed-query"
 import { jobFeedQueryKey } from "./job-feed-query-key"
 
 export type TriageKind = "saved" | "skipped"
@@ -80,11 +81,8 @@ export function useJobFeed({
   // gone is a client trigger that warms ON ARRIVAL. Restoring one belongs on a
   // deferred wave with the feed invalidating when it resolves, never here.
   const feed = useQuery({
-    queryKey,
-    queryFn: () => jobs.feed(token),
+    ...jobFeedQuery({ token, scope }),
     enabled: !!token && !yieldLane,
-    staleTime: 30 * 60 * 1000,
-    gcTime: 24 * 60 * 60 * 1000,
   })
 
   const internLane = filters.lane === "internships" || filters.lane === "hosted"
