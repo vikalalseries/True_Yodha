@@ -76,16 +76,38 @@ def test_a_round_leaves_a_heartbeat_even_with_nothing_due(world) -> None:
     assert row["step"] == "check_round" and row["result"]["claimed"] == 0
 
 
-def test_a_board_that_refuses_is_left_alone(world) -> None:
-    """Every refusal is a request the board asked us not to make."""
-    world.due = [_job(n) for n in range(40)]
+def test_a_board_that_refuses_is_left_alone_and_its_jobs_are_not_blamed(world) -> None:
+    """Accenture answered eight questions on 2026-12-24 and then refused. Two
+    unanswered checks hide a job, and it was us being refused, not the jobs."""
+    world.due = [_job(n) for n in range(8)] + [_job(1, "other.wd1.myworkdayjobs.com")]
     world.refuses = {"acme.wd1.myworkdayjobs.com"}
+    world.open_ids = {"R1"}
 
-    summary = listing_rounds.run_round()
+    listing_rounds.run_round()
 
     # Each question to a refusing board is a search, then the page itself.
-    assert summary["asked"] == listing_rounds.STOP_AFTER_REFUSALS
-    assert {told["p_kind"] for told in world.told} == {"check_unanswered"}
+    assert world.asked.count("acme.wd1.myworkdayjobs.com") == 2 * listing_rounds.STOP_AFTER_REFUSALS
+    assert [told["p_job_ids"] for told in world.told] == [["other.wd1.myworkdayjobs.com-1"]]
+
+
+def test_one_refusal_among_answers_is_still_reported(world) -> None:
+    """A single job that will not answer is about that job."""
+    from app.services.job_listing_verifier import VerificationTarget
+    import asyncio
+
+    outcomes = iter(["seen_live", "blocked", "seen_live"])
+
+    async def verify(target, _client):
+        return VerificationResult(target.job_id, next(outcomes), "strong", "workday", 200, target.apply_url)
+
+    original = listing_rounds.verify_listing
+    listing_rounds.verify_listing = verify
+    try:
+        queue = [VerificationTarget(str(n), "https://a.example/x", "Engineer") for n in range(3)]
+        results = asyncio.run(listing_rounds._ask_host(queue, None))
+    finally:
+        listing_rounds.verify_listing = original
+    assert [result.result for result in results] == ["seen_live", "blocked", "seen_live"]
 
 
 def test_a_board_that_moved_does_not_close_its_jobs(world) -> None:

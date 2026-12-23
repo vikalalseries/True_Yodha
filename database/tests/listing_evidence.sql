@@ -157,6 +157,24 @@ begin
     (select count(*) from public.job_listing_observations where job_id = 'zz-test-missing') = 2
     and not exists (select 1 from public.job_listing_observations where job_id = 'zz-test-new');
 
+  -- The nightly step names a company nobody confirms, and /health reads what it kept.
+  insert into public.jobs (job_id, job_title, job_description, company_name, apply_url, is_active,
+                           listing_confidence, confidence_reason, last_verified_live_at, lifecycle_updated_at)
+  select 'zz-quiet-' || n, 'Engineer', 'Real text', 'ZZ Quiet Co', 'https://example.invalid/' || n, true, 'active', 'complete_source_seen',
+         now() - interval '20 days', now() - interval '20 days'
+    from generate_series(1, 50) as n;
+  perform public.hide_unconfirmed_listings(1.0);
+  insert into expected select 'a company with 50 jobs nobody confirmed is named',
+    exists (select 1 from public.companies_unconfirmed() where company_name = 'ZZ Quiet Co' and unconfirmed = 50);
+  insert into expected select 'a job unconfirmed for 20 days is still shown',
+    exists (select 1 from public.jobs j where job_id = 'zz-quiet-1' and public.listing_is_live(j));
+
+  -- NXP refused every request and still took 118 of the first round's 120 places.
+  create temp table claimed on commit drop as select c.job_id from public.claim_listings_to_check(20) as c;
+  insert into expected select 'one company never fills a check round',
+    (select count(*) from claimed) > 0
+    and (select max(n) from (select count(*) as n from claimed join public.jobs using (job_id) group by company_name) as per) <= 8;
+
   -- Nothing else may decide. (Skipped where the lock is not applied yet.)
   if exists (select 1 from pg_trigger where tgname = 'only_evidence_decides') then
     begin

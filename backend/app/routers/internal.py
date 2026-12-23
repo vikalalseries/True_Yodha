@@ -60,9 +60,9 @@ def listings_check(
     background_tasks: BackgroundTasks,
     x_myro_refresh_secret: Annotated[str, Header(min_length=10)],
 ) -> dict[str, bool]:
-    """pg_cron's hourly call: ask companies about jobs no list has confirmed.
+    """pg_cron's ten-minute call: ask companies about jobs no list has confirmed.
 
-    Acknowledges first: a round is up to 120 polite requests and takes minutes.
+    Acknowledges first: a round is polite, one request at a time, and takes a while.
     Production only, so two deployments never ask the same boards twice.
     """
     require_refresh_secret(x_myro_refresh_secret)

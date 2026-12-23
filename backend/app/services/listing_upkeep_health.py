@@ -8,7 +8,7 @@ and a list cut short all look the same from here, which is the point.
 
 Three belts, because each is repaired differently:
 
-  listing_checks       the hourly check round stopped
+  listing_checks       the check round stopped
   listing_age          the daily 30-day step stopped, or refused to run
   listing_unconfirmed  a company has 50 or more live jobs unconfirmed for 14 days
 """
