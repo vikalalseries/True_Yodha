@@ -3360,7 +3360,7 @@ burst of eight at 03:04:05Z ran 2.0–3.4s each.
   only GET/HEAD. Slow company-roles lines log `reads=0`, so a slow request
   whose one trip stayed under 2s files as `capacity_queue` (blocked) and its
   read never waited for a `_read_capacity` slot. Every RPC read in the app has
-  this shape.
+  this shape. Fixed in §48.
 - Railway stamps a batch of lines with the flush time: eight `route.slow`
   lines at 03:04:08.228 after ten silent seconds are one flush, not one stall.
   Read `ms=`, not the timestamp, before calling a burst a stall.
@@ -3390,3 +3390,47 @@ found the API down caches an empty page, and an hour is the most that should
 stand; its hourly re-render is a cache hit. Money: the cache is ~2.5MB in Redis
 at full fill (~$0.03/month at Railway's $10/GB-month), and the Micro database
 is a flat price, so neither window moves the bill.
+
+## 48. A function read is a read (2026-12-23)
+
+supabase-py calls every PostgREST function with POST
+(`method = "HEAD" if head else "GET" if get else "POST"`), and
+`_RetryingHTTPTransport` told reads from writes by method. So every read made
+through `.rpc()` left the transport as a write: not counted by `read_budget`,
+not admitted through `_read_capacity`, not retried on a dead pooled
+connection. Measured 12-22 14:00Z → 12-23 14:46Z: 94 of 412 `route.slow`
+lines said `reads=0`; every one was a route whose reads are functions —
+`/companies/{name}/jobs` (86), `/roles/family-locations` (6.9s and 3.2s),
+`/public/ghost-index`, `/jobs/internships/reach` — plus three writes.
+
+The app calls 75 functions from 81 sites. The database already says which
+ones read: 45 are STABLE and none of their bodies writes; 30 are VOLATILE and
+all of them write. Postgres refuses INSERT/UPDATE/DELETE inside a STABLE or
+IMMUTABLE function, so that declaration is safe to retry on.
+
+**Fix.** `read_only_function_names()` (migration
+`20261223210000_read_only_function_names.sql`, service role only) lists the
+public functions whose every overload is STABLE or IMMUTABLE — 179 today,
+including all 45 the app calls and none of the 30 writes. `app/database.py`
+asks for it once per process, with GET so the question is itself a plain read,
+and `_is_read` treats a POST to `/rest/v1/rpc/<name>` on that list as a read:
+counted, gated, retried once. Until the answer arrives, or while asking fails
+(`metric db.read_only_functions_unknown`, asked again after a minute), a
+function call is a write, which is what it always was. No name list lives in
+code, so a new STABLE function is a read from the deploy after its migration.
+`test_database_function_reads.py` fails if a function read goes uncounted,
+ungated or unretried, or if a write is ever resent.
+
+Not chosen: `rpc(..., get=True)` at each call site. A GET puts the arguments
+in the URL: Python `None` arrives as an empty string, arrays as repeated
+keys, and `match_user_memory` would send a 1,536-float embedding as a query
+string. A name list beside the transport: the database already holds the
+answer, and a list would drift the first time someone adds a read.
+
+Read-gate headroom: no `ReadCapacityExceeded` in the seven days to 12-23, so
+moving function reads under the 40-slot gate is not expected to refuse any.
+
+Still filed as `capacity_queue` after this: a slow 2xx that made no read at
+all (three in the window: telemetry and `/auth/refresh` POSTs). It never
+waited at the read gate, so the label is wrong, but naming it is a Notice
+taxonomy choice, not this fix.

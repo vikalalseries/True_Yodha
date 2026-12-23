@@ -17,7 +17,11 @@ Usage in a FastAPI route:
         ...
 """
 
+import logging
+import re
+import threading
 import time
+from collections.abc import Callable, Iterable
 from functools import lru_cache
 
 import httpx
@@ -32,6 +36,8 @@ from app.services.read_capacity import ReadCapacityLimiter
 # not occupy a request thread indefinitely — it fails fast instead of holding
 # a threadpool slot for the full client timeout (the 14s 499s we saw). Kept
 # generous enough for legitimately heavy reads, tight enough to bound the tail.
+_logger = logging.getLogger(__name__)
+
 _POSTGREST_TIMEOUT_SECONDS = 8
 _read_capacity = ReadCapacityLimiter(
     max_inflight=settings.supabase_read_max_inflight,
@@ -43,8 +49,89 @@ def _client_options() -> ClientOptions:
     return ClientOptions(postgrest_client_timeout=_POSTGREST_TIMEOUT_SECONDS)
 
 
+# A PostgREST function call: `/rest/v1/rpc/<name>`, however the base URL is mounted.
+_RPC_PATH = re.compile(r"/rest/v1/rpc/([A-Za-z0-9_]+)$")
+
+
+class _ReadOnlyFunctions:
+    """The public functions the database declares cannot write.
+
+    supabase-py calls every function with POST, so the method cannot tell a
+    function read from a write, and every function read used to leave the
+    transport as a write: uncounted by `read_budget`, outside the read-capacity
+    gate, never retried on a dead pooled connection. `/companies/{name}/jobs`
+    logged `reads=0` on every slow request because its one read is a function
+    (ARCHITECTURE_READ_PATH.md §48).
+
+    STABLE and IMMUTABLE are the database's declaration that a function cannot
+    write — Postgres refuses INSERT/UPDATE/DELETE inside one — so the names come
+    from the database (`read_only_function_names()`), asked once per process,
+    not from a list here that a new function would silently fall out of.
+
+    Until the answer arrives, or while asking fails, every function call is
+    treated as a write — what the transport always did — and asking again waits
+    a minute. A thread that finds another thread asking does not wait for it.
+    """
+
+    RETRY_SECONDS = 60.0
+
+    def __init__(self, ask: Callable[[], Iterable[str]]) -> None:
+        self._ask = ask
+        self._names: frozenset[str] | None = None
+        self._next_ask = 0.0
+        self._lock = threading.Lock()
+
+    def __contains__(self, name: object) -> bool:
+        names = self._names
+        if names is None:
+            names = self._answer()
+        return name in names
+
+    def _answer(self) -> frozenset[str]:
+        if not self._lock.acquire(blocking=False):
+            return frozenset()
+        try:
+            if self._names is not None:
+                return self._names
+            now = time.monotonic()
+            if now < self._next_ask:
+                return frozenset()
+            self._next_ask = now + self.RETRY_SECONDS
+            try:
+                self._names = frozenset(self._ask())
+            except Exception as exc:  # noqa: BLE001 — a classification must never fail the call it classifies
+                _logger.warning(
+                    "metric db.read_only_functions_unknown reason=%s retry_s=%d",
+                    exc.__class__.__name__,
+                    self.RETRY_SECONDS,
+                )
+                return frozenset()
+            return self._names
+        finally:
+            self._lock.release()
+
+
+def _ask_database_for_read_only_functions() -> list[str]:
+    # GET, so this call is itself a plain read and never asks the question it answers.
+    rows = get_supabase_admin().rpc("read_only_function_names", {}, get=True).execute().data
+    return [str(name) for name in rows or []]
+
+
+_read_only_functions = _ReadOnlyFunctions(_ask_database_for_read_only_functions)
+
+
+def _is_read(request: httpx.Request) -> bool:
+    """A table read (GET/HEAD), or a call to a function that cannot write."""
+    if request.method in ("GET", "HEAD"):
+        return True
+    if request.method != "POST":
+        return False
+    call = _RPC_PATH.search(request.url.path)
+    return call is not None and call.group(1) in _read_only_functions
+
+
 class _RetryingHTTPTransport(httpx.HTTPTransport):
-    """Retries once on a transient pooled-connection failure, GET/HEAD only.
+    """Retries a read once on a transient pooled-connection failure.
 
     httpx/httpcore's built-in ``retries=`` only covers the TCP-connect phase
     (``ConnectError``/``ConnectTimeout``). It does NOT cover a connection that
@@ -58,37 +145,38 @@ class _RetryingHTTPTransport(httpx.HTTPTransport):
     read=) exists for) — disabling HTTP/2 (see below) fixed the H2-specific
     manifestation but not this more general one.
 
-    Scoped to GET/HEAD only: a failure here happens strictly after
+    Reads only (``_is_read``): a failure here happens strictly after
     ``_send_request_body`` succeeds, so for a write the request may already
     have reached the server — blindly retrying a POST/PATCH risks a double
-    write. Reads are safe to retry once on a fresh connection.
+    write. A table read or a call to a function that cannot write is safe to
+    retry once on a fresh connection.
     """
 
     _RETRYABLE = (httpx.ReadError, httpx.RemoteProtocolError, httpx.ConnectError)
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
-        # PostgREST represents table reads as GET requests.  Bound those at the
-        # application boundary, before they claim a scarce database worker.  We
-        # leave writes outside this short queue so a retrying reader can never
-        # delay a user mutation; write idempotency has its own contracts.
-        if request.method in ("GET", "HEAD"):
+        # Bound reads at the application boundary, before they claim a scarce
+        # database worker.  We leave writes outside this short queue so a
+        # retrying reader can never delay a user mutation; write idempotency
+        # has its own contracts.
+        if _is_read(request):
             # Every read in the process leaves through here, sequential or
             # fanned out, admin client or token client. That makes this the
             # only honest place to count a request's reads — see
             # app/services/read_budget.py for why the fan-out seam was not.
             read_budget.record_read()
             with _read_capacity.claim():
-                return self._handle_with_retry(request)
-        return self._handle_with_retry(request)
+                return self._send(request, retry=True)
+        return self._send(request, retry=False)
 
-    def _handle_with_retry(self, request: httpx.Request) -> httpx.Response:
+    def _send(self, request: httpx.Request, *, retry: bool) -> httpx.Response:
         # Timed here, inside the read-capacity claim: the wait for a slot is a
         # queue, the trip is the query. A Notice names a slow trip's caller.
         started = time.perf_counter()
         try:
             return super().handle_request(request)
         except self._RETRYABLE:
-            if request.method not in ("GET", "HEAD"):
+            if not retry:
                 raise
             return super().handle_request(request)
         finally:
