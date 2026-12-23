@@ -322,7 +322,7 @@ row.
 **Invariants**
 
 - Listing Confidence is one of `active | uncertain | likely_closed | closed`.
-- One user action cannot close a listing.
+- One dead-link report closes a listing for everyone (Shivam, 2026-12-23: the user is correct).
 - Personal Job Feedback never contributes to Listing Confidence.
 - Exact community counts are suppressed below the cohort threshold.
 - `ghosted` is an explicit application outcome, never inferred from a skip.
@@ -345,6 +345,18 @@ row.
 **Where it lives (built 2026-10-27).** Python: `app/services/listing_liveness.py` — `liveness`, `is_live`, `is_down`, and `live_only(query)` for PostgREST reads. SQL: `public.listing_is_live(jobs)`, called by every function that reads the rule and by the `jobs public read` RLS policy. Partial indexes cannot call a whole-row function, so they spell `SQL_PREDICATE` — always `is_active IS TRUE`: Postgres cannot prove that from a bare `is_active` or the reverse, and one mismatched index sent the candidate-pool read to a seq scan. `tests/test_listing_liveness.py` fails the build if Python outside the module, or a migration after `20261027120000`, spells the rule again.
 
 **Measured 2026-10-27, before the build:** the live rule was spelled in 15 SQL functions, the RLS policy, 12 partial indexes and 6 Python sites; down in 3 Python sites that split on `likely_closed`; `refresh_sector_panel` dropped `is_active`; `listing_trust` failed open on a missing column. Zero rows disagreed — the copies had not yet drifted on data. Built in full anyway (Shivam, 2026-10-27): the next change to "live" must land in one place. After the swap every hot read returned the same rows at the same speed (the function inlines; the RLS filter shows the spelled-out expression, not a call).
+
+## Listing Evidence
+
+**What somebody saw about a listing, and when. `public.record_listing_evidence` is the one place that turns it into a live state** (spec [#81](specs/ARCHITECTURE_LISTING_EVIDENCE.md), 2026-12-23). Listing Liveness is the reading half; this is the deciding half.
+
+- **A caller says what it saw, never what it means:** `listed` · `missing` (scraper) · `checked_open` · `checked_closed` · `check_doubtful` · `check_unanswered` (checks) · `reported_open` · `reported_closed` · `reported_doubtful` (people) · `unconfirmed` (time).
+- **The user is correct.** One dead-link report closes the job for everyone. No check reopens it; only the company's own list, read after the report, does.
+- **Unseen is not closed.** A job nobody confirmed for 30 days is hidden (`uncertain`) and removed after 60, with "we can no longer confirm", never "closed".
+- **Newer evidence wins**, dated when it was seen, not when it was written.
+- **Enforced:** the trigger `only_evidence_decides` rejects any other UPDATE of a career-page job's lifecycle columns.
+
+**Avoid:** writing `is_active`, `listing_confidence` or a lifecycle clock; "delist", "deactivate"; reading a run that finished as proof its companies did.
 
 ## Skill Floor Queue
 
@@ -1814,9 +1826,9 @@ Postgres is the record. Tests use an in-memory adapter. Redis may page (skill-fl
 
 ## Listing Verification
 
-Whether a job we surface still exists. Two triggers, one truth — every verdict lands in the same `jobs` transition (`listing_confidence` · `last_verified_live_at` · quarantine/retire ladder), so the surface never has to ask which path checked it.
+Whether a job we surface still exists: asking about one job. What the answer *means* is **Listing Evidence**, above all else the same for every asker.
 
-- **Drain sweep (15-min Railway cron retired 2026-12-13)** — previously ran `app/workers/job_listing_verifier.py` every 15 min via `claim_verify_targets`. Retired (Shivam, 2026-12-13) after live data showed scraper `source_missing` already accounts for >90% of closures and user-clicked jobs stayed 97.9% live over 11 days without the cron; `/health` and the Notice closer no longer alert on `dead_man:listing_verifier`. The CLI remains runnable manually if ever needed.
+- **Check round** (`app/services/listing_rounds.py`, hourly from pg_cron) — asks about up to 120 jobs no company list has confirmed for 10 days, and the ones nothing ever confirmed. One request at a time per host, 1.2 s apart; a host that refuses five in a row is left alone; a host that closes nearly everything at once is not believed. It exists because a list can fail to confirm a job for weeks while the job is open: Workday shows 2,000 of Accenture's 32,597. The 15-minute sweep over the whole corpus stays retired (2026-12-13).
 - **Intent gate** (`app/services/job_liveness.py`) — jumps the queue for the single listing a user is about to act on (open / apply), cached ~6h. This is where a ghost actually costs someone effort, so it is checked at that moment rather than on a calendar. Volume is user-actions/day, not corpus size.
 
 **Ask the ATS, do not read its HTML** (`app/services/ats_probe.py`). On a client-rendered ATS the page a human sees is not evidence: a **pulled** Workday requisition answers HTTP 200 with a ~6.5KB shell that echoes its own URL, and the URL slug carries the role title — so the title-match branch called it live. Four Workday pages, three pulled and one open, produced the same `seen_live` verdict. The probe asks the provider's own JSON API instead, for the four with a public read API and no key: Workday, Greenhouse, Lever, Ashby. It is preferred where it concludes and silent everywhere else, so the HTML classifier is unchanged as the fallback.

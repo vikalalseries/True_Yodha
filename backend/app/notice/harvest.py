@@ -8,7 +8,14 @@ from collections.abc import Mapping
 from app.notice.fingerprint import cause_key_for
 from app.notice.types import CloseProof, Sighting
 from app.services.label_disagreements import Disagreement
-from app.services.probe import INGESTION, SNAPSHOTS, VERIFIER, BeltState, snapshot_belt
+from app.services.probe import (
+    INGESTION,
+    LISTING_UPKEEP,
+    SNAPSHOTS,
+    VERIFIER,
+    BeltState,
+    snapshot_belt,
+)
 
 _logger = logging.getLogger("app.notice")
 
@@ -46,6 +53,7 @@ def harvest_belts(
     ingestion_state: BeltState | None = None,
     closer_state: BeltState | None = None,
     snapshot_states: Mapping[str, BeltState] | None = None,
+    listing_states: Mapping[str, BeltState] | None = None,
 ) -> tuple[list[Sighting], list[CloseProof]]:
     sightings: list[Sighting] = []
     proofs: list[CloseProof] = []
@@ -98,6 +106,18 @@ def harvest_belts(
                 on_main=on_main,
             )
         )
+    for belt, state in sorted((listing_states or {}).items()):
+        if state in LISTING_UPKEEP[belt].opens_on:
+            sightings.append(Sighting.dead_man(belt=belt))
+        elif state == "ok":
+            proofs.append(
+                CloseProof(
+                    cause_key=f"dead_man:{belt}",
+                    test_nodeid=f"harvest:{belt}_ok",
+                    sha=sha,
+                    on_main=on_main,
+                )
+            )
     # Each Tier-0 snapshot task is its own belt: a stale one opens, a fresh one
     # is its own recovery. One refreshing must not close another that is not.
     for task, state in sorted((snapshot_states or {}).items()):

@@ -52,6 +52,14 @@ SNAPSHOTS = {
 }
 
 
+#: Listing upkeep: one belt per thing that is repaired differently
+#: (`listing_upkeep_health`).
+LISTING_UPKEEP = {
+    belt: Declaration(belt, frozenset({"stalled"}))
+    for belt in ("listing_checks", "listing_age", "listing_unconfirmed")
+}
+
+
 def snapshot_belt(task: str) -> Declaration:
     """A task's belt. One the declarations do not name still opens — as
     `dead_man:unknown`, which is loud, never silent."""
@@ -61,6 +69,7 @@ def snapshot_belt(task: str) -> Declaration:
 __all__ = [
     "CLOSER",
     "INGESTION",
+    "LISTING_UPKEEP",
     "SNAPSHOTS",
     "SNAPSHOT_TASKS",
     "VERIFIER",

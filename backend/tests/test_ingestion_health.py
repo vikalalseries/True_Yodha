@@ -18,36 +18,9 @@ import pytest
 
 from app.config import settings
 from app.services import ingestion_health
+from tests.supabase_fake import InMemorySupabase
 
 NOW = datetime(2026, 9, 18, 12, 0, tzinfo=timezone.utc)
-
-
-class _Result:
-    def __init__(self, data): self.data = data
-
-
-class _FakeTable:
-    def __init__(self, rows, boom=False):
-        self._rows, self._boom = rows, boom
-
-    def select(self, *_a, **_k): return self
-    def order(self, *_a, **_k): return self
-    def limit(self, *_a, **_k): return self
-
-    def execute(self):
-        if self._boom:
-            raise RuntimeError("PostgREST down")
-        return _Result(self._rows)
-
-
-class _FakeClient:
-    def __init__(self, rows, boom=False):
-        self._rows, self._boom = rows, boom
-        self.tables: list[str] = []
-
-    def table(self, name):
-        self.tables.append(name)
-        return _FakeTable(self._rows, self._boom)
 
 
 @pytest.fixture(autouse=True)
@@ -57,8 +30,17 @@ def _no_throttle():
     ingestion_health.reset_cache()
 
 
+def _database(rows) -> InMemorySupabase:
+    return InMemorySupabase({"job_source_runs": rows})
+
+
+class _Unreachable:
+    def table(self, _name):
+        raise RuntimeError("PostgREST down")
+
+
 def _check(monkeypatch, rows, *, boom=False, now=NOW, emitted=None):
-    client = _FakeClient(rows, boom)
+    client = _Unreachable() if boom else _database(rows)
     monkeypatch.setattr(ingestion_health, "get_supabase_admin", lambda: client)
     if emitted is not None:
         import app.notice as notice
@@ -69,8 +51,8 @@ def _check(monkeypatch, rows, *, boom=False, now=NOW, emitted=None):
     return health, client
 
 
-def _ran(hours_ago: float) -> list[dict]:
-    return [{"started_at": (NOW - timedelta(hours=hours_ago)).isoformat()}]
+def _ran(hours_ago: float, status: str = "complete") -> list[dict]:
+    return [{"started_at": (NOW - timedelta(hours=hours_ago)).isoformat(), "status": status}]
 
 
 def test_a_recent_run_is_ok(monkeypatch) -> None:
@@ -92,7 +74,7 @@ def test_asking_does_not_open_a_notice(monkeypatch) -> None:
     emitted: list = []
     import app.notice as notice
     monkeypatch.setattr(notice, "observe", lambda s: emitted.append(s))
-    client = _FakeClient(_ran(9 * 24))
+    client = _database(_ran(9 * 24))
     monkeypatch.setattr(ingestion_health, "get_supabase_admin", lambda: client)
     health = ingestion_health.check_ingestion(NOW)
     assert health.state == "stalled"
@@ -124,7 +106,7 @@ def test_it_reads_the_scrapers_own_heartbeat_not_ingested_at(monkeypatch) -> Non
     # exactly one such save landed during the outage. A single user saving a
     # LinkedIn post must never make a dead scraper look alive.
     _health, client = _check(monkeypatch, _ran(1))
-    assert client.tables == ["job_source_runs"]
+    assert [query.table for query in client.queries] == ["job_source_runs"]
 
 
 def test_the_thresholds_are_env_tunable(monkeypatch) -> None:
@@ -135,8 +117,15 @@ def test_the_thresholds_are_env_tunable(monkeypatch) -> None:
 
 
 def test_the_read_is_throttled(monkeypatch) -> None:
-    client = _FakeClient(_ran(1))
+    client = _database(_ran(1))
     monkeypatch.setattr(ingestion_health, "get_supabase_admin", lambda: client)
     for _ in range(5):
         ingestion_health.check_ingestion(NOW)
-    assert len(client.tables) == 1, "a health probe must not drive one DB read per request"
+    assert len(client.queries) == 1, "a health probe must not drive one DB read per request"
+
+
+def test_a_night_when_every_company_failed_is_not_intake(monkeypatch) -> None:
+    """Failed and blocked companies are on record since 2026-12-23. They must not
+    keep the belt looking alive."""
+    health, _ = _check(monkeypatch, _ran(9 * 24) + _ran(2, "failed") + _ran(2, "blocked"), emitted=[])
+    assert health.state == "stalled"

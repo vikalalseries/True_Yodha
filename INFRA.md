@@ -22,7 +22,7 @@ Railway project = **`clever-embrace`** (`a15c0013-…`), ONE Railway environment
 | **`True_Yodha`** (`1b3dca5a`) | **WORKER** — durable RQ runner (ADR-0008), 2/2 replicas, NOT an API. | `main` | internal | `python -m app.workers.jobs_compute_worker` |
 | **`Redis`** (`7f3503cf`) | RQ queue + global provider budget (ADR-0008), has `redis-volume`. | — | `redis.railway.internal:6379` | — |
 
-All services = repo `shivam07-hub/True_Yodha`, root `/backend`, builder RAILPACK — except `myro-web-prod`, root `/frontend`. (`job-listing-verifier` 15-min Railway cron was retired 2026-12-13; scraper `source_missing` + on-demand user Intent Gate cover liveness.) Job ingestion is not here: it is the separate Railway project `myro-job-scraper`, service `daily-poll`.
+All services = repo `shivam07-hub/True_Yodha`, root `/backend`, builder RAILPACK — except `myro-web-prod`, root `/frontend`. (`job-listing-verifier` 15-min Railway cron was retired 2026-12-13. Since 2026-12-23 pg_cron keeps listings honest: `listing-check-round` hourly calls `POST /internal/listings/check`; `listing-hide-unconfirmed` 21:45 UTC runs in the database.) Job ingestion is not here: it is the separate Railway project `myro-job-scraper`, service `daily-poll`.
 
 - **Healthcheck needs `PORT=8000`.** The app binds a fixed 8000 (`backend/Dockerfile` CMD) and the API domains target 8000, but Railway's healthcheck probes the port it injects. `mirror-backend-prod` (since 2026-11-27) runs `healthcheckPath=/health/ready` with `PORT=8000`, so a new container takes traffic only after it answers `ready`; without the variable every deploy fails "service unavailable" while the app is up (2026-09-28, 14h). Set the variable before the path on any service.
 

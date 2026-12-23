@@ -9,7 +9,7 @@ from pathlib import Path
 from app.notice.site import app_relative
 from app.notice.types import NAMED_TIMEOUT_LIMITERS, CloseProof, Sighting
 from app.services.label_disagreements import FACTS
-from app.services.probe import SNAPSHOTS
+from app.services.probe import LISTING_UPKEEP, SNAPSHOTS
 
 _TOKEN = re.compile(r"^[A-Za-z0-9_./-]+$")
 
@@ -28,6 +28,7 @@ _BELTS = frozenset({
     "listing_verifier",
     "job_ingestion",
     "notice_closer",
+    *LISTING_UPKEEP,
     *(declaration.belt for declaration in SNAPSHOTS.values()),
 })
 

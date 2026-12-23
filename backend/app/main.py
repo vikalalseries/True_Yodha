@@ -277,20 +277,23 @@ async def robots() -> str:
 @app.get("/health")
 async def health_check() -> dict:
     # Dead-men for the active background belts. Throttled internally, so probe
-    # frequency doesn't drive DB load, and they never flip `status` (the 15-min
-    # listing-verifier cron was retired 2026-12-13 in favour of scraper closures
-    # plus the on-demand user Intent Gate).
+    # frequency doesn't drive DB load, and they never flip `status`.
     from app.services import (
         ingestion_health,
+        listing_upkeep_health,
         notice_closer_health,
         snapshot_health,
     )
-    from app.services.probe import CLOSER, INGESTION, open_notice, snapshot_belt
+    from app.services.probe import CLOSER, INGESTION, LISTING_UPKEEP, open_notice, snapshot_belt
 
     # Corpus health: ingestion replaces listings, and ran dead for nine days in
     # September before this probe existed.
     intake = ingestion_health.check_ingestion()
     open_notice(INGESTION, intake.state)
+    # Whether what landed is still being confirmed, company by company.
+    upkeep = listing_upkeep_health.check_upkeep()
+    for belt, state in upkeep.states.items():
+        open_notice(LISTING_UPKEEP[belt], state)
     # A quiet digest is the normal case. The closer's heartbeat is how /health
     # tells a day that sent nothing from a closer that never started.
     closer = notice_closer_health.check_closer()
@@ -304,6 +307,7 @@ async def health_check() -> dict:
         "status": "ok",
         "ingestion": intake.state,
         "ingestion_stale_hours": intake.stale_hours,
+        "listing_upkeep": upkeep.states,
         "notice_closer": closer.state,
         "notice_closer_stale_hours": closer.stale_hours,
         "snapshots": snapshots.state,
