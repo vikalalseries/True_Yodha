@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, type Dispatch, type SetStateAction } from "react"
+import { useQuery } from "@tanstack/react-query"
 import { homeHref } from "@/lib/collections/home-tabs"
 import { useRouter } from "next/navigation"
 import { Search, X } from "lucide-react"
@@ -11,6 +12,7 @@ import { PileScrollFoot } from "./pile-scroll-foot"
 import type { UseFollowCompany } from "@/lib/hooks/use-follow-company"
 import { formatCount } from "@/lib/format"
 import { AgentPicksBand } from "@/components/jobs/agent-picks-band"
+import { agentPicksQuery } from "@/lib/jobs/job-triage-cache"
 import { openRefreshGate } from "@/store/refreshGateStore"
 import { SetupNudge } from "@/components/common/setup-nudge"
 import { PasteJobEntry } from "@/components/job-import/paste-job-entry"
@@ -130,6 +132,16 @@ export function MarketJobsColumn({
   const hosted = useHostedForYou(token, {
     enabled: hostedEnabled || filters.lane === "hosted",
   })
+  const showPicksBand = !readingEmpty && !q && !skillFacet && !filters.roleFamily && !filters.followedOnly && filters.lane === "jobs"
+  // Shares the exact cache entry with AgentPicksBand / useEarlyFeed (zero extra
+  // fetch). Once picks have painted above the fold, suppress the feed skeleton
+  // below them so AgentPicksBand never shoves a visible 4-card skeleton down
+  // the viewport (eliminating the ~0.35 CLS measured in live traces).
+  const picksQuery = useQuery({
+    ...agentPicksQuery(token),
+    enabled: !!token && showPicksBand,
+  })
+  const picksPainted = showPicksBand && (picksQuery.data?.picks?.length ?? 0) > 0
 
   return (
     <>
@@ -170,11 +182,11 @@ export function MarketJobsColumn({
 
       <SetupNudge token={token} style={{ marginTop: 12 }} />
 
-      {!readingEmpty && !q && !skillFacet && !filters.roleFamily && !filters.followedOnly && filters.lane === "jobs" ? (
+      {showPicksBand ? (
         <AgentPicksBand token={token} hasCv={hasCv} onSave={onSave} onSkip={onSkip} openTailor={j => openTailor(j, "agent_pick")} />
       ) : null}
 
-      {!readingEmpty && !q && !skillFacet && !filters.roleFamily && !filters.followedOnly && filters.lane === "jobs" ? (
+      {showPicksBand ? (
         <HostedBand
           token={token}
           hasCv={hasCv}
@@ -191,7 +203,7 @@ export function MarketJobsColumn({
 
       <div style={{ marginTop: 4 }}>
         {loading ? (
-          <FeedSkeleton summary />
+          picksPainted ? null : <FeedSkeleton summary />
         ) : readingEmpty ? (
           warmAccepted && judgment ? (
             <>

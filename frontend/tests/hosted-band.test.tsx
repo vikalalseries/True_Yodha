@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 
 import type { JobFeedItem } from "../lib/api"
 import { HostedBand } from "../components/internships/hosted-band"
+import { InternshipsSurface } from "../components/internships/internships-surface"
 import { hostedJobsForJobsLane, visibleLanes } from "../components/market/feed-types"
 
 function hostedItem(overrides: Partial<JobFeedItem> = {}): JobFeedItem {
@@ -86,4 +87,17 @@ test("HostedBand renders full-time Myro Supported roles through the unified One 
   assert.doesNotMatch(html, /CV for this role/)
   assert.doesNotMatch(html, /Not for me/)
   assert.doesNotMatch(html, /intern-submit|intern-secondary/)
+})
+
+test("InternshipsSurface reserves FeedCardSkeleton space while loading and keeps valid heading order", () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const html = renderToStaticMarkup(
+    <QueryClientProvider client={qc}>
+      <InternshipsSurface />
+    </QueryClientProvider>,
+  )
+  assert.match(html, /<h1 class="intern-title">Internships<\/h1>/)
+  assert.match(html, /<h2 class="sr-only">Open internships<\/h2>/)
+  assert.match(html, /aria-busy="true"/)
+  assert.match(html, /fc-card fc-row/)
 })

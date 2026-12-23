@@ -4,7 +4,7 @@ import Link from "next/link"
 import { useQuery } from "@tanstack/react-query"
 import { jobs } from "@/lib/api"
 import { dataKeys } from "@/lib/domain-data"
-import { FeedCard } from "@/components/jobs/feed-card"
+import { FeedCard, FeedCardSkeleton } from "@/components/jobs/feed-card"
 import { feedDataFromFeedItem } from "@/lib/jobs/card-view"
 import { applyLinkAttrs, cvForRolePath, resolveApplyTarget } from "@/lib/jobs/apply-transport"
 import { useSession } from "@/lib/hooks/use-auth"
@@ -38,11 +38,19 @@ export function InternshipsSurface() {
           Open in Jobs
         </Link>
       </div>
-      {loading ? <p className="intern-empty">Loading internships</p> : null}
+      <h2 className="sr-only">Open internships</h2>
+      {loading ? (
+        <div className="intern-list" aria-busy="true" aria-label="Loading internships">
+          <FeedCardSkeleton />
+          <FeedCardSkeleton />
+          <FeedCardSkeleton />
+          <FeedCardSkeleton />
+        </div>
+      ) : null}
       {isError ? <p className="intern-error">Could not load internships</p> : null}
       {!loading && listings.length === 0 ? (
         <p className="intern-empty">No live internships yet.</p>
-      ) : (
+      ) : !loading ? (
         <div className="intern-list">
           {listings.map((job) => {
             const target = resolveApplyTarget({
@@ -92,7 +100,7 @@ export function InternshipsSurface() {
             )
           })}
         </div>
-      )}
+      ) : null}
     </main>
   )
 }
