@@ -122,3 +122,11 @@
     border-left: 0;
   }
 }
+
+/* Skill levels: on a phone the sentence takes its own line, not a sliver. */
+.docs-level-text { flex: 1; }
+@media (max-width: 640px) {
+  .docs-level { flex-wrap: wrap; }
+  .docs-level-text { flex-basis: 100%; order: 1; }
+  .docs-level-total { margin-left: auto; }
+}

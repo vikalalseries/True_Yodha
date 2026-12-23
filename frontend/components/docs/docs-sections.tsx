@@ -97,14 +97,14 @@ export function SkillLevelsSection() {
       </P>
       <div style={{ display: "flex", flexDirection: "column", gap: 6, margin: "16px 0" }}>
         {LEVEL_ROWS.map(lvl => (
-          <div key={lvl.from} style={{ display: "flex", alignItems: "center", gap: 10, background: "var(--tm-surface)", border: "1px solid var(--tm-border-soft)", borderRadius: 8, padding: "10px 14px" }}>
+          <div key={lvl.from} className="docs-level" style={{ display: "flex", alignItems: "center", gap: 10, background: "var(--tm-surface)", border: "1px solid var(--tm-border-soft)", borderRadius: 8, padding: "10px 14px" }}>
             <span style={{ fontFamily: "var(--tm-font-mono)", fontSize: "var(--tm-fs-caption)", color: "var(--tm-text-faint)", width: 52 }}>{lvl.from}</span>
             <span style={{ color: "var(--tm-text-faint)", fontSize: "var(--tm-fs-caption)" }}>→</span>
             <span style={{ fontFamily: "var(--tm-font-mono)", fontSize: "var(--tm-fs-caption)", color: "var(--tm-interactive)", width: 52 }}>{lvl.to}</span>
-            <span style={{ fontSize: "var(--tm-fs-body)", color: "var(--tm-text-muted)", flex: 1 }}>
+            <span className="docs-level-text" style={{ fontSize: "var(--tm-fs-body)", color: "var(--tm-text-muted)" }}>
               {lvl.sessions} practice session{lvl.sessions > 1 ? "s" : ""} at this level
             </span>
-            <span style={{ fontFamily: "var(--tm-font-mono)", fontSize: "var(--tm-fs-caption)", color: "var(--tm-text-faint)" }}>{lvl.total}</span>
+            <span style={{ fontFamily: "var(--tm-font-mono)", fontSize: "var(--tm-fs-caption)", color: "var(--tm-text-faint)" }} className="docs-level-total">{lvl.total}</span>
           </div>
         ))}
       </div>
