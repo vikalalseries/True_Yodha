@@ -558,12 +558,6 @@
 
 /* ── Demand badge (reuses tier tokens — one demand vocabulary) ───────────── */
 
-.tx-skill-chip--demand {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .tx-demand-badge {
   font-family: var(--tm-font-mono);
   font-size: var(--tm-fs-caption);
