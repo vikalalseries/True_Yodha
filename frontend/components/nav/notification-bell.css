@@ -51,7 +51,7 @@
   font-size: var(--tm-fs-caption);
   font-weight: 600;
   line-height: 1;
-  color: var(--tm-accent-ink, #fff);
+  color: var(--tm-accent-fg, var(--tm-interactive-fg));
   background: var(--tm-accent);
   border: 1.5px solid var(--tm-bg-page, var(--tm-surface));
 }
@@ -219,10 +219,10 @@
 .tm-bell-act.is-primary {
   background: var(--tm-accent);
   border-color: var(--tm-accent);
-  color: var(--tm-accent-ink, #fff);
+  color: var(--tm-accent-fg, var(--tm-interactive-fg));
 }
 .tm-bell-act.is-primary:hover:not(:disabled) {
-  color: var(--tm-accent-ink, #fff);
+  color: var(--tm-accent-fg, var(--tm-interactive-fg));
 }
 .tm-bell-act.is-quiet {
   color: var(--tm-text-muted);

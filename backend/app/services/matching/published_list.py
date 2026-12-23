@@ -143,20 +143,40 @@ def assemble(repo: Any, user_id: str) -> tuple[list[dict[str, Any]], dict[str, A
     for, not nothing (Verdict Currency, #55 S1).
     """
     from app.services import deal_breakers, direction
+    from app.services.concurrent_reads import run_concurrently
     from app.services.matching import judgment_meter, pile, targeting, verdict_currency
 
-    profile = targeting.for_ranking(repo, user_id).ranking_profile()
-    latest = (
-        repo.get_latest_baseline_id(user_id)
-        if hasattr(repo, "get_latest_baseline_id") else None
+    def _read_profile() -> dict[str, Any]:
+        prof = targeting.for_ranking(repo, user_id).ranking_profile()
+        latest = (
+            repo.get_latest_baseline_id(user_id)
+            if hasattr(repo, "get_latest_baseline_id") else None
+        )
+        prof["baseline_version_id"] = latest
+        return prof
+
+    def _read_pile_and_passed() -> tuple[Any, list[str]]:
+        cached = repo.get_cached_pile(user_id) if hasattr(repo, "get_cached_pile") else None
+        passed = repo.passed_on_directions(user_id) if hasattr(repo, "passed_on_directions") else []
+        return cached, passed
+
+    # Three-section fan-out (<= READ_CONTRACT_MAX_SECTIONS) collapses targeting,
+    # baseline, cached pile, passed-on, and match-stack reads into one wave.
+    reads = run_concurrently(
+        {
+            "stack": lambda: repo.get_user_match_stack(user_id) or [],
+            "profile": _read_profile,
+            "pile_and_passed": _read_pile_and_passed,
+        },
+        label="jobs.feed.assemble",
     )
-    profile["baseline_version_id"] = latest
+    profile = reads["profile"]
+    cached_row, passed_names = reads["pile_and_passed"]
     currency = verdict_currency.for_profile(profile)
     aim = direction.of(profile)
     pile_ready = True
     if hasattr(repo, "get_cached_pile"):
         # HTTP read path reads ONLY the cached Pile (one PK lookup, zero scans).
-        cached_row = repo.get_cached_pile(user_id)
         if cached_row:
             the_pile: Any = pile.CachedPile.from_row(cached_row)
         else:
@@ -172,11 +192,10 @@ def assemble(repo: Any, user_id: str) -> tuple[list[dict[str, Any]], dict[str, A
     pool = the_pile.ids
 
     stack = [
-        row for row in (repo.get_user_match_stack(user_id) or [])
+        row for row in reads["stack"]
         if fit_bar.fit(row) is not None
     ]
     target_families = list(profile.get("target_roles") or [])
-    passed_names = repo.passed_on_directions(user_id) if hasattr(repo, "passed_on_directions") else []
     vocabulary, passed_vocabs = recommendations.load_direction_context(repo, target_families, passed_names)
 
     current = [row for row in stack if currency.of(row) == "current"]

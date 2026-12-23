@@ -70,7 +70,7 @@ export function PublicFooter() {
             target="_blank"
             rel="noreferrer"
             className="pub-footer-founder"
-            aria-label="Shivam Pathak, founder, on LinkedIn"
+            aria-label="Founder Shivam Pathak on LinkedIn"
           >
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path fill="currentColor" d={LINKEDIN_PATH} />

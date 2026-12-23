@@ -79,19 +79,20 @@ export function NotificationBell() {
   if (!token) return null
 
   const empty = fresh.length === 0 && progress.length === 0
+  const badgeText = unreadCount > 9 ? "9+" : String(unreadCount)
 
   return (
     <div className="tm-bell">
       <button
         type="button"
         className="tm-bell-btn"
-        aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
+        aria-label={unreadCount > 0 ? `Notifications (${badgeText} unread)` : "Notifications"}
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
         <BellIcon />
         {unreadCount > 0 && (
-          <span className="tm-bell-badge" aria-hidden>{unreadCount > 9 ? "9+" : unreadCount}</span>
+          <span className="tm-bell-badge" aria-hidden>{badgeText}</span>
         )}
       </button>
 

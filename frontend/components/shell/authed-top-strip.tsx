@@ -128,18 +128,23 @@ export function AuthedTopStrip({ model, mountFeedbackHub = false }: AuthedTopStr
 
           {/* Avatar */}
           <div style={{ position: "relative" }}>
-            <button
-              onClick={() => setMenuOpen((o) => !o)}
-              className="tm-topbar-avatar"
-              data-open={menuOpen}
-              aria-label="Account menu"
-              aria-expanded={menuOpen}
-            >
-              {accountInitials(fullName, profile?.email) ??
-                (profileLoading
-                  ? <Skeleton style={{ width: "100%", height: "100%", borderRadius: "50%" }} />
-                  : "?")}
-            </button>
+            {(() => {
+              const initials = accountInitials(fullName, profile?.email)
+              return (
+                <button
+                  onClick={() => setMenuOpen((o) => !o)}
+                  className="tm-topbar-avatar"
+                  data-open={menuOpen}
+                  aria-label={initials ? `Account menu (${initials})` : "Account menu"}
+                  aria-expanded={menuOpen}
+                >
+                  {initials ??
+                    (profileLoading
+                      ? <Skeleton style={{ width: "100%", height: "100%", borderRadius: "50%" }} />
+                      : "?")}
+                </button>
+              )
+            })()}
             {menuOpen && (
               <>
                 <div style={{ position: "fixed", inset: 0, zIndex: 29 }} onClick={() => setMenuOpen(false)} />
