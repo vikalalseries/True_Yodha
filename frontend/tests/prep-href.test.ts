@@ -29,9 +29,11 @@ test("one builder names the room, the step and the skill", () => {
 // A comment that names an old path in markdown backticks is history, not a link.
 const COMMENT_LINE = /^[^:]+:\d+:\s*(\*|\/\/|\/\*|\{\/\*)/
 
+// The API clients name server endpoints, not app links: `lib/api.ts` calls the
+// backend and `lib/coach.ts` the coach service (its `/practice` marks an answer).
 test("no link in the app points at /practice or /skills any more", () => {
   const hits = execSync(
-    `git grep -nE "[\\"'\\\`(]/(practice|skills)([?\\"'\\\`)/]|$)" -- app components lib mobile ':!lib/api.ts' || true`,
+    `git grep -nE "[\\"'\\\`(]/(practice|skills)([?\\"'\\\`)/]|$)" -- app components lib mobile ':!lib/api.ts' ':!lib/coach.ts' || true`,
     { encoding: "utf8" },
   )
     .split("\n")
