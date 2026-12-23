@@ -44,7 +44,7 @@ def _card(monkeypatch: pytest.MonkeyPatch, cv_row: dict[str, Any] | None, assess
         skills={"Cold Calling": {"id": 1, "display_name": "Cold Calling"}},
         user_rows={1: cv_row} if cv_row else {},
         assessed={1: assessed} if assessed else {},
-        ladders={}, requests={}, certs={},
+        certs={},
     )
     return built["cards"][0]
 

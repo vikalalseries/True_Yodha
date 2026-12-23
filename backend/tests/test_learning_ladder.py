@@ -1,17 +1,17 @@
 """Learning Ladder — pure-logic tests (no live LLM/DB calls)."""
 import json
-from unittest.mock import patch
 
 from app.services.learning_ladder_prompts import (
     GeneratedQuestion,
     TargetSkill,
     apply_verify_verdicts,
     build_generate_prompt,
+    build_solve_prompt,
     build_verify_prompt,
     dedupe_hash,
     parse_generated_questions,
+    questions_solved_alike,
 )
-from app.services.learning_ladder import LadderResult, pick_target_skills, rows_for_insert
 
 SKILL = TargetSkill(id=67, display_name="Python (Programming Language)",
                      l1_domain="Information Technology", l2_cluster="Scripting Languages")
@@ -130,64 +130,24 @@ def test_apply_verify_verdicts_missing_index_leaves_question_unverified():
     assert out[0].verified is False
 
 
-def test_rows_for_insert_without_source_stays_review():
-    verified_q = _q()
-    verified_q.verified = True
-    unverified_q = _q(text="different question")
-    result = LadderResult(skill=SKILL, by_level={1: [verified_q, unverified_q]})
-    rows = rows_for_insert(result)
-    assert len(rows) == 2
-    assert {r["status"] for r in rows} == {"review"}
-    assert {r["review_status"] for r in rows} == {"needs_review"}
-    assert {r["generation_provenance"] for r in rows} == {
-        "llm_generated_model_verified",
-        "llm_generated_unverified",
-    }
-    assert all(r["skill_id"] == 67 for r in rows)
-    assert all(r["level"] == 1 for r in rows)
+def test_a_bare_list_reply_is_read_like_a_wrapped_one():
+    """qwen answers with the list alone; the wrapper is the prompt's, not data."""
+    raw = json.dumps([{"index": 0, "defensible": [2], "fair": True}])
+    assert questions_solved_alike([_q()], raw) == [_q()]
 
 
-def test_rows_for_insert_dedupe_hash_matches_pure_fn():
-    q = _q()
-    q.verified = True
-    result = LadderResult(skill=SKILL, by_level={1: [q]})
-    rows = rows_for_insert(result)
-    assert rows[0]["dedupe_hash"] == dedupe_hash(q.question_text)
+def test_only_fair_questions_with_the_keys_one_answer_are_kept():
+    raw = json.dumps({"answers": [
+        {"index": 0, "defensible": [2], "fair": True},
+        {"index": 1, "defensible": [0], "fair": True},       # another answer
+        {"index": 2, "defensible": [2, 3], "fair": True},    # two answers
+        {"index": 3, "defensible": [2], "fair": False},      # trivia or opinion
+    ]})                                                      # the fifth: never judged
+    kept = questions_solved_alike([_q(name) for name in "abcde"], raw)
+    assert [q.question_text for q in kept] == ["a"]
 
 
-def test_pick_target_skills_ranks_from_live_market_demand():
-    eligible_skills = [
-        {
-            "id": 67,
-            "display_name": "Python (Programming Language)",
-            "l1_domain": "Information Technology",
-            "l2_cluster": "Scripting Languages",
-            "lightcast_id": "python",
-        },
-        {
-            "id": 66,
-            "display_name": "SQL (Programming Language)",
-            "l1_domain": "Information Technology",
-            "l2_cluster": "Database Languages",
-            "lightcast_id": "sql",
-        },
-    ]
-    market_demand = [
-        {"skill_id": 67, "window_key": "30d", "roles": 100, "companies": 8},
-        {"skill_id": 66, "window_key": "30d", "roles": 240, "companies": 15},
-    ]
-
-    with (
-        patch("app.services.learning_ladder.get_supabase_admin", return_value=object()),
-        patch(
-            "app.services.learning_ladder.fetch_all_rows",
-            side_effect=[[], eligible_skills],
-        ),
-        patch(
-            "app.services.learning_ladder.fetch_bounded_rows",
-            return_value=market_demand,
-        ),
-    ):
-        targets = pick_target_skills(limit=2)
-
-    assert [target.id for target in targets] == [66, 67]
+def test_the_checker_is_never_shown_the_answer_key():
+    prompt = json.dumps(build_solve_prompt(SKILL, [_q()]))
+    assert "correct_index" not in prompt
+    assert "len() counts the elements" not in prompt  # the explanation gives it away too

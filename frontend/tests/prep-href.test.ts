@@ -76,11 +76,11 @@ test("a skill the room does not ask for becomes its own row from the practice la
   assert.deepEqual(asked.extra, {
     name: "Docker", key: "Docker (Software)", held: 1, required: 2, has_drill: true, unasked: true,
   })
-  // A bank that stops below the next level has no set to start.
-  assert.equal(askedRow(rows, "Docker", [ladder("Docker", "Docker", 2, 2)])!.extra!.has_drill, false)
-  // Not on the ladder at all: said plainly, with no key to request it by.
-  assert.deepEqual(askedRow(rows, "Kubernetes", [])!.extra, {
-    name: "Kubernetes", key: "Kubernetes", held: 0, required: 1, has_drill: false, unasked: true, unknown: true,
+  // The next level has no questions yet: the first press writes them (#80).
+  assert.equal(askedRow(rows, "Docker", [ladder("Docker", "Docker", 2, 2)])!.extra!.has_drill, true)
+  // Nobody has practised it, so it is not on the ladder: offered all the same.
+  assert.deepEqual(askedRow(rows, " Kubernetes ", [])!.extra, {
+    name: "Kubernetes", key: "Kubernetes", held: 0, required: 1, has_drill: true, unasked: true,
   })
 })
 
@@ -88,8 +88,6 @@ test("step 2 reads the ladder only when a link named a skill the room lacks", ()
   const rows = read("components/preparations/level-rows.tsx")
   assert.match(rows, /enabled: !!token && !ownRow/)
   assert.match(rows, /queryKey: dataKeys\.upskillingSkills\(\)/)
-  // A path request is recorded in place, not by sending the person away.
-  assert.match(rows, /request\.mutate\(skillKey\)/)
 })
 
 function gap(skill: string, score_delta: number, job_count_30d = 0): GapSkill {

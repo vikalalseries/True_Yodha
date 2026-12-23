@@ -7,8 +7,8 @@ Covers the un-gameable reward contract:
   - below the pass bar pays 0,
   - a re-submit of the SAME attempt replays without re-awarding.
 
-Uses a tiny in-memory fake of the supabase fluent client so the real query
-shapes in upskilling_service are exercised end-to-end without a DB.
+Runs on the shared Supabase adapter, so the real query shapes in
+upskilling_service are exercised end-to-end without a DB.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from fastapi import HTTPException
 
 from app.services import upskilling_service
 from app.services.xp_policy import upskilling_award_for
+from tests.supabase_fake import InMemorySupabase
 
 SKILL_ID = 7
 LEVEL = 2
@@ -37,135 +38,12 @@ def test_award_tiers():
     assert upskilling_award_for(0) == 0
 
 
-# ── in-memory fake supabase ──────────────────────────────────────────────────
-
-
-class _Result:
-    def __init__(self, data):
-        self.data = data
-
-
-class _Query:
-    def __init__(self, store, table):
-        self._store = store
-        self._table = table
-        self._op = "select"
-        self._payload = None
-        self._filters: list[tuple[str, str, object]] = []
-        self._single = False
-
-    # builders
-    def select(self, *_a, **_k):
-        self._op = "select"
-        return self
-
-    def insert(self, payload):
-        self._op = "insert"
-        self._payload = payload
-        return self
-
-    def update(self, payload):
-        self._op = "update"
-        self._payload = payload
-        return self
-
-    def upsert(self, payload, on_conflict=None):
-        self._op = "upsert"
-        self._payload = payload
-        self._conflict = (on_conflict or "").split(",")
-        return self
-
-    def eq(self, col, val):
-        self._filters.append(("eq", col, val))
-        return self
-
-    def gt(self, col, val):
-        self._filters.append(("gt", col, val))
-        return self
-
-    def in_(self, col, vals):
-        self._filters.append(("in", col, list(vals)))
-        return self
-
-    def is_(self, col, val):
-        self._filters.append(("is", col, val))
-        return self
-
-    def order(self, _col, desc=False):
-        return self
-
-    def limit(self, _n):
-        return self
-
-    def maybe_single(self):
-        self._single = True
-        return self
-
-    def single(self):
-        self._single = True
-        return self
-
-    # resolution
-    def _match(self, row):
-        for kind, col, val in self._filters:
-            if kind == "eq" and str(row.get(col)) != str(val):
-                return False
-            if kind == "gt" and not (row.get(col) or 0) > val:
-                return False
-            if kind == "in" and row.get(col) not in val:
-                return False
-            if kind == "is":
-                actual = row.get(col)
-                if val in (None, "null"):
-                    if actual is not None:
-                        return False
-                elif actual != val:
-                    return False
-        return True
-
-    def execute(self):
-        rows = self._store.setdefault(self._table, [])
-        if self._op == "select":
-            hit = [r for r in rows if self._match(r)]
-            return _Result(hit[0] if hit else None) if self._single else _Result(hit)
-        if self._op == "insert":
-            items = self._payload if isinstance(self._payload, list) else [self._payload]
-            created = []
-            for it in items:
-                row = dict(it)
-                row.setdefault("id", f"{self._table}-{len(rows) + 1}")
-                rows.append(row)
-                created.append(row)
-            return _Result(created)
-        if self._op == "update":
-            hit = [r for r in rows if self._match(r)]
-            for r in hit:
-                r.update(self._payload)
-            return _Result(hit)
-        if self._op == "upsert":
-            items = self._payload if isinstance(self._payload, list) else [self._payload]
-            for it in items:
-                existing = next(
-                    (r for r in rows if all(str(r.get(k)) == str(it.get(k)) for k in self._conflict)),
-                    None,
-                )
-                if existing:
-                    existing.update(it)
-                else:
-                    rows.append(dict(it))
-            return _Result(items)
-        return _Result(None)
-
-
-class _FakeAdmin:
-    def __init__(self, store):
-        self._store = store
-
-    def table(self, name):
-        return _Query(self._store, name)
-
-    def rpc(self, _name, _params=None):
-        return _Query(self._store, "_rpc")
+def _FakeAdmin(store):
+    """The shared adapter over the test's own `store`, so a test reads back
+    what the service wrote."""
+    db = InMemorySupabase(auto_ids=True, rpcs={"roles_met_by_skill_level": []})
+    db.tables = store
+    return db
 
 
 def _seed_store(*, answer_all_correct=True, prior_clear=False, prior_clear_user="u1"):

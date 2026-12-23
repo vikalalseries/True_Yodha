@@ -18,18 +18,13 @@ import random
 from fastapi import HTTPException, status
 
 from app.database import get_supabase_admin
-from app.services import background, practice_payoff, xp_service
+from app.repositories.job_skills_read_model import fetch_all_rows
+from app.services import background, practice_payoff, skill_drill, xp_service
 from app.services.xp_policy import (
     UPSKILLING_PASS_BAR,
     UPSKILLING_SET_SIZE,
     upskilling_award_for,
 )
-
-# Surface B — gap calibration sizing (PRD §5). Diagnostic, never awards tokens.
-COVERAGE_TARGET_SKILLS_MIN = 50
-COVERAGE_TARGET_SKILLS_MAX = 60
-COVERAGE_TARGET_QUESTIONS_PER_LEVEL_MIN = 10
-COVERAGE_TARGET_QUESTIONS_PER_LEVEL_MAX = 12
 
 CLEAR_ACTION = "upskilling_clear"
 # Idempotency key for the first-clear reward. Keyed per user by (skill, level),
@@ -39,60 +34,6 @@ CLEAR_ACTION = "upskilling_clear"
 CLEAR_REF_TABLE = "skill_level_clear"
 SKILL_DISPLAY_COLUMNS = "id, taxonomy_key, display_name, practice_mode"
 SNAPSHOT_TABLE = "quiz_attempt_question_snapshots"
-
-
-def _has_text(value: object) -> bool:
-    return isinstance(value, str) and bool(value.strip())
-
-
-def _question_structure_complete(row: dict) -> bool:
-    options = row.get("options")
-    if (
-        not isinstance(options, list)
-        or len(options) != 4
-        or not all(_has_text(option) for option in options)
-    ):
-        return False
-    try:
-        correct_index = int(row.get("correct_index"))
-    except (TypeError, ValueError):
-        return False
-    return 0 <= correct_index < len(options)
-
-
-def _is_servable_question(row: dict) -> bool:
-    """Verified gate for anything served as Learning Ladder content.
-
-    Until 2026-08-30 this asked for a `source_url` and nothing about whether the
-    answer was right. That was checkable without editorial staffing, which was
-    the point — but it checked the wrong thing. Four URLs backed the entire
-    servable bank and two were homepages: 100 questions on linear regression
-    cited an MBA programme's front page. A field filled to pass a gate.
-
-    Worse, it passed questions nobody had checked. When an independent judgment
-    model was finally run over the bank, it rejected the answer key on 41
-    questions — **7 of them live and being scored against users**, whose levels,
-    coins and certificates followed from those answers.
-
-    So the gate is now `verified_at`: a second model, independently, agreed the
-    answer key is correct (learning grill decision 5). `source_url` stays on the
-    row, unread, for whenever real per-question sourcing is done properly.
-
-    Human review metadata remains available for later quality operations and is
-    still not a serving dependency.
-    """
-    return (
-        row.get("status") == "active"
-        and row.get("retired_at") is None
-        and row.get("verified_at") is not None
-        and _has_text(row.get("question_text"))
-        and _has_text(row.get("explanation"))
-        and _question_structure_complete(row)
-    )
-
-
-def _servable_questions(rows: list[dict]) -> list[dict]:
-    return [row for row in rows if _is_servable_question(row)]
 
 
 def _is_levelled_skill(row: dict) -> bool:
@@ -131,56 +72,6 @@ def list_activity_dates(user_id: str, limit: int = 180) -> list[str]:
     return [str(row["submitted_at"]) for row in (result.data or []) if row.get("submitted_at")]
 
 
-def coverage_summary() -> dict:
-    """Learning Ladder coverage and market-catalog expansion target.
-
-    A skill is comprehensive when every L1-L5 level has the minimum question
-    count. The 50-skill target measures catalog breadth; it does not prevent
-    complete ladders from being served or described as comprehensive.
-    """
-    admin = get_supabase_admin()
-    rows = _servable_questions(
-        (
-            admin.table("skill_questions")
-            .select("*")
-            .eq("status", "active")
-            .execute()
-        ).data or []
-    )
-    by_skill: dict[int, dict[int, int]] = {}
-    for row in rows:
-        sid = int(row["skill_id"])
-        level = int(row["level"])
-        levels = by_skill.setdefault(sid, {})
-        levels[level] = levels.get(level, 0) + 1
-
-    complete_skill_ids = [
-        sid
-        for sid, levels in by_skill.items()
-        if all(
-            levels.get(level, 0) >= COVERAGE_TARGET_QUESTIONS_PER_LEVEL_MIN
-            for level in range(1, 6)
-        )
-    ]
-    complete_skill_count = len(complete_skill_ids)
-    coverage_gate_met = complete_skill_count >= COVERAGE_TARGET_SKILLS_MIN
-    all_servable_skills_complete = bool(by_skill) and complete_skill_count == len(by_skill)
-
-    return {
-        "coverage_gate_met": coverage_gate_met,
-        "publication_scope": (
-            "comprehensive" if all_servable_skills_complete else "partial"
-        ),
-        "complete_skill_count": complete_skill_count,
-        "target_skill_min": COVERAGE_TARGET_SKILLS_MIN,
-        "target_skill_max": COVERAGE_TARGET_SKILLS_MAX,
-        "questions_per_level_min": COVERAGE_TARGET_QUESTIONS_PER_LEVEL_MIN,
-        "questions_per_level_max": COVERAGE_TARGET_QUESTIONS_PER_LEVEL_MAX,
-        "active_reviewed_question_count": len(rows),
-        "active_reviewed_skill_count": len(by_skill),
-    }
-
-
 def list_skills(user_id: str) -> list[dict]:
     """Practiceable skills + per-level progress.
 
@@ -193,14 +84,19 @@ def list_skills(user_id: str) -> list[dict]:
     admin = get_supabase_admin()
 
     # Skills with a servable bank: count active questions per (skill, level).
-    bank_rows = _servable_questions(
-        (
-            admin.table("skill_questions")
-            .select("*")
-            .eq("status", "active")
-            .execute()
-        ).data or []
-    )
+    # Walked page by page: one read stops at 1,000 rows, and the bank passed that.
+    bank_rows = [
+        row for row in fetch_all_rows(
+            admin,
+            table="skill_questions",
+            columns=(
+                "id, skill_id, skill_key, level, status, retired_at, verified_at, "
+                "question_text, options, correct_index, explanation"
+            ),
+            query_builder=lambda query: query.eq("status", "active"),
+        )
+        if skill_drill.is_servable(row)
+    ]
     # skill_id -> { level -> count }, plus skill_key memo
     bank: dict[int, dict[int, int]] = {}
     keys: dict[int, str] = {}
@@ -291,6 +187,10 @@ def start_set(
     job_skills read never selected an id), so a set from step 2 starts by key in
     the same one read. `job_id` is the room the set was started from, stored on
     the attempt so practice in a room can be counted (ARCHITECTURE_ONE_PREP P2).
+
+    A level with fewer than ten questions starts being written by this press
+    (`skill_drill`) and answers `{"building": True}`; nothing is recorded until
+    there is a set to sit.
     """
     admin = get_supabase_admin()
 
@@ -303,26 +203,18 @@ def start_set(
     if not skill_result or not skill_result.data or not _is_levelled_skill(skill_result.data):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="This skill does not use Myro's five-level practice ladder.",
+            detail="There is no five-level drill for this skill.",
         )
     skill_id = int(skill_result.data["id"])
 
-    pool = _servable_questions(
-        (
-            admin.table("skill_questions")
-            .select("*")
-            .eq("skill_id", skill_id)
-            .eq("level", level)
-            .eq("status", "active")
-            .execute()
-        ).data or []
-    )
-
+    pool = skill_drill.questions(admin, skill_id, level)
     if len(pool) < UPSKILLING_SET_SIZE:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Question bank for this skill at L{level} is still filling.",
-        )
+        if skill_drill.request(user_id, skill_result.data, level) == "capped":
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="That's all the new drills for today. This one can be made tomorrow.",
+            )
+        return {"building": True, "skill_id": skill_id, "level": level}
 
     drawn = random.sample(pool, UPSKILLING_SET_SIZE)
     question_ids = [int(q["id"]) for q in drawn]

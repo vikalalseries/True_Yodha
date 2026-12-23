@@ -172,6 +172,10 @@ AI_PRICES: dict[str, AIPrice] = {
                 "PUT /admin/human-checks/{check_id}/cv"),
         exempt=_RETAG,
     ),
+    "skill_drill": AIPrice(
+        routes=("POST /upskilling/sets",),
+        exempt="the first press writes a drill everyone gets after; free, capped per person and per day (#80, `skill_drill`)",
+    ),
     "match_run_progress": AIPrice(
         routes=("GET /jobs/refresh/{ticket_id}", "GET /jobs/refresh/{ticket_id}/stream"),
         exempt="reads a run's progress and starts nothing; the walk reaches the run through JobRefresh",

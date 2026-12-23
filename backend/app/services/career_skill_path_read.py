@@ -6,7 +6,6 @@ from typing import Any
 
 from supabase import Client
 
-from app.repositories.learning_path_requests import LearningPathRequests
 from app.repositories.skill_certificates import SkillCertificates
 from app.services.career_skill_path_cards import (
     build_band,
@@ -20,7 +19,6 @@ from app.services.direction import Missing
 from app.services.concurrent_reads import run_concurrently
 from app.services.github_learning_repos import project_learning_repos
 from app.services.job_eligibility import adjacent_source_bands
-from app.services.xp_policy import UPSKILLING_SET_SIZE
 
 
 def assemble(db: Client, user_id: str) -> dict[str, Any]:
@@ -45,15 +43,7 @@ def assemble(db: Client, user_id: str) -> dict[str, Any]:
     anchor_band = str(snapshot.get("seniority") or "")
     lower_band, higher_band = adjacent_source_bands(anchor_band)
 
-    profile = run_concurrently(
-        {
-            "requests": lambda: LearningPathRequests(db).active_by_key(user_id),
-            "certs": lambda: SkillCertificates(db).for_user(user_id),
-        },
-        label="career.skill_path.profile",
-    )
-    requests = profile["requests"]
-    certs = _certs_by_key(profile["certs"])
+    certs = _certs_by_key(SkillCertificates(db).for_user(user_id))
 
     snapshot_out = {
         "id": str(snapshot["id"]),
@@ -73,10 +63,9 @@ def assemble(db: Client, user_id: str) -> dict[str, Any]:
         for kind, band in (("anchor", anchor_band), ("lower", lower_band), ("higher", higher_band))
         if family and band
     ]
-    maps, learning_repos = _band_maps(db, user_id, family, bands, requests, certs)
+    maps, learning_repos = _band_maps(db, user_id, family, bands, certs)
 
     anchor_cards = (maps.get("anchor") or {}).get("cards") or []
-    _fulfill_ready(db, user_id, requests, anchor_cards)
     return {
         "needs_target": False,
         "missing": None,
@@ -121,7 +110,6 @@ def _band_maps(
     user_id: str,
     family: str,
     bands: list[tuple[str, str]],
-    requests: dict[str, dict[str, Any]],
     certs: dict[str, dict[str, Any]],
 ) -> tuple[dict[str, dict[str, Any]], list[dict[str, str]]]:
     """Every band's map on a fixed read budget, whatever the band count.
@@ -133,7 +121,7 @@ def _band_maps(
 
     The bands differ only by seniority, so the reads collapse: one concurrent
     market wave, then the skill lookup and the repository links together (both
-    keyed by that same union of demand), then one concurrent wave of the three
+    keyed by that same union of demand), then one concurrent wave of the two
     user-state reads over that shared id set. Depth stays five round trips,
     width three — the read contract (ARCHITECTURE_READ_PATH.md §2).
     """
@@ -170,7 +158,6 @@ def _band_maps(
         {
             "user_rows": lambda: _user_skills(db, user_id, skill_ids),
             "assessed": lambda: _assessed(db, user_id, skill_ids),
-            "ladders": lambda: _ladder_complete(db, skill_ids),
         },
         label="career.skill_path.skills",
     )
@@ -182,8 +169,6 @@ def _band_maps(
             skills=skills,
             user_rows=state["user_rows"],
             assessed=state["assessed"],
-            ladders=state["ladders"],
-            requests=requests,
             certs=certs,
         )
         for kind, band in bands
@@ -265,7 +250,7 @@ def _skills_by_key(db: Client, keys: list[str]) -> dict[str, dict[str, Any]]:
         return {}
     rows = (
         db.table("skills")
-        .select("id, taxonomy_key, display_name")
+        .select("id, taxonomy_key, display_name, practice_mode, skill_kind")
         .in_("taxonomy_key", keys)
         .execute()
     ).data or []
@@ -296,47 +281,3 @@ def _assessed(db: Client, user_id: str, skill_ids: list[int]) -> dict[int, int]:
         .execute()
     ).data or []
     return {int(row["skill_id"]): int(row.get("assessed_level") or 0) for row in rows}
-
-
-def _ladder_complete(db: Client, skill_ids: list[int]) -> dict[int, bool]:
-    if not skill_ids:
-        return {}
-    rows = (
-        db.table("skill_questions")
-        .select("skill_id, level")
-        .eq("status", "active")
-        .in_("skill_id", skill_ids)
-        .execute()
-    ).data or []
-    counts: dict[int, dict[int, int]] = {}
-    for row in rows:
-        sid = int(row["skill_id"])
-        lvl = int(row["level"])
-        counts.setdefault(sid, {})[lvl] = counts.setdefault(sid, {}).get(lvl, 0) + 1
-    return {
-        sid: all(counts.get(sid, {}).get(level, 0) >= UPSKILLING_SET_SIZE for level in range(1, 6))
-        for sid in skill_ids
-    }
-
-
-def _fulfill_ready(
-    db: Client,
-    user_id: str,
-    requests: dict[str, dict[str, Any]],
-    cards: list[dict[str, Any]],
-) -> None:
-    from app.repositories.notifications import NotificationsRepository
-
-    complete = {card["taxonomy_key"] for card in cards if card.get("ladder_complete")}
-    inbox = NotificationsRepository(db)
-    repo = LearningPathRequests(db)
-    for key, row in requests.items():
-        if row.get("fulfilled_at") or key not in complete:
-            continue
-        name = next((c["display_name"] for c in cards if c["taxonomy_key"] == key), key)
-        inbox.record_learning_path_ready(user_id, taxonomy_key=key, skill_name=name)
-        repo.mark_fulfilled(str(row["id"]), None)
-        row["fulfilled_at"] = "now"
-        for card in cards:
-            if card["taxonomy_key"] == key:
-                card["request_status"] = "fulfilled"

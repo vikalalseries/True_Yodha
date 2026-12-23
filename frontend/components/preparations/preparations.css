@@ -790,6 +790,16 @@
   justify-content: space-between;
   gap: 12px;
 }
+.prp-level-stopped-actions { display: flex; flex-shrink: 0; gap: 8px; }
+.prp-level-building {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  min-height: 32px;
+  font-size: var(--tm-fs-meta);
+  color: var(--tm-text-muted);
+}
 .prp-levels { display: flex; flex-direction: column; gap: 12px; }
 .prp-level {
   display: flex;
@@ -858,13 +868,6 @@
 .prp-level-cta.is-ghost:disabled { cursor: default; opacity: 0.6; }
 /* Step 2's footer — the room's only Finlatics sentence, and it only appears
    when a row has no drill behind it. */
-.prp-level-foot {
-  margin: 4px 0 0;
-  font-size: var(--tm-fs-caption);
-  line-height: 1.5;
-  color: var(--tm-text-muted);
-}
-
 .prp-level-met {
   font-family: var(--tm-font-mono);
   font-size: var(--tm-fs-caption);
@@ -1210,12 +1213,6 @@ a.prp-apply-row-title:hover {
 }
 
 /* Step 2 inline courses strip (Option C pairing) & unserved row actions */
-.prp-level-unserved {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
 .prp-courses-inline {
   margin-top: 8px;
   padding-top: 12px;
@@ -1238,10 +1235,6 @@ a.prp-apply-row-title:hover {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--tm-text-muted);
-}
-.prp-courses-sub {
-  font-size: var(--tm-fs-caption);
-  color: var(--tm-text-faint);
 }
 .prp-courses-grid {
   display: grid;

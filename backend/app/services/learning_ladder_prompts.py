@@ -48,25 +48,32 @@ def _extract_json_array(raw: str, key: str) -> list[dict] | None:
         nl = text.find("\n")
         if nl != -1 and text[:nl].lower().startswith("json"):
             text = text[nl + 1:]
-    start, end = text.find("{"), text.rfind("}")
+    # Some models answer with the list alone, without the object around it.
+    opener, closer = ("[", "]") if text.startswith("[") else ("{", "}")
+    start, end = text.find(opener), text.rfind(closer)
     if start == -1 or end <= start:
         return None
     try:
         parsed = json.loads(text[start:end + 1])
     except (json.JSONDecodeError, ValueError):
         return None
-    if not isinstance(parsed, dict):
-        return None
-    items = parsed.get(key)
+    items = parsed.get(key) if isinstance(parsed, dict) else parsed
     return items if isinstance(items, list) else None
 
 
-def build_generate_prompt(skill: TargetSkill, level: int, count: int = QUESTIONS_PER_LEVEL) -> list[dict]:
+def build_generate_prompt(
+    skill: TargetSkill, level: int, count: int = QUESTIONS_PER_LEVEL, *, focus: str = "",
+) -> list[dict]:
+    """`focus` steers one of several batches written side by side, so they do
+    not all ask the same first five things."""
     system = (
         "You are an expert technical assessor writing a multiple-choice skill "
         "quiz. Every question must test genuine understanding of the skill "
         "itself — never trivia, never ambiguous, exactly one defensibly "
-        "correct option. Reply ONLY with JSON."
+        "correct option. Never ask about prices, plan names, version numbers or "
+        "dates. Never ask what something 'usually' or 'most likely' means when a "
+        "wrong option could also be true: put the facts that settle it in the "
+        "question. Reply ONLY with JSON."
     )
     user = (
         f"Skill: {skill.display_name} (taxonomy area: {skill.l1_domain} / "
@@ -76,7 +83,10 @@ def build_generate_prompt(skill: TargetSkill, level: int, count: int = QUESTIONS
         f"to that level (harder than level {level - 1}, easier than level "
         f"{level + 1}, if applicable). Each question needs exactly 4 options, "
         "one correct. Keep explanations SHORT — one sentence stating why the "
-        "correct option is right. Keep the whole reply compact; do not pad.\n\n"
+        "correct option is right, naming the idea and never the option's letter "
+        "or position. Keep the whole reply compact; do not pad.\n"
+        + (f"Focus this batch on {focus}.\n" if focus else "")
+        + "\n"
         'Reply as JSON: {"questions": [{"question_text": "...", '
         '"options": ["...","...","...","..."], "correct_index": 0, '
         '"explanation": "..."}]}'
@@ -199,3 +209,46 @@ def apply_verify_verdicts(
         else:
             out.append(q)
     return out, True
+
+
+def build_solve_prompt(skill: TargetSkill, questions: list[GeneratedQuestion]) -> list[dict]:
+    """Ask a second model to judge every option, never shown the answer key: a
+    reader told the claimed answer tends to agree with it. Asked for its one
+    answer it also agreed with ambiguous questions, because two models share a
+    favourite; asked for every option it could defend, it names both."""
+    payload = [
+        {"index": i, "question": q.question_text, "options": q.options}
+        for i, q in enumerate(questions)
+    ]
+    return [
+        {
+            "role": "system",
+            "content": (
+                "You review multiple-choice questions before people are scored on them. Judge "
+                "every option on its own. Reply ONLY with JSON."
+            ),
+        },
+        {
+            "role": "user",
+            "content": (
+                f"Subject: {skill.display_name}.\n"
+                "For each question list every option a working professional could defend as "
+                "correct, not only the best one. Set fair to false when the answer turns on a "
+                "price, a plan name, a version, a date or an opinion.\n\n"
+                f"{json.dumps(payload)}\n\n"
+                'Reply as JSON: {"answers": [{"index": 0, "defensible": [2], "fair": true}]}'
+            ),
+        },
+    ]
+
+
+def questions_solved_alike(
+    questions: list[GeneratedQuestion], raw: str
+) -> list[GeneratedQuestion]:
+    """The fair questions whose one defensible option is the one the key names."""
+    fair = {
+        item["index"]: item.get("defensible")
+        for item in _extract_json_array(raw, "answers") or []
+        if isinstance(item, dict) and isinstance(item.get("index"), int) and item.get("fair") is True
+    }
+    return [q for i, q in enumerate(questions) if fair.get(i) == [q.correct_index]]

@@ -163,14 +163,34 @@ def test_a_retired_question_stays_out_even_when_verified():
         assert upskilling_service.list_skills("u1") == []
 
 
-def test_start_set_excludes_unsourced_generated_questions():
+def test_unchecked_questions_are_never_served_and_the_level_gets_written():
+    """Ten questions nobody checked are not a drill. The press starts one, and
+    no attempt is recorded for a set that was never sat."""
     store = _seed_store()
+    store["quiz_attempts"] = []
 
-    with patch("app.services.upskilling_service.get_supabase_admin", return_value=_FakeAdmin(store)):
-        with pytest.raises(HTTPException) as exc:
-            upskilling_service.start_set("u1", SKILL_ID, LEVEL)
+    with (
+        patch("app.services.upskilling_service.get_supabase_admin", return_value=_FakeAdmin(store)),
+        patch("app.services.skill_drill.request", return_value="building") as request,
+    ):
+        out = upskilling_service.start_set("u1", SKILL_ID, LEVEL)
 
-    assert exc.value.status_code == 409
+    assert out == {"building": True, "skill_id": SKILL_ID, "level": LEVEL}
+    assert request.call_args.args[2] == LEVEL
+    assert store["quiz_attempts"] == []
+
+
+def test_a_person_over_the_daily_limit_is_told_so():
+    store = _seed_store()
+    with (
+        patch("app.services.upskilling_service.get_supabase_admin", return_value=_FakeAdmin(store)),
+        patch("app.services.skill_drill.request", return_value="capped"),
+        pytest.raises(HTTPException) as exc,
+    ):
+        upskilling_service.start_set("u1", SKILL_ID, LEVEL)
+
+    assert exc.value.status_code == 429
+    assert "tomorrow" in str(exc.value.detail)
 
 
 def test_start_set_snapshots_source_grounded_questions():

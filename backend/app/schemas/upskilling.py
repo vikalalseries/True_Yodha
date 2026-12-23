@@ -53,6 +53,19 @@ class StartSetRequest(BaseModel):
         return self
 
 
+class DrillBuilding(BaseModel):
+    """The questions are being written now; ask `GET /upskilling/drills` when
+    they are ready, then start the set again."""
+
+    building: Literal[True] = True
+    skill_id: int
+    level: int
+
+
+class DrillStateResponse(BaseModel):
+    state: Literal["ready", "building", "idle"]
+
+
 class StartSetResponse(BaseModel):
     set_id: str                     # quiz_attempts.id
     skill_id: int
@@ -98,15 +111,3 @@ class SubmitSetResponse(BaseModel):
 
 class ActivityDatesResponse(BaseModel):
     dates: list[str]
-
-
-class LearningCoverageResponse(BaseModel):
-    coverage_gate_met: bool
-    publication_scope: Literal["partial", "comprehensive"]
-    complete_skill_count: int
-    target_skill_min: int
-    target_skill_max: int
-    questions_per_level_min: int
-    questions_per_level_max: int
-    active_reviewed_question_count: int
-    active_reviewed_skill_count: int

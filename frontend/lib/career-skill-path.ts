@@ -41,11 +41,11 @@ export interface SkillPathCard {
   required_level: number | null
   evidence_pointer: string | null
   demand: DemandMeter | null
-  ladder_complete: boolean
+  /** Practice can start: the skill has a five-level ladder. */
+  drillable: boolean
   certificate_status: CertificateStatus
   verification_id: string | null
   next_practice_level: number | null
-  request_status: "none" | "recorded" | "fulfilled"
 }
 
 export interface BandSkillMap {
@@ -112,15 +112,6 @@ export const careerSkillPath = {
     backendRequest<CareerSkillPath>("/career-skill-path", {
       headers: { Authorization: `Bearer ${token}` },
     }),
-  request: (token: string, taxonomyKey: string) =>
-    backendRequest<{ taxonomy_key: string; status: string; message: string }>(
-      "/career-skill-path/learning-requests",
-      {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ taxonomy_key: taxonomyKey }),
-      },
-    ),
   publicCertificate: (verificationId: string) =>
     backendRequest<SkillCertificatePublic>(
       `/public/skill-certificates/${encodeURIComponent(verificationId)}`,

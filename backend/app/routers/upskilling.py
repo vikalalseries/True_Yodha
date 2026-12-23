@@ -6,19 +6,20 @@ All routes are token-scoped via get_principal. Served-set responses never carry
 the answer key — grading is server-only in /sets/{id}/submit.
 """
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query, Response, status
 
 from app.deps import Principal, get_principal
 from app.schemas.upskilling import (
     ActivityDatesResponse,
-    LearningCoverageResponse,
+    DrillBuilding,
+    DrillStateResponse,
     StartSetRequest,
     StartSetResponse,
     SubmitSetRequest,
     SubmitSetResponse,
     UpskillingSkill,
 )
-from app.services import upskilling_service
+from app.services import skill_drill, upskilling_service
 
 router = APIRouter(prefix="/upskilling", tags=["upskilling"])
 
@@ -39,23 +40,30 @@ def activity_dates(
     return ActivityDatesResponse(dates=upskilling_service.list_activity_dates(principal.id))
 
 
-@router.get("/coverage", response_model=LearningCoverageResponse)
-def coverage(
+@router.get("/drills", response_model=DrillStateResponse)
+def drill_state(
+    skill_id: int = Query(ge=1),
+    level: int = Query(ge=1, le=5),
     principal: Principal = Depends(get_principal),
-) -> LearningCoverageResponse:
+) -> DrillStateResponse:
+    """What the waiting screen polls. Reads only: it never starts a build."""
     _ = principal
-    return LearningCoverageResponse(**upskilling_service.coverage_summary())
+    return DrillStateResponse(state=skill_drill.state(skill_id, level))
 
 
-@router.post("/sets", response_model=StartSetResponse)
+@router.post("/sets", response_model=StartSetResponse | DrillBuilding)
 def start_set(
     body: StartSetRequest,
+    response: Response,
     principal: Principal = Depends(get_principal),
-) -> StartSetResponse:
+) -> StartSetResponse | DrillBuilding:
     result = upskilling_service.start_set(
         principal.id, body.skill_id, body.level,
         taxonomy_key=body.taxonomy_key, job_id=body.job_id,
     )
+    if result.get("building"):
+        response.status_code = status.HTTP_202_ACCEPTED
+        return DrillBuilding(**result)
     return StartSetResponse(**result)
 
 

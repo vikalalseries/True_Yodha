@@ -8,17 +8,17 @@
  * outlined up to the level the job asks for, faint above it — so "You're L1 ·
  * this job asks L3" is visible before it is read.
  *
- * A skill with no assessment says so and offers a path request, never a drill
- * CTA Myro cannot honour ([[project_united_learning_loop]]).
+ * Every levelled skill can be practised: the first press writes its drill (#80).
+ * A skill judged from stories (a trait, not a subject) has no ladder to draw and
+ * no quiz to offer, so its row says that and nothing else.
  *
  * A row's Start runs that level's set right here (ONE_PREP P2) — one row open
  * at a time — instead of sending the person to /practice.
  *
  * A link may ask for a skill the room does not list — a job card's gap chip,
- * a score lever. The retired practice page served any skill with a bank; such
- * a skill is now a row of its own, first, read from the same practice ladder
- * (ONE_PREP P7): the level held and whether a set exists. The room never
- * claims to ask for it.
+ * a score lever. Such a skill is a row of its own, first, with the level held
+ * read from the practice ladder (ONE_PREP P7). The room never claims to ask
+ * for it.
  */
 
 import * as React from "react"
@@ -26,7 +26,6 @@ import { useQuery } from "@tanstack/react-query"
 import { ExternalLink } from "lucide-react"
 import { upskilling, type LevelRow } from "@/lib/api"
 import { dataKeys } from "@/lib/domain-data"
-import { useLearningPathRequest } from "@/lib/hooks/use-career-skill-path"
 import { Button } from "@/components/ui/button"
 import { askedRow, norm, type ShownRow } from "./asked-row"
 import { LevelPractice } from "./level-practice"
@@ -36,7 +35,7 @@ import type { ShelfRow } from "./training-shelf"
 const LADDER = [1, 2, 3, 4, 5]
 
 function stateLine(row: ShownRow): string {
-  if (!row.has_drill) return "No assessment exists yet"
+  if (!row.has_drill) return "Judged from your stories, not a quiz"
   if (row.unasked) return row.held > 0 ? `You're L${row.held}` : "No level yet"
   if (row.held >= row.required) return `You're L${row.held} · this job asks L${row.required}`
   if (row.held === 0) return `No level yet · this job asks L${row.required}`
@@ -44,9 +43,6 @@ function stateLine(row: ShownRow): string {
 }
 
 function rungState(rung: number, row: LevelRow): "held" | "asked" | "beyond" {
-  // No assessment means no ladder to climb. Drawing rungs up to the required
-  // level would show a target Myro cannot let anyone reach.
-  if (!row.has_drill) return "beyond"
   if (rung <= row.held) return "held"
   if (rung <= row.required) return "asked"
   return "beyond"
@@ -61,47 +57,9 @@ export function nextLevel(rows: LevelRow[]): number | null {
   return open ? Math.min(open.held + 1, open.required) : null
 }
 
-/** 2b's in-room Finlatics bridge for unserved skills. Fixed broken anchor
- *  (`#prp-shelf-title`) and wired direct in-place open when `onOpenProgram` is available. */
-function NoDrillFooter({
-  rows,
-  matchedCourse,
-  onOpenProgram,
-}: {
-  rows: LevelRow[]
-  matchedCourse: ShelfRow | null
-  onOpenProgram?: (programId: string) => void
-}) {
-  const unserved = rows.find((r) => !r.has_drill)
-  if (!unserved) return null
-  return (
-    <p className="prp-level-foot">
-      {unserved.name} has no drill yet.{" "}
-      {matchedCourse && onOpenProgram ? (
-        <>
-          {matchedCourse.program.title} covers it.{" "}
-          <Button
-            variant="inline"
-            size="sm"
-            onClick={() => onOpenProgram(matchedCourse.program.id)}
-          >
-            Open {matchedCourse.program.title} →
-          </Button>
-        </>
-      ) : (
-        <>
-          A Finlatics programme in the rail covers it.{" "}
-          <a className="tm-link tm-control-focus" href="#prp-shelf-title">
-            See matched courses →
-          </a>
-        </>
-      )}
-    </p>
-  )
-}
-
 /** Inline matched Finlatics courses paired right alongside Step 2's drills
- *  (Option C pairing) so users never have to hunt the bottom of the rail. */
+ *  (Option C pairing) so users never have to hunt the bottom of the rail. Each
+ *  states its own match; a course never stands in for a skill it does not name. */
 function InlineCoursesStrip({
   courses,
   onOpenProgram,
@@ -114,7 +72,6 @@ function InlineCoursesStrip({
     <div className="prp-courses-inline" aria-label="Guided courses for this room">
       <div className="prp-courses-head">
         <span className="prp-courses-kicker">Guided courses · Finlatics</span>
-        <span className="prp-courses-sub">Case-based upskilling for un-drilled &amp; deeper skills</span>
       </div>
       <div className="prp-courses-grid">
         {courses.map((row) => (
@@ -136,22 +93,6 @@ function InlineCoursesStrip({
         ))}
       </div>
     </div>
-  )
-}
-
-/** A path request recorded in place — Myro has no set for this skill yet. */
-function RequestPath({ skillKey }: { skillKey: string }) {
-  const request = useLearningPathRequest()
-  if (request.isSuccess) return <span className="prp-level-met">requested</span>
-  return (
-    <Button
-      variant="neutral"
-      size="sm"
-      loading={request.isPending}
-      onClick={() => request.mutate(skillKey)}
-    >
-      Request path
-    </Button>
   )
 }
 
@@ -181,7 +122,7 @@ export function LevelRows({
   /** Explicit click from the Upskill Next hero card or a Step 1 skill button:
    *  starts the inline quiz immediately without requiring a second click. */
   requestedPractice?: PracticeRequest | null
-  /** Matched Finlatics courses to surface inline beside un-drilled skills. */
+  /** Matched Finlatics courses to surface inline under the skills. */
   inlineCourses?: readonly ShelfRow[]
   onOpenProgram?: (programId: string) => void
 }) {
@@ -235,7 +176,6 @@ export function LevelRows({
       </div>
     )
   }
-  const topCourse = inlineCourses[0] ?? null
   return (
     <div className="prp-levels">
       {shown.map((row) => {
@@ -252,34 +192,26 @@ export function LevelRows({
                 <span className="prp-level-name">{row.name}</span>
                 <span className="prp-level-state">{stateLine(row)}</span>
               </span>
-              <span className="prp-level-rungs" aria-hidden>
-                {LADDER.map((rung) => (
-                  <span key={rung} data-state={rungState(rung, row)}>L{rung}</span>
-                ))}
-              </span>
               {row.has_drill ? (
-                row.held >= row.required ? (
-                  <span className="prp-level-met">met</span>
-                ) : open ? null : (
-                  <Button size="sm" onClick={() => setPractising({ key: row.key, level: next })}>
-                    Practice L{next}
-                  </Button>
-                )
-              ) : row.unknown ? null : (
-                <span className="prp-level-unserved">
-                  {topCourse && onOpenProgram ? (
+                <>
+                  <span className="prp-level-rungs" aria-hidden>
+                    {LADDER.map((rung) => (
+                      <span key={rung} data-state={rungState(rung, row)}>L{rung}</span>
+                    ))}
+                  </span>
+                  {row.held >= row.required ? (
+                    <span className="prp-level-met">met</span>
+                  ) : open ? null : (
                     <Button
-                      variant="outline"
+                      variant="neutral"
                       size="sm"
-                      onClick={() => onOpenProgram(topCourse.program.id)}
+                      onClick={() => setPractising({ key: row.key, level: next })}
                     >
-                      Upskill course
-                      <ExternalLink size={12} aria-hidden strokeWidth={1.5} />
+                      Practice L{next}
                     </Button>
-                  ) : null}
-                  <RequestPath skillKey={row.key} />
-                </span>
-              )}
+                  )}
+                </>
+              ) : null}
             </div>
             {open && practising ? (
               <div className="prp-level-practice" ref={practiceRef}>
@@ -296,7 +228,6 @@ export function LevelRows({
           </React.Fragment>
         )
       })}
-      <NoDrillFooter rows={shown} matchedCourse={topCourse} onOpenProgram={onOpenProgram} />
       <InlineCoursesStrip courses={inlineCourses} onOpenProgram={onOpenProgram} />
     </div>
   )

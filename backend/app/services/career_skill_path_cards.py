@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
+from app.services.job_matcher import is_levelled_skill
 from app.services.scoring.demand_rule import target_level
 from app.services.skill_state import Evidence, level_of
 
@@ -62,20 +63,13 @@ def next_action(cards: list[dict[str, Any]], *, needs_target: bool) -> dict[str,
                 "verification_id": card.get("verification_id"),
             }
     for card in cards:
-        if card.get("ladder_complete") and card.get("state") != "on_cv":
+        if card.get("drillable") and card.get("state") != "on_cv":
             return {
                 "kind": "practice",
                 "label": "Practise",
                 "taxonomy_key": card.get("taxonomy_key"),
                 "skill_id": card.get("skill_id"),
                 "level": int(card.get("next_practice_level") or 1),
-            }
-    for card in cards:
-        if not card.get("ladder_complete") and card.get("state") != "on_cv":
-            return {
-                "kind": "request_learning_path",
-                "label": "Request this learning path",
-                "taxonomy_key": card.get("taxonomy_key"),
             }
     return None
 
@@ -88,8 +82,6 @@ def build_band(
     skills: dict[str, dict[str, Any]],
     user_rows: dict[int, dict[str, Any]],
     assessed: dict[int, int],
-    ladders: dict[int, bool],
-    requests: dict[str, dict[str, Any]],
     certs: dict[str, dict[str, Any]],
 ) -> dict[str, Any]:
     """Turn one band's market rows plus the shared user state into cards.
@@ -123,12 +115,10 @@ def build_band(
         if cert:
             cert_status = "on_cv" if cert.get("cv_promoted_at") else "issued"
             verification_id = cert.get("verification_id")
-        complete = bool(sid and ladders.get(sid))
-        request = requests.get(key)
-        request_status = "none"
-        if request:
-            request_status = "fulfilled" if request.get("fulfilled_at") else "recorded"
-        next_level = min((assessed_level or 0) + 1, 5) if complete else None
+        # A drill is written on the first press, so a levelled skill always has
+        # one to offer; whether the questions exist yet is not the card's news.
+        drillable = bool(sid) and is_levelled_skill(skill)
+        next_level = min((assessed_level or 0) + 1, 5) if drillable else None
         cards.append({
             "skill_id": sid,
             "taxonomy_key": key,
@@ -143,11 +133,10 @@ def build_band(
                 "skill_job_count": row["_count"],
                 "band_job_count": band_job_count,
             },
-            "ladder_complete": complete,
+            "drillable": drillable,
             "certificate_status": cert_status,
             "verification_id": verification_id,
             "next_practice_level": next_level,
-            "request_status": request_status,
         })
     cards.sort(key=lambda c: (0 if c["demand"]["kind"] == "core" else 1, -(c["demand"]["skill_job_count"])))
     return {

@@ -46,14 +46,10 @@ const EVIDENCE_ORDER: SkillPathCard["state"][] = ["not_evidenced", "practised", 
 
 function RoleEvidence({
   cards,
-  matchedCourse,
   onStartDrill,
-  onOpenProgram,
 }: {
   cards: SkillPathCard[]
-  matchedCourse: ShelfRow | null
   onStartDrill: (skillKey: string, level: number) => void
-  onOpenProgram?: (programId: string) => void
 }) {
   if (cards.length === 0) {
     return <p className="prp-quiet">No live jobs at this level name their skills yet.</p>
@@ -68,7 +64,7 @@ function RoleEvidence({
         const asked = card.demand
           ? `${card.demand.skill_job_count} of ${card.demand.band_job_count} jobs ask for it`
           : null
-        const action = roleSkillAction(card, matchedCourse)
+        const action = roleSkillAction(card)
         return (
           <div key={card.taxonomy_key} className="prp-req">
             <span className={`prp-req-marker ${mark.cls}`} aria-hidden>{mark.glyph}</span>
@@ -87,14 +83,6 @@ function RoleEvidence({
                     variant="outline"
                     size="sm"
                     onClick={() => onStartDrill(card.taxonomy_key, action.level)}
-                  >
-                    {action.label} →
-                  </Button>
-                ) : action.kind === "course" && onOpenProgram ? (
-                  <Button
-                    variant="neutral"
-                    size="sm"
-                    onClick={() => onOpenProgram(action.programId)}
                   >
                     {action.label} →
                   </Button>
@@ -264,12 +252,7 @@ export function RoleRoom({
   const bodies = [
     <React.Fragment key="e">
       <ScoreHead token={token} />
-      <RoleEvidence
-        cards={room.cards}
-        matchedCourse={upskillFocus.matchedCourse}
-        onStartDrill={startDrillNow}
-        onOpenProgram={onOpenProgram}
-      />
+      <RoleEvidence cards={room.cards} onStartDrill={startDrillNow} />
     </React.Fragment>,
     <LevelRows
       key="l"

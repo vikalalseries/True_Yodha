@@ -231,6 +231,9 @@ class _FakeQuery:
         if self._op == "insert":
             batch = self._payload if isinstance(self._payload, list) else [self._payload]
             copies = [deepcopy(item) for item in batch]
+            if self._db.auto_ids:
+                for offset, copy in enumerate(copies, start=len(rows) + 1):
+                    copy.setdefault("id", f"{self._table}-{offset}")
             rows.extend(copies)
             self._db.inserted.setdefault(self._table, []).extend(deepcopy(copies))
             return FakeResult(data=copies)
@@ -322,6 +325,8 @@ class InMemorySupabase:
         rpcs: Mapping of RPC name -> return value, Exception, or callable(params).
         strict_filters: When True (default), filters match row keys strictly.
             Set False when stub rows intentionally omit filter columns.
+        auto_ids: Give inserted rows an `id`, as the database does, for code
+            that reads back the row it just made.
     """
 
     def __init__(
@@ -330,7 +335,9 @@ class InMemorySupabase:
         *,
         rpcs: dict[str, Any | Exception | Callable[[dict[str, Any]], Any]] | None = None,
         strict_filters: bool = True,
+        auto_ids: bool = False,
     ) -> None:
+        self.auto_ids = auto_ids
         self.tables: dict[str, list[dict[str, Any]]] = {
             k: [deepcopy(row) for row in v] for k, v in (tables or {}).items()
         }

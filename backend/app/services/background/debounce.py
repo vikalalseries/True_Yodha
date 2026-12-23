@@ -31,6 +31,7 @@ logger = logging.getLogger(__name__)
 # key → unix time the local window expires. Only used when Redis is absent.
 _LOCAL_CLAIMS: dict[str, float] = {}
 _LOCAL_LEASES: dict[str, tuple[float, str]] = {}
+_LOCAL_COUNTS: dict[str, tuple[float, int]] = {}
 
 
 def _sweep_local(now: float) -> None:
@@ -96,6 +97,34 @@ def renew_claim(key: str, ttl_seconds: int) -> None:
         Redis.from_url(url, decode_responses=True).set(f"claim:{key}", "1", ex=ttl_seconds)
     except Exception:
         pass
+
+
+def count_up(key: str, ttl_seconds: int) -> int | None:
+    """Add one to a counter that expires `ttl_seconds` after its first count,
+    and return the total. None when the store cannot answer: the caller decides
+    whether an uncounted action may go ahead."""
+    url = settings.redis_url.strip()
+    if not url:
+        now = time.monotonic()
+        for stale in [k for k, (expiry, _n) in _LOCAL_COUNTS.items() if expiry <= now]:
+            _LOCAL_COUNTS.pop(stale, None)
+        expiry, total = _LOCAL_COUNTS.get(key, (now + ttl_seconds, 0))
+        _LOCAL_COUNTS[key] = (expiry, total + 1)
+        return total + 1
+    try:
+        from redis import Redis
+
+        conn = Redis.from_url(url, decode_responses=True)
+        # The key is made with its expiry before it is counted, so a crash
+        # between the two can never leave a counter that lasts forever.
+        conn.set(f"count:{key}", 0, nx=True, ex=ttl_seconds)
+        return int(conn.incr(f"count:{key}"))
+    except Exception as exc:  # noqa: BLE001 — a count must never break its caller
+        logger.warning(
+            "metric background.count_unavailable key=%s exc=%s",
+            key, exc.__class__.__name__,
+        )
+        return None
 
 
 def acquire_lease(key: str, ttl_seconds: int) -> str | None:

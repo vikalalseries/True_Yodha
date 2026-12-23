@@ -5946,6 +5946,15 @@ export interface ServedQuestion {
   options: string[]
 }
 
+export interface DrillBuilding {
+  building: true
+  skill_id: number
+  level: number
+}
+
+/** `idle` after a press means the build stopped short and can be tried again. */
+export type DrillState = "ready" | "building" | "idle"
+
 export interface StartSetResponse {
   set_id: string
   skill_id: number
@@ -6001,18 +6010,6 @@ export interface SubmitSetResponse {
   payoff?: PracticePayoff | null
 }
 
-export interface LearningCoverageResponse {
-  coverage_gate_met: boolean
-  publication_scope: "partial" | "comprehensive"
-  complete_skill_count: number
-  target_skill_min: number
-  target_skill_max: number
-  questions_per_level_min: number
-  questions_per_level_max: number
-  active_reviewed_question_count: number
-  active_reviewed_skill_count: number
-}
-
 export const upskilling = {
   skills: (token: string) =>
     request<UpskillingSkill[]>("/upskilling/skills", {
@@ -6020,9 +6017,11 @@ export const upskilling = {
     }),
 
   /** A skill by id or by taxonomy key (a Preparation room's level row).
-   *  `jobId` is the room the set starts from. */
+   *  `jobId` is the room the set starts from. The first press on a skill
+   *  answers `building`: its questions are being written, and `drillState`
+   *  says when to start again. */
   startSet: (token: string, skill: number | string, level: number, jobId?: string | null) =>
-    request<StartSetResponse>("/upskilling/sets", {
+    request<StartSetResponse | DrillBuilding>("/upskilling/sets", {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -6030,6 +6029,11 @@ export const upskilling = {
         level,
         ...(jobId ? { job_id: jobId } : {}),
       }),
+    }),
+
+  drillState: (token: string, skillId: number, level: number) =>
+    request<{ state: DrillState }>(`/upskilling/drills?skill_id=${skillId}&level=${level}`, {
+      headers: { Authorization: `Bearer ${token}` },
     }),
 
   submitSet: (
@@ -6047,11 +6051,6 @@ export const upskilling = {
   /** Recent upskilling-set submission dates — powers the home practice streak. */
   activityDates: (token: string) =>
     request<{ dates: string[] }>("/upskilling/activity", {
-      headers: { Authorization: `Bearer ${token}` },
-    }),
-
-  coverage: (token: string) =>
-    request<LearningCoverageResponse>("/upskilling/coverage", {
       headers: { Authorization: `Bearer ${token}` },
     }),
 }

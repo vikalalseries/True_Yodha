@@ -3,17 +3,13 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.database import get_supabase_admin
 from app.deps import Principal, get_principal
-from app.repositories.learning_path_requests import LearningPathRequests
 from app.repositories.skill_certificates import SkillCertificates
 from app.schemas.career_path_api import (
     CareerSkillPathResponse,
-    LearningPathRequestBody,
-    LearningPathRequestResponse,
     SkillCertificatePublic,
 )
 from app.services import forward_pass
 from app.services.career_skill_path_read import assemble
-from app.services.career_target import current_snapshot
 
 router = APIRouter(prefix="/career-skill-path", tags=["career-skill-path"])
 
@@ -26,30 +22,6 @@ def get_career_skill_path(
     # The page that shows the snapshot title is the door that retitles it.
     forward_pass.on_career_path_read(principal.id, payload.get("snapshot"))
     return CareerSkillPathResponse(**payload)
-
-
-@router.post("/learning-requests", response_model=LearningPathRequestResponse)
-def request_learning_path(
-    body: LearningPathRequestBody,
-    principal: Principal = Depends(get_principal),
-) -> LearningPathRequestResponse:
-    db = get_supabase_admin()
-    snapshot = current_snapshot(db, principal.id)
-    if not snapshot:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choose your direction first.")
-    row, created = LearningPathRequests(db).request(
-        principal.id,
-        body.taxonomy_key.strip(),
-        skill_id=None,
-        snapshot_id=str(snapshot["id"]) if snapshot else None,
-        seniority=str(snapshot["seniority"]) if snapshot else None,
-    )
-    _ = row
-    return LearningPathRequestResponse(
-        taxonomy_key=body.taxonomy_key.strip(),
-        status="recorded" if created else "already_recorded",
-        message="Demand recorded, we’ll let you know as soon as the assessment is live.",
-    )
 
 
 @router.get("/certificates/{verification_id}", response_model=SkillCertificatePublic)

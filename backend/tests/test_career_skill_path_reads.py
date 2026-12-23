@@ -59,15 +59,13 @@ MARKET_ROWS = [
 
 TABLE_ROWS: dict[str, list[dict[str, Any]]] = {
     "career_target_snapshots": [SNAPSHOT],
-    "learning_path_requests": [],
     "skill_certificates": [],
     "skills": [
-        {"id": 1, "taxonomy_key": "sql", "display_name": "SQL"},
-        {"id": 2, "taxonomy_key": "python", "display_name": "Python"},
+        {"id": 1, "taxonomy_key": "sql", "display_name": "SQL", "practice_mode": "levelled"},
+        {"id": 2, "taxonomy_key": "python", "display_name": "Python", "practice_mode": "scenario"},
     ],
     "user_skills": [{"skill_id": 1, "matched_level": 3, "evidence_text": "Wrote reports"}],
     "skill_assessed_level": [{"skill_id": 2, "assessed_level": 2}],
-    "skill_questions": [],
 }
 
 
@@ -174,7 +172,7 @@ def test_a_third_band_does_not_multiply_the_skill_reads() -> None:
     """The collapse that matters: shared lookups are read ONCE, not per band."""
     _, reads = _assemble()
 
-    for table in ("skills", "user_skills", "skill_assessed_level", "skill_questions"):
+    for table in ("skills", "user_skills", "skill_assessed_level"):
         assert reads.count(table) == 1, (
             f"{table} was read {reads.count(table)} times for three bands. The bands "
             "differ only by seniority — union their demand and look the skills up once."
@@ -199,8 +197,11 @@ def test_band_maps_stay_identical_after_the_collapse() -> None:
     # python: no CV row, assessed only -> current comes from the assessment.
     assert python["state"] != "on_cv"
     assert python["current_level"] == 2
-    # No ladder rows seeded, so nothing is practice-complete.
-    assert sql["ladder_complete"] is False
+    # A levelled skill always has a drill to offer, written or not (#80); one
+    # judged from stories never does.
+    assert sql["drillable"] is True
+    assert sql["next_practice_level"] == 1
+    assert python["drillable"] is False
     assert python["next_practice_level"] is None
 
 

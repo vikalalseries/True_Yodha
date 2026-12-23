@@ -111,16 +111,22 @@ pushes it to the left, under the title. The cause is `flex-wrap: wrap` on
 - Nothing else on the page moves: the CV list, the sheet, the three-step strip
   and the tailoring editor's header stay as they are.
 
-## 5 · Core's half, not yours
+## 5 · Core's half: built 2026-12-23
 
-Core makes every "Practice" button work. Today only 43 of 637 skill rows in real
-rooms have a drill; the rest answer "still filling" and a Close button.
+Every "Practice" button works. On 2026-12-23 only 43 of 637 skill rows in real
+rooms had a drill; the rest answered "still filling" and a Close button.
 
-- The first person to press Practice on a skill builds its drill, and it is kept
-  for everyone. The row says "Building your L1 drill…" and then opens it.
-- "Request path" and the line saying a course "covers" a skill both go.
-- Core owns `level-rows.tsx`, `level-practice.tsx` and the backend, and makes the
-  row buttons quiet.
+- The first person to press Practice on a skill has its drill written, and it is
+  kept for everyone. The row says "Building your L1 drill" and the quiz opens in
+  place (`skill_drill.py`; about 6 seconds on the free models, not yet timed on
+  the paid ones a real user gets).
+- One model writes, a different one checks without seeing the answer key, and
+  only fair questions with a single defensible answer are saved.
+- Free, at most 5 new drills per person and 100 in total per day.
+- "Request path" is gone, and so is the line that said a course "covers" a skill
+  it did not match.
+- A skill judged from stories (Leadership, Curiosity) says so and offers no quiz.
+- Core owns `level-rows.tsx`, `level-practice.tsx`, `drill-wait.ts` and the backend.
 
 **The join:** keep calling `startDrillNow(skillKey, level)`. It opens step 2 and
 starts that drill, whether or not the drill exists yet.

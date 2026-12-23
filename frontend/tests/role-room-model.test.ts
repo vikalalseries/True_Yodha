@@ -15,11 +15,10 @@ function card(name: string, extra: Partial<SkillPathCard> = {}): SkillPathCard {
     required_level: 3,
     evidence_pointer: null,
     demand: { kind: "core", skill_job_count: 10, band_job_count: 40 },
-    ladder_complete: true,
+    drillable: true,
     certificate_status: "none",
     verification_id: null,
     next_practice_level: 1,
-    request_status: "none",
     ...extra,
   } as SkillPathCard
 }
@@ -83,7 +82,7 @@ test("step 2 scores levels the way a job room does, deepest gap first", () => {
     card("KPIs", { state: "practised", current_level: 1, required_level: 4 }),
     card("Excel", { required_level: 2 }),
     // No ladder: shown, but it cannot hold the step at not-started.
-    card("Vendor Mgmt", { ladder_complete: false, next_practice_level: null, required_level: 3 }),
+    card("Vendor Mgmt", { drillable: false, next_practice_level: null, required_level: 3 }),
     // No asked level: not a rung row at all.
     card("Teamwork", { required_level: null }),
   ]))!

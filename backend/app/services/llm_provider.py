@@ -119,6 +119,10 @@ GROQ_FALLBACK_MODEL = "openai/gpt-oss-120b"
 # default effort the 1,000-token eval budget ended mid-JSON ("unparseable eval").
 # Low effort fits the answer inside the budgets the callers already set.
 GROQ_FALLBACK_EXTRA: dict = {"reasoning_effort": "low"}
+# The other strong model Groq serves free, from a different maker. It only checks
+# work gpt-oss-120b wrote (`get_second_reader`). Sat blind on 2026-12-23, it gave
+# the bank's own answer on every known-good question it was asked.
+GROQ_SECOND_MODEL = "qwen/qwen3.8-27b"
 
 # Gemini 2.0 flash-lite 404s on Google's OpenAI-compatible v1beta endpoint;
 # 2.5 flash-lite is the active low-latency multimodal/non-judgment fallback.
@@ -443,6 +447,28 @@ def get_judgment_provider() -> LLMProvider:
         providers.append(_groq_entry())
     _append_openrouter_tiers(providers, last_resort)
     return LLMProvider(providers)
+
+
+def get_second_reader(wrote: set[str]) -> LLMProvider:
+    """A strong model other than the ones in `wrote`, to check their work.
+
+    A model marking its own answers repeats its own mistakes, so nothing that
+    wrote is on this ladder. Groq leads ($0, and fast): gpt-oss-120b, then a
+    strong model from another maker for when gpt-oss-120b did the writing.
+    """
+    def _is_writer(model: str) -> bool:
+        return any(model.startswith(w) or w.startswith(model) for w in wrote if w)
+
+    providers: list[_ProviderEntry] = []
+    if settings.groq_api_key:
+        client = _make_client(settings.groq_api_key, _GROQ_BASE)
+        providers.append((client, GROQ_FALLBACK_MODEL, GROQ_FALLBACK_EXTRA))
+        providers.append((client, GROQ_SECOND_MODEL, None))
+    _append_openrouter_tiers(providers, WRITER_OR_TIERS)
+    return LLMProvider([
+        entry for entry in providers
+        if not any(_is_writer(m) for m in {entry[1], *((entry[2] or {}).get("models") or [])})
+    ])
 
 
 def get_click_provider() -> LLMProvider:

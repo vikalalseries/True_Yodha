@@ -69,7 +69,7 @@ function levelRows(cards: SkillPathCard[]): LevelRow[] {
           key: card.taxonomy_key,
           held: card.current_level ?? 0,
           required: card.required_level,
-          has_drill: card.ladder_complete,
+          has_drill: card.drillable,
         }],
   )
   // `prep_ladder.level_rows`: deepest unmet ask first, met rows last.

@@ -140,19 +140,11 @@ export function UpskillLaneCard({
                   variant="neutral"
                   size="sm"
                   className="prp-deck-pill"
-                  onClick={() => {
-                    if (pill.kind === "drill" && pill.nextLevel != null) {
-                      onStartDrill(pill.key, pill.nextLevel)
-                    } else if (pill.programId && onOpenProgram) {
-                      onOpenProgram(pill.programId)
-                    }
-                  }}
+                  onClick={() => onStartDrill(pill.key, pill.nextLevel)}
                 >
                   <span className="prp-deck-pill-name">{pill.name}</span>
                   <span className="prp-deck-pill-tag">
-                    {pill.kind === "drill" && pill.nextLevel != null
-                      ? `L${pill.nextLevel} →`
-                      : "Course →"}
+                    {`L${pill.nextLevel} →`}
                   </span>
                 </Button>
               ))}

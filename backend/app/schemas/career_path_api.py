@@ -37,11 +37,10 @@ class SkillPathCard(BaseModel):
     required_level: int | None = None
     evidence_pointer: str | None = None
     demand: DemandMeter | None = None
-    ladder_complete: bool = False
+    drillable: bool = False
     certificate_status: CertificateStatus = "none"
     verification_id: str | None = None
     next_practice_level: int | None = None
-    request_status: Literal["none", "recorded", "fulfilled"] = "none"
 
 
 class BandSkillMap(BaseModel):
@@ -93,16 +92,6 @@ class CareerSkillPathResponse(BaseModel):
     #: Finlatics programmes covering the anchor band's gaps, most-asked first.
     #: Only matches — Prep fills the rest of the catalogue itself.
     training: list[TrainingMatch] = Field(default_factory=list)
-
-
-class LearningPathRequestBody(BaseModel):
-    taxonomy_key: str = Field(min_length=1, max_length=200)
-
-
-class LearningPathRequestResponse(BaseModel):
-    taxonomy_key: str
-    status: Literal["recorded", "already_recorded"]
-    message: str
 
 
 class SkillCertificatePublic(BaseModel):

@@ -54,10 +54,10 @@ export function PracticeSheet() {
   })
 
   const streak = currentStreak(activityQ.data?.dates ?? [])
-  // Next set = the first unlocked skill with a level still to clear, richest
-  // demand first (mirrors the yard's own ordering intent).
+  // Next set = the skill furthest from its top level, richest demand first. A
+  // level nobody has sat yet is written when it is started (#80).
   const next = (skillsQ.data ?? [])
-    .filter(s => !s.locked && s.next_level <= s.max_bank_level && s.next_level >= 1)
+    .filter(s => s.cleared_level < 5)
     .sort((a, b) => (a.cleared_level - b.cleared_level) || (b.job_count - a.job_count))[0]
 
   const nextLevel = next?.next_level ?? 1

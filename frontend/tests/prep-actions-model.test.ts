@@ -30,11 +30,10 @@ function card(overrides: Partial<SkillPathCard>): SkillPathCard {
     required_level: 3,
     evidence_pointer: null,
     demand: { kind: "core", skill_job_count: 318, band_job_count: 412 },
-    ladder_complete: true,
+    drillable: true,
     certificate_status: "none",
     verification_id: null,
     next_practice_level: 2,
-    request_status: "none",
     ...overrides,
   }
 }
@@ -103,11 +102,10 @@ test("pickUpskillFocus selects top drill gap, next level, demand copy, and quick
   assert.deepEqual(focus.inlineCourses.map((r) => r.program.id), ["actualBads", "da"])
   assert.equal(focus.metCount, 1)
   assert.equal(focus.drillableCount, 3)
-  assert.equal(focus.unservedCount, 1)
   assert.equal(focus.allDrillsMet, false)
   assert.deepEqual(focus.quickPills, [
-    { key: "Power BI", name: "Power BI", kind: "drill", nextLevel: 1, programId: null },
-    { key: "KPI Governance", name: "KPI Governance", kind: "course", nextLevel: null, programId: "actualBads" },
+    // KPI Governance has no drill: it is not offered a course that never named it.
+    { key: "Power BI", name: "Power BI", nextLevel: 1 },
   ])
 })
 
@@ -151,25 +149,20 @@ test("pickRoleApplyJobs prioritizes live saved rooms, deduplicates feed, and dro
   )
 })
 
-test("roleSkillAction gives every non-CV skill a direct click-click move", () => {
-  const matched = shelf("actualBads", "Covers KPI Governance")
-
+test("roleSkillAction practises what a quiz can test and sends the rest to the CV", () => {
   assert.deepEqual(
-    roleSkillAction(card({ state: "not_evidenced", ladder_complete: true, current_level: 1, required_level: 3 }), matched),
+    roleSkillAction(card({ state: "not_evidenced", drillable: true, current_level: 1, required_level: 3 })),
     { kind: "practice", label: "Practice L2", level: 2 },
   )
   assert.deepEqual(
-    roleSkillAction(card({ state: "not_evidenced", ladder_complete: false, required_level: 3 }), matched),
-    { kind: "course", label: "Upskill course", programId: "actualBads" },
-  )
-  assert.deepEqual(
-    roleSkillAction(card({ state: "practised", ladder_complete: true, current_level: 3, required_level: 3 }), matched),
+    roleSkillAction(card({ state: "not_evidenced", drillable: false, required_level: 3 })),
     { kind: "add_cv", label: "Add to CV" },
   )
-  assert.equal(
-    roleSkillAction(card({ state: "on_cv" }), matched),
-    null,
+  assert.deepEqual(
+    roleSkillAction(card({ state: "practised", drillable: true, current_level: 3, required_level: 3 })),
+    { kind: "add_cv", label: "Add to CV" },
   )
+  assert.equal(roleSkillAction(card({ state: "on_cv" })), null)
 })
 
 test("jobApplyGuidance surfaces direct Apply for saved rooms and next prep step once applied", () => {

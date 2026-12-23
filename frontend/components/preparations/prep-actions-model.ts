@@ -26,15 +26,13 @@ export interface UpskillDrill {
 export interface UpskillChip {
   key: string
   name: string
-  kind: "drill" | "course"
-  nextLevel: number | null
-  programId: string | null
+  nextLevel: number
 }
 
 export interface UpskillFocus {
   /** Top drillable skill gap (deepest gap first), or null when none remain. */
   topDrill: UpskillDrill | null
-  /** Up to 4 additional open skills for 1-click drill or matched Finlatics launch. */
+  /** Up to 4 more open skills, one press from their drill. */
   quickPills: UpskillChip[]
   /** Best matched Finlatics course (matched-only; never promotes an unmatched ad). */
   matchedCourse: ShelfRow | null
@@ -42,7 +40,6 @@ export interface UpskillFocus {
   inlineCourses: ShelfRow[]
   metCount: number
   drillableCount: number
-  unservedCount: number
   allDrillsMet: boolean
 }
 
@@ -59,7 +56,6 @@ export interface RoleApplyJob {
 
 export type RoleSkillMove =
   | { kind: "practice"; label: string; level: number }
-  | { kind: "course"; label: string; programId: string }
   | { kind: "add_cv"; label: string }
 
 export type JobApplyPhase = "apply" | "prep_applied" | "prep_interviewing" | "closed"
@@ -104,7 +100,6 @@ export function pickUpskillFocus(
   const openDrills = drillable
     .filter((row) => row.held < row.required)
     .sort((a, b) => (b.required - b.held) - (a.required - a.held))
-  const unserved = levels.filter((row) => !row.has_drill)
 
   const lead = openDrills[0] ?? null
   const topDrill: UpskillDrill | null = lead
@@ -124,22 +119,8 @@ export function pickUpskillFocus(
     quickPills.push({
       key: row.key,
       name: row.name,
-      kind: "drill",
       nextLevel: Math.min(row.held + 1, row.required),
-      programId: null,
     })
-  }
-  if (matchedCourse) {
-    for (const row of unserved) {
-      if (quickPills.length >= 4) break
-      quickPills.push({
-        key: row.key,
-        name: row.name,
-        kind: "course",
-        nextLevel: null,
-        programId: matchedCourse.program.id,
-      })
-    }
   }
 
   return {
@@ -149,7 +130,6 @@ export function pickUpskillFocus(
     inlineCourses,
     metCount,
     drillableCount: drillable.length,
-    unservedCount: unserved.length,
     allDrillsMet: drillable.length > 0 && metCount === drillable.length,
   }
 }
@@ -207,19 +187,13 @@ export function pickRoleApplyJobs(
 }
 
 /** Direct 1-click move for a Step 1 skill row in the Target-Role room. */
-export function roleSkillAction(
-  card: SkillPathCard,
-  matchedCourse: ShelfRow | null,
-): RoleSkillMove | null {
+export function roleSkillAction(card: SkillPathCard): RoleSkillMove | null {
   if (card.state === "on_cv") return null
   const held = card.current_level ?? 0
   const required = card.required_level
-  if (card.ladder_complete && required != null && held < required) {
+  if (card.drillable && required != null && held < required) {
     const next = Math.min(held + 1, required)
     return { kind: "practice", label: `Practice L${next}`, level: next }
-  }
-  if (!card.ladder_complete && matchedCourse) {
-    return { kind: "course", label: "Upskill course", programId: matchedCourse.program.id }
   }
   return { kind: "add_cv", label: "Add to CV" }
 }
