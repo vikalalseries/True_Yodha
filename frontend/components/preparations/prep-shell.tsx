@@ -36,6 +36,7 @@ import { dataKeys } from "@/lib/domain-data"
 import { useCareerSkillPath } from "@/lib/hooks/use-career-skill-path"
 import { PrepSkeleton } from "./prep-skeleton"
 import { PrepRail } from "./prep-rail"
+import { CoachCard } from "./coach-card"
 import { PrepRoom } from "./prep-room"
 import { RoleRoom } from "./role-room"
 import { ROLE_ROOM_ID, isRoleRoom, roleRoom } from "./role-room-model"
@@ -181,6 +182,10 @@ export function PrepShell({ token }: { token: string }) {
           onOpenProgram={openProgram}
         />
         <div className="mc-ws-main">
+          {/* A closed job's room has no ladder row, and nothing left to practise for. */}
+          {openedRoom && (roleOpen || room) ? (
+            <CoachCard token={token} jobId={roleOpen ? null : openedRoom} />
+          ) : null}
           {picked ? (
             <>
               {shelfOnly ? <NoRoomsDoor /> : null}
