@@ -143,8 +143,7 @@ export default function SecurityPage() {
               <P>Myro is built on SOC 2-certified infrastructure:</P>
               <Ul>
                 <Li><strong>Supabase</strong> — database and authentication</Li>
-                <Li><strong>Railway</strong> — backend hosting</Li>
-                <Li><strong>Vercel</strong> — frontend hosting</Li>
+                <Li><strong>Railway</strong> — frontend and backend hosting</Li>
               </Ul>
               <p style={{ ...(muted as CSSProperties), marginTop: 12 }}>
                 SOC 2 certification belongs to these providers. Myro relies on their certified infrastructure to host and run the service.
