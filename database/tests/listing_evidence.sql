@@ -173,7 +173,7 @@ begin
   create temp table claimed on commit drop as select c.job_id from public.claim_listings_to_check(20) as c;
   insert into expected select 'one company never fills a check round',
     (select count(*) from claimed) > 0
-    and (select max(n) from (select count(*) as n from claimed join public.jobs using (job_id) group by company_name) as per) <= 10;
+    and (select max(n) from (select count(*) as n from claimed join public.jobs using (job_id) group by company_name) as per) <= 8;
 
   -- Nothing else may decide. (Skipped where the lock is not applied yet.)
   if exists (select 1 from pg_trigger where tgname = 'only_evidence_decides') then

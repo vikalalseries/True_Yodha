@@ -1,11 +1,14 @@
--- One company takes at most half a check round. Spec #81.
+-- One company takes at most eight places in a check round. Spec #81.
 --
--- The first round in production claimed 120 listings and 118 were NXP's, whose
--- board refuses every request. The round stopped asking after five refusals, as
--- it should, and nobody else was checked. The oldest confirmations belong to the
--- boards that never answer, so oldest-first alone hands them every round.
+-- Two things the first production rounds showed, 2026-12-24:
+--   * 118 of the first 120 places went to NXP, whose board refuses every
+--     request. Nobody else was checked. The oldest confirmations belong to the
+--     boards that never answer, so oldest-first alone hands them every round.
+--   * Accenture answered eight questions in a row and then refused. A burst is
+--     what it objects to, not the total.
 --
--- Half of 120 an hour still walks all of Accenture's 9,663 in a week.
+-- Eight every ten minutes (20261224030000) is 1,152 a day, so all of
+-- Accenture's 9,663 are asked about in under nine days.
 --
 -- Reverse: re-run `claim_listings_to_check` from 20261223230000.
 
@@ -63,7 +66,7 @@ as $$
   due as (
     select f.job_id
       from fair as f
-     where f.place <= greatest(1, least(p_limit, 500) / 2)
+     where f.place <= 8
      order by f.turn, f.confirmed asc nulls first, f.job_id
      limit greatest(1, least(p_limit, 500))
   )

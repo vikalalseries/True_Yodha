@@ -6,7 +6,8 @@ nothing for weeks. Those jobs can only be confirmed one at a time.
 
 The 15-minute sweep retired on 2026-12-13 asked about every job. This asks only
 about the ones a list has not confirmed for 10 days, and the ones nothing ever
-confirmed, which stay hidden until something does. pg_cron calls it hourly.
+confirmed, which stay hidden until something does. pg_cron calls it every ten
+minutes; the claim gives one company at most eight places.
 """
 from __future__ import annotations
 
@@ -32,11 +33,11 @@ log = logging.getLogger(__name__)
 
 ROUND_SIZE = 120
 #: One request at a time to a host, this far apart.
-PAUSE_SECONDS = 1.2
+PAUSE_SECONDS = 3.0
 #: Hosts asked side by side.
 HOSTS_AT_ONCE = 6
 #: A host that refuses this many in a row is left alone until the next round.
-STOP_AFTER_REFUSALS = 5
+STOP_AFTER_REFUSALS = 3
 #: Nearly everything closed at once on one host is a board that moved, not a
 #: hiring freeze: Workday's search answers `total: 0` for a renamed site too.
 MASS_CLOSURE_MIN = 10
@@ -107,6 +108,9 @@ async def _ask_host(
         results.append(result)
         refused = refused + 1 if result.result in _UNANSWERED else 0
         if refused >= STOP_AFTER_REFUSALS:
+            # The host turned us away. That says nothing about these jobs, and two
+            # unanswered checks in a row hide one, so they are not reported.
+            results = results[:-refused]
             log.warning("metric listing_rounds.host_refused host=%s asked=%d of=%d",
                         _host(target.apply_url), position + 1, len(queue))
             break
