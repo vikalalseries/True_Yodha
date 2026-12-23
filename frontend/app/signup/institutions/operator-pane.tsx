@@ -63,17 +63,6 @@ export function OperatorPane() {
         </div>
 
         <MarketStats />
-
-        <div className="es-trust">
-          <div className="es-trust-label">As covered in</div>
-          <div className="es-logos">
-            <span className="es-logo">YourStory</span>
-            <span className="es-logo es-logo-mono">inc42/</span>
-            <span className="es-logo">Entrackr</span>
-            <span className="es-logo es-logo-mono">moneycontrol</span>
-            <span className="es-logo">The Ken</span>
-          </div>
-        </div>
       </section>
 
       <aside className="es-right es-mode-fade" aria-label="Sign up — operator">
