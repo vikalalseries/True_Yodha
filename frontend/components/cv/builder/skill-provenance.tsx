@@ -137,7 +137,10 @@ export function SkillProvenance({
               <div className="cvb-prov-chips">
                 {point.skills.map((skill) => {
                   const isRemoved = removed?.has(skill.key) ?? false
-                  const isPending = pendingKeys?.has(skill.key) ?? false
+                  const isSaving = pendingKeys?.has(skill.key) ?? false
+                  // While saving, the chip already reads as asked; a failed
+                  // save drops the pending key and it reads as it was.
+                  const shownRemoved = isSaving ? !isRemoved : isRemoved
                   const isFocus =
                     skill.display_name.toLocaleLowerCase() === focusSkill?.toLocaleLowerCase()
                   return (
@@ -147,7 +150,8 @@ export function SkillProvenance({
                         "cvb-prov-chip",
                         `is-${group.tier}`,
                         isFocus ? "is-focus" : "",
-                        isRemoved ? "is-removed" : "",
+                        shownRemoved ? "is-removed" : "",
+                        isSaving ? "is-saving" : "",
                       ].filter(Boolean).join(" ")}
                       title={skill.proficiency_title || undefined}
                     >
@@ -157,16 +161,17 @@ export function SkillProvenance({
                         <button
                           type="button"
                           className="cvb-prov-drop tm-control-focus"
-                          onClick={() => onToggleRemoved?.(skill.key)}
-                          disabled={isPending}
+                          onClick={() => { if (!isSaving) onToggleRemoved?.(skill.key) }}
+                          aria-busy={isSaving || undefined}
+                          aria-disabled={isSaving || undefined}
                           aria-label={
-                            isRemoved
+                            shownRemoved
                               ? `Restore ${skill.display_name}`
                               : `Remove ${skill.display_name}`
                           }
-                          title={isRemoved ? "Restore" : "Not mine — remove"}
+                          title={shownRemoved ? "Restore" : "Not mine — remove"}
                         >
-                          {isRemoved ? "↺" : "×"}
+                          {shownRemoved ? "↺" : "×"}
                         </button>
                       )}
                     </span>

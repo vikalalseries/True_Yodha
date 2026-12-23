@@ -327,8 +327,9 @@
   color: var(--tm-text-faint); font: 600 var(--tm-fs-caption) var(--tm-font-sans);
   line-height: 1; cursor: pointer; border-radius: 4px;
 }
-.cvb-prov-drop:hover:not(:disabled) { color: var(--tm-danger); }
-.cvb-prov-drop:disabled { opacity: 0.4; cursor: progress; }
+.cvb-prov-drop:hover { color: var(--tm-danger); }
+.cvb-prov-chip.is-saving { opacity: 0.45; }
+.cvb-prov-chip.is-saving .cvb-prov-drop { cursor: progress; }
 .cvb-prov-chip.is-removed .cvb-prov-drop { color: var(--tm-interactive); text-decoration: none; }
 
 .cvb-prov-tally {

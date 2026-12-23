@@ -130,6 +130,33 @@ function StoryCard({ story, token, onChanged }: {
   )
 }
 
+/** One run at a time: the pressed row is busy, the rest are unavailable. */
+export function TailorRows({ targets, tailoring, onPick }: {
+  targets: Pick<ApplicationResponse, "job_id" | "title" | "company">[]
+  /** The job being tailored for, or null. */
+  tailoring: string | null
+  onPick: (jobId: string) => void
+}) {
+  return (
+    <>
+      {targets.map((a) => (
+        <Button
+          key={a.job_id}
+          variant="ghost"
+          className="h-auto"
+          role="menuitem"
+          loading={tailoring === a.job_id}
+          disabled={tailoring !== null && tailoring !== a.job_id}
+          onClick={() => onPick(a.job_id)}
+        >
+          <span className="tm-rsv-tailor-title">{a.title}</span>
+          {a.company && <span className="tm-rsv-tailor-co">{a.company}</span>}
+        </Button>
+      ))}
+    </>
+  )
+}
+
 function TailorMenu({ applications, token, onOpenJob }: {
   applications: ApplicationResponse[]
   token: string
@@ -156,18 +183,11 @@ function TailorMenu({ applications, token, onOpenJob }: {
       </Button>
       {open && (
         <div className="tm-rsv-tailor-menu" role="menu">
-          {targets.map((a) => (
-            <button
-              key={a.job_id}
-              type="button"
-              role="menuitem"
-              disabled={project.isPending}
-              onClick={() => project.mutate(a.job_id)}
-            >
-              <span className="tm-rsv-tailor-title">{a.title}</span>
-              {a.company && <span className="tm-rsv-tailor-co">{a.company}</span>}
-            </button>
-          ))}
+          <TailorRows
+            targets={targets}
+            tailoring={project.isPending ? project.variables : null}
+            onPick={(jobId) => project.mutate(jobId)}
+          />
           {project.isError && (
             <p className="tm-rsv-tailor-error" role="alert">
               {project.error instanceof Error ? project.error.message : "Couldn't tailor — try again."}
