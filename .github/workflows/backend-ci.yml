@@ -96,6 +96,7 @@ jobs:
             database/migrations/20261223231000_listing_evidence_callers.sql \
             database/migrations/20261223232000_only_evidence_decides_a_listing.sql \
             database/migrations/20261224010000_companies_unconfirmed_is_counted_nightly.sql \
+            database/migrations/20261224020000_no_company_fills_a_check_round.sql \
             database/tests/listing_evidence.sql
           do
             echo "::group::$file"
