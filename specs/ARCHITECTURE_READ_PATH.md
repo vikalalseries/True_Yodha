@@ -3511,3 +3511,82 @@ Two Notices that were not reads:
   could never run. `run_job_sync` now puts a job type its build does not know
   back on its lane a minute later, up to fifteen times, then fails as before.
   `test_background_dispatch.py` holds both halves.
+
+## 50. Failures after a scraper batch, and two that were always failing (2026-12-23)
+
+A sweep of production after the 12-23 deploys (CI runs, Railway deploys, 5xx
+responses, error logs, open Notices) found these. Each entry is the symptom,
+the cause, and the fix.
+
+**The feed-state cache never reached Redis.**
+- Symptom: `metric shared_cache.write_failed key=jobs:feed_state:v1
+  exc=DataError`, nine times from 12-22 15:40Z to 12-23 14:55Z. No other key
+  failed.
+- Cause: `SharedFeedStateCache` passes its windows as floats (60.0 and 300.0).
+  redis-py 5.0.7 accepts only an int or a timedelta for `EX` and raises
+  `DataError` before sending. `_write` then stored the entry in the process's
+  local dict, which `_read` never consults while Redis is configured, so every
+  reader recomputed the feed state.
+- Fix: `shared_cache._write` sends `math.ceil(ttl + stale)` seconds, so an entry
+  never expires inside its window. The unread local fallback is gone.
+  `test_shared_cache_redis_write.py` runs redis-py's own client with only the
+  wire replaced, and fails with the production `DataError` without the fix.
+
+**skill_demand and job_search reached each batch one to two hours late.**
+- Symptom: `metric snapshot_refresh.failed task=skill_demand` and
+  `task=job_search`, trigger `batch-finalize`, at 12-22 19:58Z and 12-23 15:29Z:
+  `canceling statement due to statement timeout` (57014).
+- Cause: both ran on two paths. The HTTP path runs as `authenticator`, with an
+  8s statement timeout, right after a batch lands, when these refreshes take
+  longer than 8s; the pg_cron path took up to 40s and 50s for them in the
+  48 hours to 12-23. The HTTP failure set `consecutive_failures = 1`, and
+  `claim_snapshot_refresh` then refuses a new claim for 50 minutes after the
+  failed start, so the hourly pg_cron run, which would have succeeded, was
+  skipped (job_search at 15:30Z, skill_demand at 16:10Z); they refreshed at
+  16:30Z and 17:10Z. On 12-22 the batch failed at 19:58Z and the snapshots
+  refreshed at 21:10Z and 21:30Z.
+- Fix: the HTTP path keeps only `analytics` (`REFRESH_TASKS`). skill_demand and
+  job_search run only on pg_cron, like company_directory since 10-10. A batch
+  still marks them pending, and the next hourly run refreshes them.
+  `SkillDemandRepository.refresh`, used only by that path, is deleted.
+
+**Partner alerts walked every seat for a partner that cannot receive them.**
+- Symptom: `partner_broadcast failed slug=None: The read operation timed out`
+  after every batch: four times at 12-22 19:58–20:00Z, once at 12-23 15:28Z.
+- Cause: the broadcast listed up to 500 linked seats and ran
+  `candidates_for_user` for each before `enqueue_event` checked for an endpoint.
+  Timed directly on 12-23, that function took 16.7s, 7.6s and 7.5s for the first
+  three Finlatics seats. The first call passed the 8s read timeout, and
+  `shortlist_jobs` catches only `APIError`, so the walk stopped there. Neither
+  partner (`finlatics`, `myro-mcp`) has a webhook, and `partner_job_deliveries`
+  has never had a row.
+- Fix: `broadcast_new_jobs` asks `partner_webhooks.accepts(partner,
+  job.matches)` first and does no seat work without an endpoint. A dry run
+  still resolves matches, because that is how a partner previews them before
+  registering. `accepts` and `enqueue_event` share one check.
+  `test_partner_broadcast.py` holds all three cases.
+- Still open: at 7–17s a seat, `candidates_for_user` cannot serve 500 seats
+  when a partner registers an endpoint. That needs a set-based selection before
+  the first endpoint goes live.
+
+**The site's share image was a 502 on every request.**
+- Symptom: `/opengraph-image` on the web returned 502 for all 215 requests from
+  12-17 to 12-23; none returned 200. Every shared himyro.com link had no image.
+- Cause: Satori (`next/og`) supports neither `conic-gradient` nor a sized
+  `radial-gradient(1100px 700px at …)`, and it fails while streaming the PNG,
+  after the 200 header, so the edge reports a 502. The file had not changed
+  since 2026-08-10.
+- Fix: `linear-gradient` for the brand mark and `radial-gradient(ellipse at …)`
+  for the backdrop. `tests/opengraph-image.test.tsx` renders the image and
+  checks it is a 1200×630 PNG; it fails on the old gradient.
+
+**Not failures.**
+- `jd_coverage: embed failed (EmbeddingError)` on every `/cv/jd-coverage` on
+  12-23: those requests came from a flagged test account, which `llm_spender`
+  refuses OpenRouter on purpose. Real users' embeddings work: 97 of 98 career
+  stories from the 14 days to 12-23 have vectors. The log line now includes the
+  reason.
+- `npm error command failed … signal SIGTERM` and `healthcheck failed …
+  connection refused` on each web deploy: the first is the old replica being
+  stopped after the new one is healthy; the second is Railway's first probe
+  arriving before Next listens, followed by `healthcheck succeeded`.
