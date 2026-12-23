@@ -923,6 +923,14 @@ class MarketJudgment(BaseModel):
     cv_replaced: bool = False
 
 
+class MatchSkillDemandItem(BaseModel):
+    """One skill demanded across the user's matched jobs (spec #80 W3)."""
+
+    skill: str
+    jobs: int
+    have: bool
+
+
 class JobFeedResponse(BaseModel):
     """The jobs the career-ops judge scored as worth this person's time.
 
@@ -939,6 +947,7 @@ class JobFeedResponse(BaseModel):
     # client draws no unread divider.
     ranked_count: int = 0
     judgment: MarketJudgment | None = None
+    skill_demand: list[MatchSkillDemandItem] = []
 
 
 class AgentPickItem(JobFeedItem):

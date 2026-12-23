@@ -192,5 +192,5 @@ export function useJobFeed({
   // existed. The real flag comes from `useFeedWarm`, which owns the deferred warm.
   // `settled` is J0's paint signal — that hook gates on it, and reading it from the
   // query is what keeps "after J0" a fact rather than a timer.
-  return { feed, allJobs, sourceJobs, internLane, visibleJobs, total, shortlistSize, rankedCount, judgment, loading, settled: feedSettled, triage, undo, pending, commitPending, savedCount }
+  return { feed, allJobs, sourceJobs, internLane, visibleJobs, total, shortlistSize, rankedCount, judgment, skillDemand: feed.data?.skill_demand ?? [], loading, settled: feedSettled, triage, undo, pending, commitPending, savedCount }
 }

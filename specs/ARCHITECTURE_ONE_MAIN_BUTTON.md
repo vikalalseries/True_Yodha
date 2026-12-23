@@ -248,14 +248,13 @@ zero.
   the server. Do not reuse `last_monday()`: it uses the server's clock.
 - No goal set: show "Set a weekly goal" with 3, 5 and 10. Never pick one for them.
 
-**W3 · Skill demand across your matches.** "LangChain appears in 9 of your 27
-matches". Goes with the Jobs page.
+**W3 · Skill demand across your matches.** Goes with the Jobs page. *(Shipped 2026-12-24 in `matching/published_list.py` + `MatchSkillGapAlert` in `gap-alert-strip.tsx`.)*
 
-- No migration. Add `skill_demand: [{"skill", "jobs", "have"}]` to
+- No migration. Added `skill_demand: [{"skill", "jobs", "have"}]` to
   `JobFeedResponse`, top 8, counted in `matching/published_list.assemble`.
-- Do not count it in the browser: each card carries only its first 8 skills
+- Does not count in the browser: each card carries only its first 8 skills
   (`job_projection.py`), so the total would come out too low.
-- "Skill gap alert" is the top row where `have` is false. No such row, no card.
+- "Skill gap alert" renders the top row where `have` is false. No such row, no card.
 
 **W4 · A company you follow posted a role.** Goes with the page frame. *(Shipped 2026-12-24 in `services/followed_company_alerts.py` + `services/bell.py`.)*
 

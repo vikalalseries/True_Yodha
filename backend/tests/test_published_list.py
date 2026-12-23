@@ -79,9 +79,8 @@ def test_a_card_that_omits_listing_time_does_not_validate() -> None:
     """A default of `is_stale=False` let a builder that forgot the field
     claim every listing was confirmed open. The card must say."""
     import pytest
-    from pydantic import ValidationError
-
     from app.schemas.jobs import JobFeedItem
+    from pydantic import ValidationError
 
     with pytest.raises(ValidationError):
         JobFeedItem(job_id="j1", job_title="t", company_name=None, job_description=None)
@@ -468,3 +467,104 @@ def test_a_card_at_a_followed_company_says_so(monkeypatch) -> None:
                  "jobs": {"job_title": "Analyst", "company_name": "Other", "is_active": True}}
     cards, _ = assemble(_FollowedPileRepo([at_acme, elsewhere], ["elsewhere"], ["at-acme"]), "u1")
     assert {c["job_id"]: c["followed_company"] for c in cards} == {"at-acme": True, "elsewhere": False}
+
+
+def test_compute_match_skill_demand_counts_and_detects_gaps() -> None:
+    from app.services.matching.published_list import compute_match_skill_demand
+
+    matches = [
+        {"jobs": {"main_skills": ["Python", "LangChain", "Docker"]}},
+        {"jobs": {"main_skills": ["Python", "LangChain", "Kubernetes"]}},
+        {"jobs": {"main_skills": ["LangChain", "FastAPI"]}},
+    ]
+    user_has = {"python", "docker"}
+
+    demand = compute_match_skill_demand(matches, user_has, limit=8)
+    assert len(demand) == 5
+    # LangChain appears in all 3 jobs; user does not have it -> have is False
+    assert demand[0] == {"skill": "LangChain", "jobs": 3, "have": False}
+    # Python appears in 2 jobs; user has it -> have is True
+    assert demand[1] == {"skill": "Python", "jobs": 2, "have": True}
+
+    skills_dict = {d["skill"]: (d["jobs"], d["have"]) for d in demand}
+    assert skills_dict["LangChain"] == (3, False)
+    assert skills_dict["Python"] == (2, True)
+    assert skills_dict["Docker"] == (1, True)
+    assert skills_dict["FastAPI"] == (1, False)
+    assert skills_dict["Kubernetes"] == (1, False)
+
+
+def test_compute_match_skill_demand_deduplicates_within_same_job() -> None:
+    from app.services.matching.published_list import compute_match_skill_demand
+
+    matches = [
+        {"jobs": {"main_skills": ["Python", "python", "Python  "]}},
+    ]
+    demand = compute_match_skill_demand(matches, {"python"}, limit=8)
+    assert len(demand) == 1
+    assert demand[0] == {"skill": "Python", "jobs": 1, "have": True}
+
+
+def test_compute_match_skill_demand_caps_at_limit() -> None:
+    from app.services.matching.published_list import compute_match_skill_demand
+
+    matches = [
+        {"jobs": {"main_skills": [f"Skill_{i}" for i in range(15)]}},
+    ]
+    demand = compute_match_skill_demand(matches, set(), limit=8)
+    assert len(demand) == 8
+
+
+def test_compute_match_skill_demand_empty_matches() -> None:
+    from app.services.matching.published_list import compute_match_skill_demand
+
+    demand = compute_match_skill_demand([], set(), limit=8)
+    assert demand == []
+
+
+def test_assemble_computes_skill_demand_from_canonical_user_skill_keys_and_all_cards() -> None:
+    from app.services.matching.published_list import assemble
+
+    now, direction = _keys(7)
+    vetted = {
+        **_row("vetted-1", 4.3, eval_hash=now, direction=direction),
+        "jobs": {
+            "job_title": "Data Analyst",
+            "company_name": "Acme",
+            "is_active": True,
+            "main_skills": ["SQL", "LangChain"],
+        },
+    }
+    discovery = {
+        "job_id": "disc-1",
+        "matched_skills": ["Python"],
+        "jobs": {
+            "job_title": "BI Analyst",
+            "company_name": "Beta",
+            "is_active": True,
+            "main_skills": ["Python", "LangChain"],
+        },
+    }
+
+    class _DemandRepo(_Repo):
+        def get_cached_pile(self, user_id: str) -> None:
+            return None
+
+        def user_skill_keys(self, user_id: str) -> set[str]:
+            return {"sql"}
+
+        def get_followed_company_names(self, user_id: str) -> list[str]:
+            return ["Beta"]
+
+        def discover_deterministic_feed(self, *args, **kwargs) -> list[dict]:
+            return [discovery]
+
+    cards, judgment = assemble(_DemandRepo([vetted]), "u1")
+    assert len(cards) == 2
+    assert judgment["skill_demand"] == [
+        {"skill": "LangChain", "jobs": 2, "have": False},
+        {"skill": "Python", "jobs": 1, "have": True},
+        {"skill": "SQL", "jobs": 1, "have": True},
+    ]
+
+
