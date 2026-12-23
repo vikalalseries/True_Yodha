@@ -67,23 +67,18 @@ Decided is not built. Read this before you trust a row's status.
 | The weekly signup report as two lines, public channels and partner doors | **Owed** |
 | The free PDFs page (below) | **Owed**, engineering |
 
-## Two voices
+## Four personalities (never mix)
 
-Decide the voice before the first word. Every draft and tracker row names it and the
-account it goes from.
+Decide the personality before the first word. Every draft and tracker row names its personality and sender account. Full contract: [BRAND.md](BRAND.md) §2 and [OUTREACH.md](OUTREACH.md) §1.
 
-| | Myro's voice | Shivam's voice |
-|---|---|---|
-| Who is speaking | The brand: "we" | One person: "I" |
-| Goes from | The company page, @myrojobs, partner emails signed as Myro | His profile, his messages, his email |
-| What | Issues, carousels, company-page posts, invites, community answers, partner briefs | His profile posts, one-to-one notes, referral asks, recruiter replies |
-| Rules | [BRAND.md](BRAND.md), [OUTREACH.md](OUTREACH.md) | [SHIVAM_VOICE.md](SHIVAM_VOICE.md), [REFERRAL_ASKS.md](REFERRAL_ASKS.md) |
+| Personality | Who is speaking | Goes from | Rules |
+|---|---|---|---|
+| **Myro Brand** | The brand: `"we"` (UI: `"you"`) | `himyro.com`, Newsletter, LinkedIn company page, Free PDF Library, community answers | [BRAND.md](BRAND.md), [NEWSLETTER_STANDARD.md](NEWSLETTER_STANDARD.md) |
+| **Shruti Pathak — Myro Research** | Institutional & B2B research desk (`"I"` + `"we"` for Myro Research) | `shruti@myro.co.in` (`myro.co.in` → `/partners`) — Tier-2/3 college, EdTech, and B2B email outreach | [OUTREACH.md](OUTREACH.md) §2 |
+| **Shivam Pathak — Founder** | One person / Founder: `"I"` | Shivam's LinkedIn profile, personal email, 15-min closing calls, alumni/friends | [SHIVAM_VOICE.md](SHIVAM_VOICE.md), [REFERRAL_ASKS.md](REFERRAL_ASKS.md) |
+| **Myro Social** | Consumer video & social (`"you"`) | `@myrojobs` (`myrojobs.com`) — hiring lists, CV reels, Myro Owl | [COMPETITORS.md](COMPETITORS.md) §4, [LAUNCH_VIDEOS.md](LAUNCH_VIDEOS.md) |
 
-The two never mix. A Myro message never says "I" and never carries his job history.
-A Shivam message never speaks as the brand; when Myro comes up, it is his own project
-in his own words. His creator posts (the Art of Thinking Clearly, gym and basketball
-captions) are not Myro marketing: the `shivam-voice` skill handles those, and its rules
-do not apply here.
+Never mix two personalities in one message. Myro Brand and Myro Research never carry Shivam's personal job history; Shivam's lane never says `"we at Myro"`. His personal creator posts (books, gym, basketball) are outside Myro marketing.
 
 ## Free PDFs
 
