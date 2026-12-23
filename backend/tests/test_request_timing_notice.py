@@ -41,6 +41,8 @@ def test_slow_200_inside_budget_is_blocked_queue_victim() -> None:
 
     @app.get("/users/me")
     def me() -> dict[str, bool]:
+        read_budget.record_read()
+        read_budget.record_read()
         return {"ok": True}
 
     try:
@@ -50,6 +52,29 @@ def test_slow_200_inside_budget_is_blocked_queue_victim() -> None:
         assert len(rows) == 1
         assert rows[0].cause_key == "slow_200:capacity_queue"
         assert rows[0].status == "blocked"
+    finally:
+        unbind()
+
+
+def test_a_slow_request_that_read_nothing_never_waited_for_a_read() -> None:
+    """Telemetry and /auth/refresh POSTs, slow at 1.1-1.8s with reads=0, were
+    filed as read-queue victims; nothing they did went through the read gate."""
+    book = NoticeBook.testing()
+    bind(book)
+    app = FastAPI()
+    app.add_middleware(RequestTimingMiddleware, slow_ms=0)
+
+    @app.post("/v1/telemetry/loop-step")
+    def loop_step() -> dict[str, bool]:
+        return {"ok": True}
+
+    try:
+        with TestClient(app) as client:
+            assert client.post("/v1/telemetry/loop-step").status_code == 200
+        rows = book.snapshot()
+        assert [row.cause_key for row in rows] == ["slow_200:no_reads"]
+        assert rows[0].status == "blocked"
+        assert rows[0].last_path == "/v1/telemetry/loop-step"
     finally:
         unbind()
 

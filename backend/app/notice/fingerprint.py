@@ -20,7 +20,9 @@ _BREAK_KINDS = frozenset({
     "cv_interface_stalled",
 })
 _FACTS = frozenset(FACTS)
-_SLOW_KINDS = frozenset({"reads_over_budget", "capacity_queue", "slow_read", "db_stall"})
+_SLOW_KINDS = frozenset(
+    {"reads_over_budget", "capacity_queue", "no_reads", "slow_read", "db_stall"}
+)
 _BELTS = frozenset({
     "skill_floor",
     "listing_verifier",

@@ -4,10 +4,15 @@ Measures wall-clock time for every request, attaches it as the
 ``X-Process-Time`` response header (milliseconds), and logs a structured
 warning when a request crosses the slow threshold. Grep ``metric route.slow``.
 
-Slow 2xx responses open a Notice by cause, never by route: over-budget reads
-are ``slow_200:reads_over_budget``; a slow 200 whose own database round trip
-was slow is ``slow_200:slow_read:<file>:<function>``, named for the code that
-asked; anything else is a capacity queue victim (``blocked``).
+Slow 2xx responses open a Notice by cause, never by route:
+
+- ``slow_200:reads_over_budget`` — more reads than the per-request budget.
+- ``slow_200:slow_read:<file>:<function>`` — one database round trip took
+  2s or more; named for the code that asked.
+- ``slow_200:no_reads`` (``blocked``) — the request read nothing, so its time
+  went to writes, auth or calls outside the database, never to the read gate.
+- ``slow_200:capacity_queue`` (``blocked``) — it read, no single trip was
+  slow, so the time went to waiting for read slots and the per-trip floor.
 """
 
 from __future__ import annotations
@@ -55,6 +60,8 @@ def _slow_sighting(reads: int, method: str, path: str) -> Sighting:
         return Sighting.slow_read(
             file=trip.file, function=trip.function, method=method, path=path
         )
+    if reads == 0:
+        return Sighting.slow_200(kind="no_reads", method=method, path=path)
     return Sighting.slow_200(kind="capacity_queue", method=method, path=path)
 
 

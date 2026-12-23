@@ -17,6 +17,7 @@ from app.notice.types import NAMED_TIMEOUT_LIMITERS, CloseProof, Digest, NoticeR
 _logger = logging.getLogger("app.notice")
 
 _CAPACITY_BLOCKED = "Overload Policy / paid compute gate"
+_NO_READS_BLOCKED = "No database read: time went to writes, auth or outside calls"
 
 #: How long a belt must go without a dead sighting before a healthy harvest may
 #: clear its failed close: a week of daily closer runs, ingestion's own stall
@@ -318,6 +319,10 @@ def _opening(sighting: Sighting) -> tuple[Status, str | None]:
         return "blocked", _CAPACITY_BLOCKED
     if sighting.cause_class == "slow_200" and sighting.slow_kind in ("capacity_queue", "db_stall"):
         return "blocked", _CAPACITY_BLOCKED
+    if sighting.cause_class == "slow_200" and sighting.slow_kind == "no_reads":
+        # One row for every route whose slow time was not a read: no single
+        # fix closes it, so it retires after a quiet week like a queue row.
+        return "blocked", _NO_READS_BLOCKED
     return "open", None
 
 
