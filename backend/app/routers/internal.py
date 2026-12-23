@@ -55,6 +55,28 @@ def notice_close(
     return {"accepted": True}
 
 
+@router.post("/listings/check", status_code=status.HTTP_202_ACCEPTED)
+def listings_check(
+    background_tasks: BackgroundTasks,
+    x_myro_refresh_secret: Annotated[str, Header(min_length=10)],
+) -> dict[str, bool]:
+    """pg_cron's hourly call: ask companies about jobs no list has confirmed.
+
+    Acknowledges first: a round is up to 120 polite requests and takes minutes.
+    Production only, so two deployments never ask the same boards twice.
+    """
+    require_refresh_secret(x_myro_refresh_secret)
+    if not settings.is_production:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Listing checks run on production only.",
+        )
+    from app.services import listing_rounds
+
+    background_tasks.add_task(listing_rounds.run_round)
+    return {"accepted": True}
+
+
 class GoldenDigestRequest(BaseModel):
     #: The API's public origin, for the `List-Unsubscribe` header. pg_cron passes
     #: the vault's `myro_api_base_url` — the same value it calls this route on.

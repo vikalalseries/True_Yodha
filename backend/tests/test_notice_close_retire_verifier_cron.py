@@ -15,7 +15,12 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.notice import closer
 from app.notice.board import NoticeBook
-from app.services import ingestion_health, notice_closer_health, snapshot_health
+from app.services import (
+    ingestion_health,
+    listing_upkeep_health,
+    notice_closer_health,
+    snapshot_health,
+)
 from tests.supabase_fake import InMemorySupabase
 
 NOTICE_CAUSE_KEY = "dead_man:listing_verifier"
@@ -31,6 +36,7 @@ def test_health_no_longer_probes_retired_verifier_cron(monkeypatch: pytest.Monke
     monkeypatch.setattr(
         snapshot_health, "check_snapshots", lambda *a, **k: snapshot_health.SnapshotHealth("ok", {})
     )
+    monkeypatch.setattr(listing_upkeep_health, "check_upkeep", lambda *a, **k: listing_upkeep_health.UpkeepHealth())
 
     with TestClient(app) as client:
         resp = client.get("/health")
@@ -46,6 +52,7 @@ def test_closer_harvest_never_opens_retired_verifier_dead_man(monkeypatch: pytes
     monkeypatch.setattr(
         snapshot_health, "check_snapshots", lambda *a, **k: snapshot_health.SnapshotHealth("ok", {})
     )
+    monkeypatch.setattr(listing_upkeep_health, "check_upkeep", lambda *a, **k: listing_upkeep_health.UpkeepHealth())
     monkeypatch.setattr("app.services.skill_floor.count_awaiting_stage_a", lambda _db: 0)
     monkeypatch.setattr("app.services.label_disagreements.measure", lambda _db: {})
     monkeypatch.setattr("app.database.get_supabase_admin_batch", lambda: object())

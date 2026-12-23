@@ -72,6 +72,13 @@ def harvest_into(book: NoticeBook, sha: str) -> list[CloseProof]:
         snapshot_states = snapshot_health.check_snapshots().tasks
     except Exception:
         _logger.exception("metric notice.harvest_snapshots_failed")
+    listing_states: dict[str, BeltState] | None = None
+    try:
+        from app.services import listing_upkeep_health
+
+        listing_states = listing_upkeep_health.check_upkeep().states
+    except Exception:
+        _logger.exception("metric notice.harvest_listing_upkeep_failed")
     try:
         result = (
             get_supabase_admin()
@@ -88,14 +95,15 @@ def harvest_into(book: NoticeBook, sha: str) -> list[CloseProof]:
     for sighting in harvest_upload_stalls(stalled):
         book.observe(sighting)
     # Belt recovery is operational, not a git proof — close it from the digest.
-    # The 15-min listing-verifier cron was retired 2026-12-13 (scraper closures
-    # + on-demand Intent Gate replace it), so verifier_state stays None.
+    # The 15-min listing-verifier cron was retired 2026-12-13, so verifier_state
+    # stays None. `listing_states` covers what replaced it (2026-12-23).
     sightings, proofs = harvest_belts(
         skill_awaiting=awaiting,
         verifier_state=None,
         ingestion_state=ingestion_state,
         closer_state="ok",
         snapshot_states=snapshot_states,
+        listing_states=listing_states,
         sha=sha,
         on_main=True,
     )

@@ -49,6 +49,9 @@ def _evaluate(now: datetime) -> IngestionHealth:
             get_supabase_admin()
             .table("job_source_runs")
             .select("started_at")
+            # A run that failed or was turned away is on record too, and is not
+            # intake: a night when nothing landed must not read as healthy.
+            .in_("status", ["complete", "partial"])
             .order("started_at", desc=True)
             .limit(1)
             .execute()

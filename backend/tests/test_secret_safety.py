@@ -145,6 +145,9 @@ def test_every_declared_table_enables_rls() -> None:
     tables: set[str] = set()
     rls_tables: set[str] = set()
     for path in (ROOT / "database").rglob("*.sql"):
+        # `database/tests` builds a throwaway schema in CI. Nobody can reach it.
+        if "tests" in path.relative_to(ROOT / "database").parts:
+            continue
         sql = comment.sub("", path.read_text(encoding="utf-8"))
         tables.update(name.lower() for name in create.findall(sql))
         rls_tables.update(name.lower() for name in enable.findall(sql))

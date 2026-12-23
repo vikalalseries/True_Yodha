@@ -5,10 +5,12 @@ on:
     branches: [main]
     paths:
       - 'backend/**'
+      - 'database/**'
       - '.github/workflows/backend-ci.yml'
   pull_request:
     paths:
       - 'backend/**'
+      - 'database/**'
       - '.github/workflows/backend-ci.yml'
 
 jobs:
@@ -63,3 +65,39 @@ jobs:
         env:
           REQUIRE_CHROMIUM: "1"
         run: cd backend && pytest tests/test_cv_artifact_golden.py tests/test_cv_pdf_html.py -v
+
+  listing-evidence:
+    name: Listing Evidence on Postgres (spec #81)
+    # The rules are SQL, and the 2026-12-21 import crash was a NOT NULL no fake
+    # modelled. This runs the migrations and their tests on the real engine.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Apply the schema and the migrations, then run the cases
+        run: |
+          for file in \
+            database/tests/listing_evidence_schema.sql \
+            database/migrations/20261223230000_listing_evidence.sql \
+            database/migrations/20261223231000_listing_evidence_callers.sql \
+            database/migrations/20261223232000_only_evidence_decides_a_listing.sql \
+            database/tests/listing_evidence.sql
+          do
+            echo "::group::$file"
+            psql -v ON_ERROR_STOP=1 -f "$file"
+            echo "::endgroup::"
+          done
