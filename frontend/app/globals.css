@@ -917,7 +917,6 @@ html[data-work-strip="open"] {
      (2.5.8 exempts inline targets in prose; these are not that.) */
   .mc-peek-link,
   .pub-footer-logo,
-  .pub-footer-commons-link,
   .pub-footer-trust {
     display: inline-flex;
     align-items: center;

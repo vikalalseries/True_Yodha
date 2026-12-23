@@ -31,10 +31,7 @@ const SOCIALS = [
 // — add a public page there once and it appears here automatically.
 const FOOTER_COLS = footerColumns()
 
-// `commons` renders the "Open by default" transparency strip (the model chain).
-// Intel-gated — only /intel passes it. Folds the old standalone <IntelCommons>
-// section into the footer so the page ends in one band, not two grid-twin blocks.
-export function PublicFooter({ commons = false }: { commons?: boolean } = {}) {
+export function PublicFooter() {
   const inApp = useIsAndroidApp()
   const columns = FOOTER_COLS.map((col) => ({
     ...col,
@@ -101,23 +98,6 @@ export function PublicFooter({ commons = false }: { commons?: boolean } = {}) {
           </div>
         ))}
       </div>
-
-      {commons && (
-        <div className="pub-footer-commons">
-          <span className="pub-footer-commons-label">Open by default</span>
-          <div className="pub-footer-commons-items">
-            <span className="pub-footer-commons-item">
-              <span className="pub-footer-commons-k">Model</span>
-              <span className="pub-footer-commons-v">openrouter → groq → gemini</span>
-            </span>
-          </div>
-          <div className="pub-footer-commons-links">
-            <a href="https://openrouter.ai/models" target="_blank" rel="noreferrer" className="pub-footer-commons-link">
-              Provider chain →
-            </a>
-          </div>
-        </div>
-      )}
 
       <div className="pub-footer-bottom">
         <span>© Myro 2026 · All rights reserved</span>

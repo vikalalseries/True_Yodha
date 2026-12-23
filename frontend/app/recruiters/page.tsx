@@ -24,7 +24,7 @@ export default function RecruitersPage() {
       <RecruiterTopBar />
       <div style={{ flex: 1 }}>
         <RecruiterDoor />
-        <PublicFooter commons />
+        <PublicFooter />
       </div>
     </div>
   )
