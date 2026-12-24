@@ -133,6 +133,51 @@ def _join(items: list[str]) -> str:
     return f"{', '.join(items[:-1])}, and {items[-1]}"
 
 
+def compute_match_skill_demand(
+    matches: list[dict[str, Any]],
+    user_has_skills: set[str],
+    *,
+    limit: int = 8,
+) -> list[dict[str, Any]]:
+    """Top skills demanded across matches, and whether the user has each (spec #80 W3).
+
+    Counts how many matched jobs require each skill (deduplicated per job).
+    Top 8 sorted by jobs count descending, with skill name tie-break.
+    """
+    skill_counts: dict[str, int] = {}
+    display_names: dict[str, str] = {}
+    for row in matches:
+        job = row.get("jobs") or {}
+        job_skills = (
+            job.get("main_skills")
+            or row.get("main_skills")
+            or row.get("skills")
+            or []
+        )
+        seen_in_job: set[str] = set()
+        for s in job_skills:
+            if isinstance(s, str) and s.strip():
+                clean = s.strip()
+                canonical = clean.lower()
+                if canonical not in seen_in_job:
+                    seen_in_job.add(canonical)
+                    skill_counts[canonical] = skill_counts.get(canonical, 0) + 1
+                    if canonical not in display_names:
+                        display_names[canonical] = clean
+
+    sorted_skills = sorted(
+        skill_counts.items(),
+        key=lambda item: (-item[1], display_names[item[0]]),
+    )
+    return [
+        {
+            "skill": display_names[canonical],
+            "jobs": count,
+            "have": canonical in user_has_skills,
+        }
+        for canonical, count in sorted_skills[:limit]
+    ]
+
 
 def assemble(repo: Any, user_id: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Cards worth showing, plus the honest account of the pile still open.
@@ -146,14 +191,19 @@ def assemble(repo: Any, user_id: str) -> tuple[list[dict[str, Any]], dict[str, A
     from app.services.concurrent_reads import run_concurrently
     from app.services.matching import judgment_meter, pile, targeting, verdict_currency
 
-    def _read_profile() -> dict[str, Any]:
+    def _read_profile() -> tuple[dict[str, Any], set[str]]:
         prof = targeting.for_ranking(repo, user_id).ranking_profile()
         latest = (
             repo.get_latest_baseline_id(user_id)
             if hasattr(repo, "get_latest_baseline_id") else None
         )
         prof["baseline_version_id"] = latest
-        return prof
+        skill_keys = (
+            set(repo.user_skill_keys(user_id))
+            if hasattr(repo, "user_skill_keys")
+            else set()
+        )
+        return prof, skill_keys
 
     def _read_pile_and_passed() -> tuple[Any, list[str]]:
         cached = repo.get_cached_pile(user_id) if hasattr(repo, "get_cached_pile") else None
@@ -170,7 +220,7 @@ def assemble(repo: Any, user_id: str) -> tuple[list[dict[str, Any]], dict[str, A
         },
         label="jobs.feed.assemble",
     )
-    profile = reads["profile"]
+    profile, profile_skill_keys = reads["profile"]
     cached_row, passed_names = reads["pile_and_passed"]
     currency = verdict_currency.for_profile(profile)
     aim = direction.of(profile)
@@ -287,6 +337,7 @@ def assemble(repo: Any, user_id: str) -> tuple[list[dict[str, Any]], dict[str, A
     ]
     ranked_count = len(vetted_cards)
 
+    discovery_rows: list[dict[str, Any]] = []
     discovery_cards: list[dict[str, Any]] = []
     needs_followed_discovery = followed_unread > 0 or (not pile_ready and bool(followed_companies))
     if hasattr(repo, "discover_deterministic_feed") and (ranked_count == 0 or needs_followed_discovery):
@@ -300,6 +351,20 @@ def assemble(repo: Any, user_id: str) -> tuple[list[dict[str, Any]], dict[str, A
         discovery_cards = [_card(row, floor, followed=followed_companies) for row in discovery_rows]
 
     cards = vetted_cards + discovery_cards
+    demand_rows = visible + discovery_rows
+    user_has_skills = {
+        str(s).strip().lower()
+        for s in profile_skill_keys
+        if str(s).strip()
+    }
+    for row in (*stack, *discovery_rows):
+        for s in row.get("matched_skills") or []:
+            clean = str(s).strip().lower()
+            if clean:
+                user_has_skills.add(clean)
+
+    skill_demand = compute_match_skill_demand(demand_rows, user_has_skills, limit=8)
+
     return cards, {
         "reading": reading,
         "can_read_more": can_read_more,
@@ -313,4 +378,5 @@ def assemble(repo: Any, user_id: str) -> tuple[list[dict[str, Any]], dict[str, A
         "cause": cause,
         "skills": skills,
         "cv_replaced": cv_replaced,
+        "skill_demand": skill_demand,
     }

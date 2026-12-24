@@ -3871,6 +3871,13 @@ export interface MarketJudgment {
   cv_replaced?: boolean
 }
 
+/** One skill demanded across the user's matched jobs (spec #80 W3). */
+export interface MatchSkillDemandItem {
+  skill: string
+  jobs: number
+  have: boolean
+}
+
 /** GET /jobs/feed — jobs the judge scored as worth this person's time.
  *  An unscored job is not in `jobs`. `shortlist_size` is 0 when the list
  *  is not truncated. */
@@ -3882,6 +3889,7 @@ export interface JobFeedResponse {
   /** Equal to `jobs.length` on this list: every card has been judged. */
   ranked_count: number
   judgment?: MarketJudgment | null
+  skill_demand?: MatchSkillDemandItem[]
 }
 
 /** POST /jobs/feed/warm — queues the ranking. The request does not rank.

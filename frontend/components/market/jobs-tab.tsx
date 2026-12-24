@@ -110,7 +110,7 @@ export function MarketJobsTab(props: MarketJobsTabProps) {
     onFiltersChange?.(f)
   }, [selectedCluster, onSelectCluster, onFiltersChange])
 
-  const { allJobs, internLane, visibleJobs, total, shortlistSize, rankedCount, judgment, loading, settled, triage, undo, pending, savedCount } =
+  const { allJobs, internLane, visibleJobs, total, shortlistSize, rankedCount, judgment, skillDemand, loading, settled, triage, undo, pending, savedCount } =
     useJobFeed({ token, filters, q, skill: skillFacet, scope, followed })
   useEffect(() => {
     if (settled) onFeedSettled?.()
@@ -331,6 +331,7 @@ export function MarketJobsTab(props: MarketJobsTabProps) {
         openTailor={openTailor}
         loading={loading}
         judgment={judgment}
+        skillDemand={skillDemand}
         warmAccepted={warmAccepted}
         visibleJobs={visibleJobs}
         clearBrowse={clearBrowse}

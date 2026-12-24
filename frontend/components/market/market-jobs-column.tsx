@@ -32,6 +32,8 @@ import { StoryCard, type FeedStory } from "./story-card"
 import type { FeedRow } from "./feed-rows"
 import type { FeedFilters, FeedLane } from "./feed-types"
 import type { FeedScope } from "@/lib/feed-scope"
+import type { MatchSkillDemandItem } from "@/lib/api"
+import { MatchSkillGapAlert } from "./gap-alert-strip"
 
 export function MarketJobsColumn({
   token,
@@ -56,6 +58,7 @@ export function MarketJobsColumn({
   openTailor,
   loading,
   judgment,
+  skillDemand,
   warmAccepted,
   visibleJobs,
   clearBrowse,
@@ -113,6 +116,7 @@ export function MarketJobsColumn({
   /** J1 gate from Market Read-Order: defers `/jobs/internships/for-you` past J0 on Jobs. */
   hostedEnabled?: boolean
   stageOf?: (jobId: string) => CollectionStage | undefined
+  skillDemand?: MatchSkillDemandItem[]
 }) {
   const router = useRouter()
   const matchById = useMatchById(token)
@@ -220,6 +224,13 @@ export function MarketJobsColumn({
         ) : (
           <>
             {internLane ? null : <MarketJudgmentNote judgment={judgment} />}
+            {internLane ? null : (
+              <MatchSkillGapAlert
+                demand={skillDemand}
+                totalMatches={total}
+                activeSkill={skillFacet}
+              />
+            )}
             <div className="tm-feed-summary">
               {/* The number IS the product: out of tens of thousands of live
                   listings, these were chosen for this person. It used to read
