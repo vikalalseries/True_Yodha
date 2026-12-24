@@ -20,7 +20,20 @@ create table public.jobs (
   first_seen integer,
   is_active boolean default true,
   listing_confidence text not null default 'active',
-  last_verified_live_at timestamptz default now()
+  last_verified_live_at timestamptz default now(),
+  main_skills text[],
+  job_summary text,
+  source_content_hash text,
+  enriched_source_hash text,
+  job_content_hash text,
+  enrichment_status text,
+  enrichment_model text,
+  enrichment_version text,
+  enrichment_queued_at timestamptz,
+  enrichment_started_at timestamptz,
+  enriched_at timestamptz,
+  enrichment_last_error text,
+  enrichment_priority_requested_at timestamptz
 );
 
 create function public.listing_is_live(j public.jobs) returns boolean
@@ -38,3 +51,36 @@ $$;
 
 -- 20261213110000 replaces it.
 create materialized view public.job_search_index as select job_id from public.jobs;
+
+-- The tagging queue. pgmq is not in the CI image, so its one call is recorded.
+create schema private; create schema pgmq;
+create table pgmq.sent (message jsonb);
+create function pgmq.send(p_queue text, p_message jsonb, p_delay integer) returns bigint
+language sql as $$ insert into pgmq.sent values (p_message); select 1::bigint $$;
+
+create table public.job_skills (job_id text not null, skill_id integer not null);
+create table public.skill_floor_queue (
+  job_id text primary key references public.jobs (job_id) on delete cascade,
+  enqueued_at timestamptz not null default now(),
+  claimed_at timestamptz,
+  claimed_by text,
+  attempted_at timestamptz,
+  floored boolean not null default false
+);
+
+-- 20261224190000 replaces it. The state trigger is production's, for a text change.
+create function private.queue_job_enrichment_change() returns trigger
+language plpgsql as $$ begin return new; end $$;
+create trigger queue_job_enrichment_change after insert or update of source_content_hash on public.jobs
+  for each row execute function private.queue_job_enrichment_change();
+create function private.prepare_job_enrichment_state() returns trigger
+language plpgsql as $$
+begin
+  if new.source_content_hash is distinct from old.source_content_hash then
+    new.job_summary := null; new.role_domain := null; new.enriched_source_hash := null;
+    new.enrichment_status := 'pending'; new.enrichment_queued_at := now();
+  end if;
+  return new;
+end $$;
+create trigger prepare_job_enrichment_state before update of source_content_hash on public.jobs
+  for each row execute function private.prepare_job_enrichment_state();

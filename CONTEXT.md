@@ -363,7 +363,13 @@ row.
 
 **Avoid:** reading a bookkeeping column to answer a product question ("does this job have skills?" is `job_skills`, not a lease); adding a product read to the queue.
 
-**Where it lives (built 2026-12-09, S1)** ([ARCHITECTURE_SKILL_FLOOR_QUEUE.md](specs/ARCHITECTURE_SKILL_FLOOR_QUEUE.md)). `public.skill_floor_queue` holds one row per job, enqueued by a statement trigger on every `jobs` insert (the scraper included) and removed by `ON DELETE CASCADE`. The seam is 5 SQL functions with unchanged RPC names (`claim_skill_floor_lease`, `settle_skill_floor_claims`, the counts) plus the `job_skills` trigger, which sets `floored`. `app/services/skill_floor.py` did not change shape. The old `jobs` columns are no longer read and wait for S2 (BACKLOG R14). `tests/test_skill_floor_queue.py` fails the build if a queue function reads `jobs` bookkeeping again.
+**Where it lives (built 2026-12-09, S1)** ([ARCHITECTURE_SKILL_FLOOR_QUEUE.md](specs/ARCHITECTURE_SKILL_FLOOR_QUEUE.md)). `public.skill_floor_queue` holds one row per job, enqueued by a statement trigger on every `jobs` insert (the scraper included) and again whenever a job's text changes, because that deletes its skills (2026-12-24: 13,224 live jobs had lost theirs), and removed by `ON DELETE CASCADE`. The seam is 5 SQL functions with unchanged RPC names (`claim_skill_floor_lease`, `settle_skill_floor_claims`, the counts) plus the `job_skills` trigger, which sets `floored`. `app/services/skill_floor.py` did not change shape. The old `jobs` columns are no longer read and wait for S2 (BACKLOG R14). `tests/test_skill_floor_queue.py` fails the build if a queue function reads `jobs` bookkeeping again.
+
+## Role Answer
+
+**What the tagging model wrote about a role (`job_summary`, `role_domain`), read from one opening and taken by the rest (#82 R3).** Two openings share it when they are one company and one `public.job_role`, and either the job states its skill and years or the two texts are identical. `private.take_role_answer` decides, where a job is claimed. A shared answer has no `enrichment_started_at`.
+
+**Avoid:** sharing on a bare title (one "Technical Lead L1" is Azure, the next is testing); sharing skills, which Stage A reads from each text for free.
 
 ## Company Identity
 

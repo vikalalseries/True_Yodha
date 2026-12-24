@@ -132,7 +132,10 @@ jobs:
             database/migrations/20261213110000_title_scan_over_job_search_index.sql \
             database/migrations/20261224170000_jobs_role_detail.sql \
             database/migrations/20261224180000_one_label_for_a_role.sql \
-            database/tests/one_role.sql
+            database/tests/one_role.sql \
+            database/migrations/20261224190000_a_changed_text_is_floored_again.sql \
+            database/migrations/20261224200000_ai_reads_a_role_once.sql \
+            database/tests/ai_reads_a_role_once.sql
           do
             echo "::group::$file"
             psql -v ON_ERROR_STOP=1 -f "$file"
