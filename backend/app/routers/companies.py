@@ -59,6 +59,7 @@ def get_company_jobs(
     return CompanyJobsResponse(
         company_name=company_name,
         total=result["total"],
+        role_total=result.get("role_total"),
         jobs=[CompanyJobCardItem(**j) for j in result["jobs"]],
         page=result["page"],
         page_size=result["page_size"],

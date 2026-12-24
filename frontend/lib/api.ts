@@ -333,7 +333,7 @@ export interface FollowedCompaniesResponse {
   total: number
 }
 
-/** One live opening on a company's public jobs page. */
+/** One live role on a company's public jobs page (#82 R5). */
 export interface CompanyJobCard {
   job_id: string
   title: string
@@ -342,11 +342,13 @@ export interface CompanyJobCard {
   location_country: string | null
   location_mode: string | null
   primary_skills: string[]
+  openings?: number
 }
 
 export interface CompanyJobsResponse {
   company_name: string
   total: number
+  role_total?: number | null
   jobs: CompanyJobCard[]
   page: number
   page_size: number
@@ -3450,25 +3452,6 @@ export interface CompanyPage {
   ghost_rate: number | null
   stage_breakdown: Record<string, number>
   reviews: CompanyReviewItem[]
-}
-
-export interface CompanyJobCard {
-  job_id: string
-  title: string
-  location: string | null
-  location_city: string | null
-  location_country: string | null
-  location_mode: string | null
-  primary_skills: string[]
-}
-
-export interface CompanyJobsResponse {
-  company_name: string
-  total: number
-  jobs: CompanyJobCard[]
-  page: number
-  page_size: number
-  has_next: boolean
 }
 
 export interface CompanySkillProfile {

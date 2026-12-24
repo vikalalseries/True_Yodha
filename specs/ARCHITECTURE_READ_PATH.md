@@ -3700,3 +3700,50 @@ issues that were blocking `R1` closure:
   - `GET /health` (`main.py`): switched from `async def` (which ran 4 serial
     synchronous Supabase probes directly on the uvicorn event loop, reaching
     5.4s p95) to sync `def` running a 3-section `run_concurrently` wave.
+
+## 54. Post-deploy R1 verification, `role_family_demand` cache & `#82 R5` company roles page (2026-12-24)
+
+- **Post-deploy live verification of §53 (`4abb5f6e`, `15:06Z → 15:19Z` on `mirror-backend-prod`):**
+  - `0` HTTP 5xx responses (`http_status >= 500`).
+  - `0` `metric reads.over_budget` lines (`GET /jobs/feed` dropped to `reads=12`;
+    `GET /notifications` dropped to `reads=11`).
+  - `0` `listing_rounds.failed`, `snapshot_refresh.alert`, or `human_checks` error lines.
+  - All 11 rows in `public.snapshot_refresh_state` show `consecutive_failures = 0`,
+    `last_error = null` (including `company_skill_demand`: `live = 82,278`,
+    `dormant = 1,380`, refreshed in 14s).
+- **`ScoresRepository.family_demand_rows` (`1,012 ms → shared_cache`).**
+  Post-deploy logs surfaced a fresh `open` Notice
+  `slow_200:slow_read:app/repositories/scores.py:family_demand_rows` on
+  `GET /skills/role-standing` (`5,320 ms` wall). Live `EXPLAIN (ANALYZE, BUFFERS)`
+  of `role_family_demand(ARRAY['Banking Services','General Finance','Business Operations'], NULL)`
+  measured **`1,011.9 ms`** (`shared hit=8846 read=202`, 2,685 rows). Because
+  `role_family_profile` refreshes once an hour via `cron:role-families` and
+  contains no per-user data, `family_demand_rows` now serves normalized
+  `(sorted families, seniority)` keys from `shared_cache` (`ttl_seconds=3600`,
+  `stale_seconds=3600`), held by `test_notice_close_family_demand_cache.py`.
+- **`#82 R5` `public.company_roles_page` (`3,368 ms → 341 ms`).**
+  Additive migration `20261224232000_company_roles_page.sql` replaces raw
+  per-opening pagination with role-grouped `company_roles_page` over
+  `job_search_index` (with a live `public.jobs` fallback for employers arriving
+  between hourly refreshes), backed by partial covering index
+  `job_search_index_live_company_role` + `VACUUM ANALYZE`. Measured live on
+  Axis Bank (700 roles · 9,356 openings): **`3,368 ms` Seq Scan → `341 ms` cold**,
+  verified present in `public.read_only_function_names()`, locked to
+  `service_role` only (0 new security/performance advisor warnings), and cached
+  24h in Redis under `company_page:roles:v2`.
+- **Remaining before `R1` can honestly close:**
+  1. Wait for the `02:30Z` daily Notice closer to verify and mark `closed` the 6
+     proof-tested fixes landed today (`human_checks`, `listings/check`,
+     `skill_floor`, `reads_over_budget`, `company_skill_demand`,
+     `family_demand_rows`) and confirm `upload_guarantee:cv_layout_missing` /
+     `08:14Z` upstream timeouts stay quiet.
+  2. `GET /jobs/collections` (`slow_200:slow_read:app/repositories/job_skills_read_model.py:fetch_all_rows`,
+     3,961 ms post-deploy): live SQL `EXPLAIN` on a 598-row match stack
+     confirmed `get_user_match_stack` pulls **`2,271 kB`** of raw TOAST
+     `job_description` (`2,717 ms` with JD vs **`8.5 ms`** without — 320×), while
+     `to_job_match` truncates to 600 chars + `has_description`. Needs a safe
+     SQL snippet/boolean projection (avoiding full TOAST detoast).
+  3. Micro DB paid compute gate (`slow_200:capacity_queue`, 35,307 hits,
+     `status = 'blocked'` — 11 concurrent authenticated routes during a single
+     user session still queue 1.0–3.96s) + fresh post-reset `pg_stat_statements`
+     baseline (last reset `2026-12-13 18:27Z`).

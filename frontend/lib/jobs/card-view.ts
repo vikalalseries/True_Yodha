@@ -327,6 +327,7 @@ export function feedDataFromCompanyJob(job: CompanyJobCard, maxChips = 4): FeedC
       locationMode: normalizeMode(job.location_mode as JobMatch["location_mode"], null),
       pay: null,
       ageIso: null,
+      openings: job.openings ?? null,
     }),
   }
 }
@@ -407,6 +408,7 @@ function listingOf(
     locationMode: string | null
     pay: PayView | null
     ageIso: string | null
+    openings?: number | null
   },
 ): Pick<FeedCardData, "logistics" | "listingVenue" | "isFresh"> {
   const venue = listingVenueOf(job.listing_venue)
@@ -426,6 +428,7 @@ function listingOf(
       stipendHighInr: job.stipend_high_inr,
       durationMonths: job.duration_months,
       ppo: job.ppo,
+      openings: extra.openings,
     }),
     listingVenue: venue,
     isFresh: isFreshAge(extra.ageIso),

@@ -5,11 +5,11 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { publicRead } from "@/lib/public-api"
-import { formatCount } from "@/lib/format"
 import { Button } from "@/components/ui/button"
 import { CapturePill } from "@/components/jobs/capture-pill"
 import { FeedCard } from "@/components/jobs/feed-card"
 import { feedDataFromCompanyJob } from "@/lib/jobs/card-view"
+import { companyRoleSummary } from "@/lib/jobs/openings"
 import "@/components/jobs/feed-card.css"
 import type { CompanyJobCard, CompanyJobsResponse, CompanyReviewItem } from "@/lib/api"
 import { ParticleLoading } from "@/components/loading/particle-loading"
@@ -127,6 +127,7 @@ export function CompanyJobsClient({
 
   const jobs = data?.jobs ?? []
   const total = data?.total ?? 0
+  const roleTotal = data?.role_total
   const hasNext = data?.has_next ?? false
 
   return (
@@ -147,10 +148,8 @@ export function CompanyJobsClient({
           <h1 style={{ margin: 0, fontSize: "var(--tm-fs-display)", fontWeight: 600, letterSpacing: "-0.025em", color: "var(--tm-text)", lineHeight: 1 }}>
             {companyName}
           </h1>
-          <div style={{ marginTop: 10, fontFamily: "var(--tm-font-mono)", fontSize: "var(--tm-fs-caption)", color: "var(--tm-text-faint)" }}>
-            {total > 0
-              ? `${formatCount(total)} open role${total !== 1 ? "s" : ""}`
-              : "No open roles"}
+          <div className="tabular-nums" style={{ marginTop: 10, fontFamily: "var(--tm-font-mono)", fontSize: "var(--tm-fs-caption)", color: "var(--tm-text-faint)" }}>
+            {companyRoleSummary(roleTotal, total)}
           </div>
         </div>
       </div>

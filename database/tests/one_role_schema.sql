@@ -8,9 +8,12 @@ create table public.jobs (
   job_title text not null,
   job_description text not null default '',
   company_name text not null,
+  location text,
+  location_raw text,
   location_city text,
   location_country varchar,
   location_mode varchar,
+  location_quality varchar,
   locations text[],
   role_domain text,
   role_family text,
@@ -58,7 +61,16 @@ create table pgmq.sent (message jsonb);
 create function pgmq.send(p_queue text, p_message jsonb, p_delay integer) returns bigint
 language sql as $$ insert into pgmq.sent values (p_message); select 1::bigint $$;
 
-create table public.job_skills (job_id text not null, skill_id integer not null);
+create table public.skills (
+  id integer primary key,
+  display_name text not null
+);
+create table public.job_skills (
+  job_id text not null,
+  skill_id integer not null,
+  is_primary boolean not null default false,
+  required_level integer
+);
 create table public.skill_floor_queue (
   job_id text primary key references public.jobs (job_id) on delete cascade,
   enqueued_at timestamptz not null default now(),

@@ -6,6 +6,11 @@
 
 ---
 
+## 2026-12-24 — `#82 R5` Company Roles Page & `R1` §53–§54 Active Notice Sweep
+
+- **`#82 R5` Company page lists roles with their openings:** applied additive migration `20261224232000_company_roles_page.sql` (`public.company_roles_page` + `job_search_index_live_company_role` partial covering index, `service_role`-only, 0 new Supabase security/performance advisor warnings; live Axis Bank **700 roles · 9,356 openings**, Accenture **3,042 roles · 11,279 openings**, cold query **`3,368 ms → 341 ms`** after `VACUUM ANALYZE`), bumped `company_page_cache` to `company_page:roles:v2`, wired `openings` + `role_total` through API/SEO/JSON-LD/`FeedCard` (`openingsLabel`, `companyRoleSummary`), and added Postgres 17 CI suite (`database/tests/company_roles.sql`) + backend/frontend interface tests.
+- **`R1` §53–§54 production Notice sweep (`4abb5f6e` + `family_demand_rows` cache):** fixed `GET /human-checks` + `/file` `42501` (`20261224230000_human_checks_user_read_columns.sql`), wrapped `POST /internal/listings/check` background task in `run_round_safely`, cut `refresh_company_skill_demand` `>120s` timeout (3-day stall) to **14s live** (`20261224231000_company_skill_demand_fast.sql`, `live=82,278`, `consecutive_failures=0`) + declared `"company_skill_demand"` in `probe.SNAPSHOT_TASKS`, lowered `skill_floor._JOBS_PER_WRITE` `25 → 10`, cut 4–5 redundant reads on `GET /jobs/feed` (`reads=12` live) and memoized/parallelized `GET /notifications` (`reads=11` live), moved `GET /health` off the async event loop, and cached `ScoresRepository.family_demand_rows` (`1,012 ms` SQL → 1h `shared_cache`). Post-deploy `15:06Z–15:19Z`: `0` 5xx, `0` `reads.over_budget`, all 11 snapshots healthy; `R1` remains open in `BACKLOG.md` until the `02:30Z` daily closer confirms all 6 fixes closed, `get_user_match_stack` TOAST JD read is trimmed, and the Micro paid-compute gate / post-reset `pg_stat_statements` check is settled.
+
 ## 2026-12-24 — Backend Speed (`R1` §51), Mentor Commit Seam (`#79`), Test-Account Hygiene & Backlog Prune
 
 - **Backend speed & stats truth (`R1` §51, `UX-22`):**

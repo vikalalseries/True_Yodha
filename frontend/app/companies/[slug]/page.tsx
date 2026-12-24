@@ -4,6 +4,7 @@ import type { CompanyJobsResponse, CompanyPage, CompanyReviewItem } from "@/lib/
 import { publicRead } from "@/lib/public-api"
 import { CompanyJobsClient } from "@/components/companies/company-jobs-client"
 import { RelatedCompanies } from "@/components/companies/related-companies"
+import { companyRoleSummary } from "@/lib/jobs/openings"
 
 /**
  * Company detail page — a public SEO / job-intel surface.
@@ -74,7 +75,7 @@ export async function generateMetadata(
   const title = `${companyName} jobs | Myro`
   const description =
     total > 0
-      ? `${total} open role${total !== 1 ? "s" : ""} at ${companyName}.`
+      ? `${companyRoleSummary(data?.role_total, total)} at ${companyName}.`
       : `Open roles at ${companyName}.`
 
   return {
@@ -110,7 +111,7 @@ export default async function CompanyJobsPage(
           "@context": "https://schema.org",
           "@type": "ItemList",
           name: `Open roles at ${companyName}`,
-          numberOfItems: data.total,
+          numberOfItems: data.role_total ?? data.total,
           itemListElement: data.jobs.slice(0, 50).map((j, i) => ({
             "@type": "ListItem",
             position: i + 1,
