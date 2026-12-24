@@ -45,7 +45,6 @@ export function MarketJobsTab(props: MarketJobsTabProps) {
   const scope = useFeedScope(targetLocations)
 
   const [searchInput, setSearchInput] = useState(initialQuery)
-  const [searchOpen, setSearchOpen] = useState(false)
   const [q, setQ] = useState(initialQuery)
   const [skillFacet, setSkillFacet] = useState<string | null>(initialSkillFacet ?? null)
   const [local, setLocal] = useState<FeedFilters>(() => localFilters(initialFilters))
@@ -80,18 +79,6 @@ export function MarketJobsTab(props: MarketJobsTabProps) {
   useEffect(() => {
     setLocal(localFilters(initialFilters))
   }, [initialFilters])
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "k") return
-      const t = e.target
-      if (t instanceof HTMLElement && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return
-      e.preventDefault()
-      setSearchOpen(true)
-    }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [])
 
   // Companies you follow (#73 H3), keyed the way the view filter compares them.
   const followed = useMemo(
@@ -281,7 +268,9 @@ export function MarketJobsTab(props: MarketJobsTabProps) {
       top={<>{ribbon}{body ? null : header}</>}
       rail={
         <>
-          <WeeklyGoalCard token={token} enabled={analyticsEnabled} />
+          <div className="oh-rail-goal">
+            <WeeklyGoalCard token={token} enabled={analyticsEnabled} />
+          </div>
           <ProvenanceCard token={token} enabled={analyticsEnabled} />
           <MarketRail {...railProps} />
           <FollowedCard token={token} enabled={analyticsEnabled} onCompany={onFollowedCompany} />
@@ -313,8 +302,6 @@ export function MarketJobsTab(props: MarketJobsTabProps) {
       {body ?? <MarketJobsColumn
         token={token}
         hasCv={hasCv}
-        searchOpen={searchOpen}
-        setSearchOpen={setSearchOpen}
         searchInput={searchInput}
         setSearchInput={setSearchInput}
         setQ={setQ}

@@ -1,0 +1,72 @@
+/* The desktop left menu (#80). LEFT_MENU_QUERY in left-menu.tsx is the same width. */
+.tm-frame-body { flex: 1; min-height: 0; display: flex; }
+.tm-left-menu { display: none; }
+
+@media (min-width: 1100px) {
+  .tm-left-menu {
+    display: flex;
+    flex-direction: column;
+    gap: var(--tm-space-md);
+    flex: 0 0 240px;
+    width: 240px;
+    overflow-y: auto;
+    padding: var(--tm-space-md) 12px var(--tm-space-xl);
+    border-right: 1px solid var(--tm-border);
+    position: relative;
+    z-index: 2;
+  }
+
+  /* The tabs move from the top bar into the menu. */
+  .tm-frame .tm-topbar-nav { visibility: hidden; }
+  .tm-frame .tm-left-menu .tm-topbar-nav {
+    visibility: visible;
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: stretch;
+    overflow: visible;
+  }
+  .tm-left-menu .tm-topbar-link { width: 100%; }
+
+  /* Jobs has its own left column. Beside the menu there is room for two, so it
+     takes the layout it already uses on narrower screens. */
+  .tm-frame .oh-home {
+    grid-template-columns: minmax(0, 1fr) var(--tm-home-market);
+    grid-template-areas: "main you" "main market";
+    grid-template-rows: auto 1fr;
+    max-width: calc(var(--tm-feed-col) + var(--tm-home-market) + var(--tm-space-lg));
+  }
+  .tm-frame .oh-you,
+  .tm-frame .oh-market { position: static; max-height: none; overflow-y: visible; }
+
+  /* The menu holds the weekly goal here, so Jobs does not say it twice. */
+  .tm-frame .oh-rail-goal { display: none; }
+}
+
+.tm-lm-block { display: flex; flex-direction: column; gap: 4px; }
+.tm-lm-title {
+  margin: 0;
+  font-size: var(--tm-fs-caption);
+  font-weight: 600;
+  color: var(--tm-text-muted);
+}
+.tm-lm-list { list-style: none; margin: 0; padding: 0; }
+.tm-lm-skill {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: var(--tm-fs-body);
+  color: var(--tm-text);
+}
+.tm-lm-level { color: var(--tm-text-muted); font-variant-numeric: tabular-nums; }
+.tm-lm-link {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 32px;
+  color: var(--tm-text);
+  font-size: var(--tm-fs-body);
+  text-decoration: none;
+}
+.tm-lm-link:hover { color: var(--tm-interactive); }
+.tm-lm-meta { font-size: var(--tm-fs-caption); color: var(--tm-text-muted); }

@@ -1,8 +1,8 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { Suspense, useEffect, useState } from "react"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useSearchParams } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
 import { Skeleton } from "@/components/ui/skeleton"
 // The mobile design system travels WITH the chrome that uses it, not with the
@@ -16,6 +16,9 @@ import { SettingsModal, type Tab as SettingsTab } from "@/components/settings-mo
 import { MyroLogo } from "@/components/myro-logo"
 import { NotificationBell } from "@/components/nav/notification-bell"
 import { BackgroundWorkStrip } from "@/components/shell/background-work-strip"
+import { ThemeToggle } from "@/components/shell/theme-toggle"
+import { TopSearch } from "@/components/shell/top-search"
+import { parseHomeTab } from "@/lib/collections/home-tabs"
 import { MyroMark } from "@/components/myro-mark"
 import { useMentorDue } from "@/components/myro/mentor-panel"
 import { firstNameOf } from "@/lib/account-initials"
@@ -68,7 +71,7 @@ export function AppShellSkeleton({ children }: { children: React.ReactNode }) {
       </main>
 
       <nav className="tm-mobile-bottomnav" style={{ background: "var(--tm-surface)" }}>
-        {[0, 1, 2, 3].map((i) => (
+        {[0, 1, 2, 3, 4].map((i) => (
           <div key={i} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 5 }}>
             <Skeleton style={{ width: 22, height: 22 }} />
             <Skeleton style={{ width: 34, height: 9 }} />
@@ -80,7 +83,7 @@ export function AppShellSkeleton({ children }: { children: React.ReactNode }) {
 }
 
 /* ── Bottom-nav icons (ported to the dot from the handoff) ─────────────────── */
-type TabIcon = "jobs" | "cv" | "prep"
+type TabIcon = "jobs" | "collections" | "cv" | "prep"
 
 function NavIcon({ name }: { name: TabIcon }) {
   const c = {
@@ -90,6 +93,9 @@ function NavIcon({ name }: { name: TabIcon }) {
   if (name === "jobs") {
     return <svg {...c} aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m15.5 8.5-2.2 4.8-4.8 2.2 2.2-4.8 4.8-2.2Z" /></svg>
   }
+  if (name === "collections") {
+    return <svg {...c} aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z" /></svg>
+  }
   if (name === "cv") {
     return <svg {...c} aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></svg>
   }
@@ -97,14 +103,23 @@ function NavIcon({ name }: { name: TabIcon }) {
   return <svg {...c} aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
 }
 
-// Mobile mirrors the desktop journey exactly: Jobs · CV · Preparation. Saved,
-// Tailored and Applied are tabs of Jobs now (One Home, #73 H5), so Collections
-// left the bar as it left the desktop nav. Profile is the top-bar avatar.
-const TABS: { key: TabIcon; label: string; href: string; match: (p: string) => boolean }[] = [
-  { key: "jobs", label: "Jobs", href: "/market", match: p => p.startsWith("/market") || p.startsWith("/collections") },
-  { key: "cv", label: "CV", href: "/cv", match: p => p.startsWith("/cv") },
-  { key: "prep", label: "Preparation", href: "/preparations", match: p => p.startsWith("/preparations") },
+// Collections is a phone tab again (#80 §7): a shortcut to the Saved, Tailored
+// and Applied tabs of Jobs. /collections picks which one. Profile is the avatar.
+const TABS: { key: TabIcon; label: string; href: string }[] = [
+  { key: "jobs", label: "Jobs", href: "/market" },
+  { key: "collections", label: "Collections", href: "/collections" },
+  { key: "cv", label: "CV", href: "/cv" },
+  { key: "prep", label: "Preparation", href: "/preparations" },
 ]
+
+/** The tab a page belongs to. `homeTab` is `?tab=` on /market. */
+export function activeTab(pathname: string, homeTab: string | null): TabIcon | null {
+  if (pathname.startsWith("/collections")) return "collections"
+  if (pathname.startsWith("/market")) return parseHomeTab(homeTab) === "picked" ? "jobs" : "collections"
+  if (pathname.startsWith("/cv")) return "cv"
+  if (pathname.startsWith("/preparations")) return "prep"
+  return null
+}
 
 function TabBadge({ n }: { n: number }) {
   if (n === 0) return null
@@ -155,7 +170,7 @@ export function MobileTopBar() {
   // Gate the side effect on real mobile viewport so only one instance is ever
   // live at a time.
   const { isDesktop } = useViewport()
-  const { profile, profileLoading } = useShellModel()
+  const { token, profile, profileLoading } = useShellModel()
 
   // Canonical "open settings" trigger — any surface dispatches `tm:open-settings`.
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -179,6 +194,8 @@ export function MobileTopBar() {
         <span style={{ fontSize: "var(--tm-fs-heading)", fontWeight: 600, letterSpacing: "-0.02em", color: "var(--mm-text)" }}>Myro</span>
       </Link>
       <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+        <TopSearch token={token} />
+        <ThemeToggle />
         {/* Fresh-match notifications (Backlog #36) */}
         <NotificationBell />
         <button
@@ -267,32 +284,20 @@ function MentorTab() {
   )
 }
 
-/**
- * MobileBottomNav — the fixed tab bar (Jobs · CV · Preparation · Mentor).
- * Handoff: active = accent colour only, no pill; labels are sentence-case.
- * Replaces the old progressive-disclosure nav (full IA swap, mobile only).
- */
-export function MobileBottomNav() {
-  const pathname = usePathname()
+function CurrentTabLinks() {
+  return <TabLinks homeTab={useSearchParams().get("tab")} />
+}
+
+function TabLinks({ homeTab }: { homeTab: string | null }) {
+  const current = activeTab(usePathname(), homeTab)
   const badges = useTabBadges()
   const mentorOpen = useMentorStore((s) => s.open)
   const closeMentor = useMentorStore((s) => s.close)
   return (
-    <nav
-      className="tm-mobile-bottomnav mm-root"
-      style={{
-        // OPAQUE, not translucent. The bar only renders <=768px, and globals.css
-        // force-disables backdrop-filter there ("expensive on mobile GPUs") — so
-        // a 94%-alpha bar had no blur behind it and simply let page text ghost
-        // through as a smudge. Tracks [data-surface] via the token.
-        background: "var(--tm-bg)",
-        borderTop: "1px solid var(--tm-border-faint)",
-        gap: 0,
-      }}
-    >
+    <>
       {TABS.map(tab => {
         // Mentor covers the page, so while it is open it is the active tab.
-        const active = !mentorOpen && tab.match(pathname)
+        const active = !mentorOpen && current === tab.key
         const color = active ? "var(--mm-accent)" : "var(--mm-dim)"
         return (
           <Link
@@ -316,6 +321,34 @@ export function MobileBottomNav() {
           </Link>
         )
       })}
+    </>
+  )
+}
+
+/**
+ * MobileBottomNav — the fixed tab bar (Jobs · Collections · CV · Preparation · Mentor).
+ * Handoff: active = accent colour only, no pill; labels are sentence-case.
+ * Replaces the old progressive-disclosure nav (full IA swap, mobile only).
+ */
+export function MobileBottomNav() {
+  const closeMentor = useMentorStore((s) => s.close)
+  return (
+    <nav
+      className="tm-mobile-bottomnav mm-root"
+      style={{
+        // OPAQUE, not translucent. The bar only renders <=768px, and globals.css
+        // force-disables backdrop-filter there ("expensive on mobile GPUs") — so
+        // a 94%-alpha bar had no blur behind it and simply let page text ghost
+        // through as a smudge. Tracks [data-surface] via the token.
+        background: "var(--tm-bg)",
+        borderTop: "1px solid var(--tm-border-faint)",
+        gap: 0,
+      }}
+    >
+      {/* `?tab=` is only known in the browser; the fallback draws the same bar. */}
+      <Suspense fallback={<TabLinks homeTab={null} />}>
+        <CurrentTabLinks />
+      </Suspense>
       <MentorTab />
     </nav>
   )

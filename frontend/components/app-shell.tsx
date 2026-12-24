@@ -4,6 +4,8 @@ import { usePathname } from "next/navigation"
 
 import { XpExplainerModal } from "@/components/xp/xp-explainer-modal"
 import { AuthedTopStrip } from "@/components/shell/authed-top-strip"
+import { LeftMenu } from "@/components/shell/left-menu"
+import { useNavUnlocks } from "@/lib/hooks/use-nav-unlocks"
 import { FeedbackHub } from "@/components/feedback"
 import { MentorPanel } from "@/components/myro/mentor-panel"
 import { AuthRouteSkeleton } from "@/components/loading/auth-route-skeleton"
@@ -40,6 +42,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const { isDesktop } = useViewport()
   const m = useShellModel()
+  const nav = useNavUnlocks()
 
   // Replay a job saved while logged out (Exception 2). Mounted on the shell, not
   // on /collections, because postAuthDestination only lands there when the job
@@ -69,7 +72,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <MobileUIProvider>
-    <div className="tm-page-canvas tm-shell-enter" style={{ display: "flex", flexDirection: "column", height: "100dvh", width: "100vw", overflow: "hidden", position: "relative" }}>
+    <div className="tm-page-canvas tm-shell-enter tm-frame" style={{ display: "flex", flexDirection: "column", height: "100dvh", width: "100vw", overflow: "hidden", position: "relative" }}>
       {isDesktop && (
         <>
           {/* The ONE logged-in strip — the SAME component the public bar's
@@ -83,11 +86,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <MobileTopBar />
 
-      <main style={{ flex: 1, overflow: "hidden", display: "flex", flexDirection: "column", position: "relative", zIndex: 2 }}>
-        <div className="tm-page-enter tm-main-scroll" style={{ flex: 1, overflowY: "auto", overflowX: "hidden" }}>
-          {children}
-        </div>
-      </main>
+      <div className="tm-frame-body">
+        {isDesktop && <LeftMenu token={m.token} nav={nav} />}
+
+        <main style={{ flex: 1, minWidth: 0, overflow: "hidden", display: "flex", flexDirection: "column", position: "relative", zIndex: 2 }}>
+          <div className="tm-page-enter tm-main-scroll" style={{ flex: 1, overflowY: "auto", overflowX: "hidden" }}>
+            {children}
+          </div>
+        </main>
+      </div>
 
       <MobileBottomNav />
 

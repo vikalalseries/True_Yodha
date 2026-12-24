@@ -1,0 +1,63 @@
+/* The top bar search and the theme switch beside it (#80). */
+.tm-search-hint,
+.tm-search-kbd { display: none; }
+
+/* With the left menu showing, the tabs have left the bar and the box takes their room. */
+@media (min-width: 1100px) {
+  .tm-frame .tm-app-topbar .tm-topbar-nav { display: none; }
+  .tm-frame .tm-app-topbar .tm-topbar-right { margin-left: auto; }
+  .tm-frame .tm-app-topbar .tm-search-trigger {
+    flex: 0 1 520px;
+    justify-content: flex-start;
+    gap: 8px;
+    margin-left: var(--tm-space-md);
+    color: var(--tm-text-muted);
+  }
+  .tm-frame .tm-app-topbar .tm-search-hint {
+    display: inline;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: left;
+    font-weight: 400;
+  }
+  .tm-frame .tm-app-topbar .tm-search-kbd {
+    display: inline;
+    font-size: var(--tm-fs-caption);
+    color: var(--tm-text-faint);
+  }
+}
+
+.tm-search-input { width: 100%; min-height: 44px; font-size: 16px; }
+.tm-search-results { max-height: 50dvh; overflow-y: auto; }
+.tm-search-group {
+  margin: 8px 0 2px;
+  font-size: var(--tm-fs-caption);
+  font-weight: 600;
+  color: var(--tm-text-muted);
+}
+.tm-search-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: var(--tm-fs-body);
+  color: var(--tm-text);
+  text-decoration: none;
+}
+.tm-search-option:hover,
+.tm-search-option[aria-selected="true"] { background: var(--tm-int-bg-wash); }
+.tm-search-meta { font-size: var(--tm-fs-caption); color: var(--tm-text-muted); }
+.tm-search-empty { margin: 0; color: var(--tm-text-muted); }
+
+/* The theme switch shows where it takes you: a moon on light, a sun on dark. */
+.tm-theme-toggle-sun { display: none; }
+html[data-surface="dark"] .tm-theme-toggle-sun { display: inline; }
+html[data-surface="dark"] .tm-theme-toggle-moon { display: none; }
+
+/* In the phone bar it is an icon, the size of the theme switch beside it. */
+.tm-mobile-topbar .tm-search-trigger { width: 40px; height: 40px; padding: 0; }

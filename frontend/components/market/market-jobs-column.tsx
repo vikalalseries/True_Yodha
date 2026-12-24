@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, type Dispatch, type SetStateAction } from "react"
+import { type Dispatch, type SetStateAction } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { homeHref } from "@/lib/collections/home-tabs"
 import { useRouter } from "next/navigation"
@@ -38,8 +38,6 @@ import { MatchSkillGapAlert } from "./gap-alert-strip"
 export function MarketJobsColumn({
   token,
   hasCv,
-  searchOpen,
-  setSearchOpen,
   searchInput,
   setSearchInput,
   setQ,
@@ -77,8 +75,6 @@ export function MarketJobsColumn({
 }: {
   token: string
   hasCv: boolean
-  searchOpen: boolean
-  setSearchOpen: (open: boolean) => void
   searchInput: string
   setSearchInput: Dispatch<SetStateAction<string>>
   setQ: (q: string) => void
@@ -126,13 +122,6 @@ export function MarketJobsColumn({
   // words: the box is always open now, and most searches are answered by the list.
   const corpus = useGlobalJobSearch(visibleJobs.length === 0 ? searchInput : "", { minLength: 2, limit: 8 })
   const showCorpus = q.trim().length >= 2 && visibleJobs.length === 0 && corpus.hits.length > 0
-  // ⌘K asks for the box; it is always on screen, so the ask is a focus.
-  const searchRef = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    if (!searchOpen) return
-    searchRef.current?.focus()
-    setSearchOpen(false)
-  }, [searchOpen, setSearchOpen])
   const hosted = useHostedForYou(token, {
     enabled: hostedEnabled || filters.lane === "hosted",
   })
@@ -156,7 +145,6 @@ export function MarketJobsColumn({
         <label className="tm-feed-searchbox">
           <Search size={16} aria-hidden />
           <input
-            ref={searchRef}
             value={searchInput}
             onChange={e => setSearchInput(e.target.value)}
             placeholder="Search roles, companies, skills"

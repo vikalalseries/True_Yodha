@@ -18,6 +18,8 @@ import { MyrologyOptInPrompt } from "@/components/myrology-optin-prompt"
 import { ThemeControl } from "@/components/ui/theme-control"
 import { Button } from "@/components/ui/button"
 import { AccountLegalLinks } from "@/components/shell/account-legal-links"
+import { ThemeToggle } from "@/components/shell/theme-toggle"
+import { TopSearch } from "@/components/shell/top-search"
 import { BackgroundWorkStrip } from "@/components/shell/background-work-strip"
 import { useIsAndroidApp } from "@/lib/platform/use-android-app"
 import { FeedbackHub, openFeedbackHub, type FeedbackCategory } from "@/components/feedback"
@@ -118,11 +120,15 @@ export function AuthedTopStrip({ model, mountFeedbackHub = false }: AuthedTopStr
         {/* Progressive-disclosure nav (grows as surfaces are earned) */}
         <TopbarNav nav={nav} />
 
+        {/* The public bar has no app page to take Ctrl K from, so only app routes listen. */}
+        <TopSearch token={model.token} hotkey={!mountFeedbackHub} />
+
         {/* Right cluster */}
         <div className="tm-topbar-right">
           {/* The NEXT pill and the score left the bar (#73 One Home): the left
               rail of /market carries both, beside the feed they act on. */}
           <MentorButton token={model.token} firstName={firstNameOf(fullName)} />
+          <ThemeToggle />
           {/* Fresh-match notifications (Backlog #36) */}
           <NotificationBell />
 
