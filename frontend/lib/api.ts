@@ -3746,7 +3746,7 @@ export interface JobFeedItem {
   is_stale?: boolean            // not confirmed open — warn before the Apply link 404s
   is_active: boolean
   /** How many openings this role has at this company, in every city (#82). A
-   *  list shows the role once. Null until the hourly count has seen the job. */
+   *  list shows the role once. Null for a job newer than the last count. */
   openings?: number | null
   skills: string[]
   matched_skills?: string[]  // which of `skills` the user's CV covers — ✓/✗ chip marking (T3-1)

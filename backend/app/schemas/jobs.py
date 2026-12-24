@@ -755,7 +755,7 @@ class JobFeedItem(BaseModel):
     is_stale: bool  # not confirmed open — warn before Apply 404
     is_active: bool = True
     #: How many openings this role has at this company, in every city (#82).
-    #: None when the hourly count has not seen the job yet.
+    #: Counted when the search index is rebuilt; None for a job newer than that.
     openings: int | None = None
     skills: list[str] = []  # top main_skills display names, capped
     matched_skills: list[str] = []  # which of the requesting user's CV skills this job needs (T3-1)

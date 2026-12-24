@@ -4,10 +4,11 @@
 -- "Business Development Executive" at Axis once in each of them.
 --
 -- * `job_search_index.openings` is how many openings the job's role has open now,
---   counted hourly with the rest of the index. `openings(jobs)` gives it for a row
---   read from `jobs`, so a list learns it in the read it already makes.
+--   counted when the index is rebuilt: after each publish, and at least daily.
+--   `openings(jobs)` gives it for a row read from `jobs`, so a list learns it in the
+--   read it already makes.
 -- * `role_openings(job, person)` is the job page's choice of cities: one opening to
---   stand for each city, and how many there are.
+--   stand for each city, and how many there are now.
 -- * A pass is on the role. `pass_on_role` writes which role it was, because the
 --   listing is deleted later (207 of the 239 passes to date name a job that is
 --   gone). Passing is not reporting a dead link or clearing a saved job: those
@@ -61,7 +62,10 @@ stable
 parallel safe
 as $$ select public.job_role(j.job_title, j.location_city, j.role_detail) $$;
 
+-- Counted on the finished rows. A window over `jobs` sorts every description with
+-- its row, and ran past the two-minute limit a rebuild has.
 create materialized view public.job_search_next as
+with listed as materialized (
 select j.job_id,
        (((((((coalesce(j.job_title, '') || ' | ') || coalesce(j.company_name, '')) || ' | ')
          || coalesce(j.location_city, '')) || ' | ') || coalesce(j.location_country::text, '')) || ' | ')
@@ -80,10 +84,19 @@ select j.job_id,
        lower(btrim(coalesce(j.seniority_level, ''))) as seniority,
        j.last_verified_live_at,
        regexp_replace(lower(btrim(coalesce(j.job_title, ''))), '\s+', ' ', 'g') as title_lower,
-       public.job_role(j.job_title, j.location_city, j.role_detail) as role_key,
-       (count(*) filter (where public.listing_is_live(j)) over (
-          partition by j.company_name, public.job_role(j.job_title, j.location_city, j.role_detail)))::integer as openings
-  from public.jobs j;
+       public.job_role(j.job_title, j.location_city, j.role_detail) as role_key
+  from public.jobs j
+), open_now as (
+select company_name, role_key, count(*)::integer as openings
+  from listed
+ where live
+ group by company_name, role_key
+)
+select listed.*, coalesce(open_now.openings, 0) as openings
+  from listed
+  left join open_now
+    on open_now.company_name = listed.company_name
+   and open_now.role_key = listed.role_key;
 
 create unique index job_search_next_job_id on public.job_search_next (job_id);
 create index job_search_next_blob_trgm on public.job_search_next using gin (search_blob public.gin_trgm_ops);

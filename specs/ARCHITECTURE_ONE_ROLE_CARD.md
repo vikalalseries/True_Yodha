@@ -42,7 +42,7 @@ when it shows them, by one label.**
 
 ```
 scraper ── role_detail ("java full stack development · 5") ──▶ jobs
-                                                               │ hourly
+                                                               │ after each publish
                                                job_search_index.role_key
                                                                │
               ┌────────────────┬────────────────┬──────────────┴─┐
@@ -57,7 +57,7 @@ scraper ── role_detail ("java full stack development · 5") ──▶ jobs
   with three or more digits is one.
 - `jobs.role_detail` is one new nullable column. The scraper stamps it from the
   job's own "Must have skills" or "Skill required" line, and the least years
-  (23,020 of Accenture's 24,688 state it). Reading it in the hourly refresh took
+  (23,020 of Accenture's 24,688 state it). Reading it in the index rebuild took
   13.5 s for 2,389 texts, so it is stamped once at write.
 - **Which opening stands for the role:** one in the person's cities, then one
   already judged for them, then one with a description, then the last confirmed.
@@ -119,5 +119,5 @@ requeues the job, and the stranded ones went back once.
   Thane's skill list. Worth its own decision after R1, which makes it possible.
 - Showing a sibling's description on a job that has none.
 
-**No backfill.** Existing jobs get their role at the next hourly refresh, and
+**No backfill.** Existing jobs get their role at the next index rebuild, and
 their skill detail when their company is next scraped.

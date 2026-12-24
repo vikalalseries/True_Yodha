@@ -36,7 +36,8 @@ from app.services.matching.title_filter import TitleFilter
 
 logger = logging.getLogger(__name__)
 
-#: Cached Pile freshness window (seconds). Aligns with hourly `job_search_index` refresh.
+#: Cached Pile freshness window (seconds). `job_search_index`, which it is built
+#: from, is rebuilt after each publish and at least daily.
 PILE_CACHE_TTL_SECONDS = 3600
 
 #: Most jobs any one followed company puts at the front of the pile. The rest of
