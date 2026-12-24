@@ -1,4 +1,4 @@
-"""The hourly round asks about jobs no list has confirmed, politely, and does not
+"""The check round asks about jobs no list has confirmed, politely, and does not
 believe a board that says everything closed at once."""
 from __future__ import annotations
 
@@ -28,6 +28,7 @@ def world(monkeypatch):
     class World:
         due: list[dict] = []
         open_ids: set[str] = set()
+        moved: set[str] = set()
         refuses: set[str] = set()
         asked: list[str] = []
         told: list[dict] = []
@@ -45,7 +46,11 @@ def world(monkeypatch):
         state.asked.append(request.url.host)
         if request.url.host in state.refuses:
             return httpx.Response(429)
+        if request.method == "GET":
+            return httpx.Response(404)
         wanted = json.loads(request.content)["searchText"]
+        if not wanted and request.url.host not in state.moved:
+            return httpx.Response(200, json={"total": 1, "jobPostings": [{"externalPath": "/job/Pune/Other_R999"}]})
         found = [{"externalPath": f"/job/Pune/Engineer_{wanted}"}] if wanted in state.open_ids else []
         return httpx.Response(200, json={"total": len(found), "jobPostings": found})
 
@@ -111,20 +116,44 @@ def test_one_refusal_among_answers_is_still_reported(world) -> None:
 
 
 def test_a_board_that_moved_does_not_close_its_jobs(world) -> None:
-    """A renamed Workday site answers 200 with nothing for every job."""
-    world.due = [_job(n) for n in range(12)] + [_job(n, "other.wd1.myworkdayjobs.com") for n in range(2)]
+    """A renamed Workday site answers 200 with nothing for every job. A round holds
+    at most eight jobs of a company, so this has to work at eight, and at one."""
+    world.due = [_job(n) for n in range(8)] + [_job(1, "alone.wd1.myworkdayjobs.com")]
+    world.moved = {"acme.wd1.myworkdayjobs.com", "alone.wd1.myworkdayjobs.com"}
+
+    summary = listing_rounds.run_round()
+
+    assert world.told == []
+    assert summary["results"] == {"source_failure": 9}
+
+
+def test_a_board_that_shrank_does_close_its_jobs(world) -> None:
+    """Barclays closed 11 of 11 on 2026-12-24 while listing 414 other jobs."""
+    world.due = [_job(n) for n in range(8)]
 
     listing_rounds.run_round()
 
-    assert {told["p_job_ids"][0].split("-")[0] for told in world.told} == {"other.wd1.myworkdayjobs.com"}
+    assert {told["p_kind"] for told in world.told} == {"checked_closed"}
+    assert len(world.told) == 8
 
 
-def test_an_ordinary_share_of_closures_is_believed() -> None:
-    results = [
-        VerificationResult(str(n), "closed" if n < 4 else "seen_live", "strong", "workday", 200, "https://a.example/x")
-        for n in range(12)
-    ]
-    assert listing_rounds.withhold_mass_closures(results) == results
+def test_one_open_job_proves_the_board_without_asking(world) -> None:
+    world.due = [_job(n) for n in range(8)]
+    world.open_ids, world.moved = {"R1"}, {"acme.wd1.myworkdayjobs.com"}
+
+    listing_rounds.run_round()
+
+    assert len(world.asked) == 8
+    assert sorted(told["p_kind"] for told in world.told) == ["checked_closed"] * 7 + ["checked_open"]
+
+
+@pytest.mark.parametrize(("closed", "told"), [(4, 4), (5, 0), (8, 0)])
+def test_a_board_that_cannot_be_asked_is_believed_only_for_a_few(world, closed, told) -> None:
+    world.due = [{**_job(n), "apply_url": f"https://careers.acme.example/jobs/{n}"} for n in range(closed)]
+
+    listing_rounds.run_round()
+
+    assert len(world.told) == told
 
 
 def test_two_rounds_never_overlap(world) -> None:

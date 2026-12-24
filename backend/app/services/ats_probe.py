@@ -45,7 +45,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-__all__ = ["ListingProbe", "ask_ats", "probe_for_url", "read_probe"]
+__all__ = ["ListingProbe", "ask_ats", "board_is_there", "board_of", "probe_for_url", "read_probe"]
 
 #: Probe bodies must arrive whole — a board endpoint answers for every open
 #: posting at once, so the payload is far larger than a listing page. Sarvam's
@@ -253,6 +253,41 @@ def read_probe(probe: ListingProbe, *, status_code: int, body: str) -> str | Non
     if probe.shape == BOARD_IDS:
         return _read_board_ids(probe, payload)
     return _read_record(payload)
+
+
+def board_of(apply_url: str, provider: str) -> str:
+    """What names the board this listing is on: its search address, else its host."""
+    probe = probe_for_url(apply_url, provider)
+    if probe is not None and probe.shape == WORKDAY_SEARCH:
+        return probe.url
+    return (urlparse(apply_url).hostname or "").lower()
+
+
+async def board_is_there(
+    apply_url: str, provider: str, client: httpx.AsyncClient
+) -> bool | None:
+    """Does the board that says this job is gone still list any job at all?
+
+    A Workday site that was renamed says "gone" for every job it ever had. Asked
+    for everything, a living board lists something: on 2026-12-24 Barclays, which
+    had closed 11 of 11, listed 414 jobs, a site that does not exist answered 404
+    and NXP's old address 422. None when this provider has no such question.
+    """
+    probe = probe_for_url(apply_url, provider)
+    if probe is None or probe.shape != WORKDAY_SEARCH:
+        return None
+    try:
+        response = await client.request(
+            probe.method,
+            probe.url,
+            json={"appliedFacets": {}, "limit": 1, "offset": 0, "searchText": ""},
+            follow_redirects=True,
+            headers={"User-Agent": "MyroListingVerifier/1.0", "Accept": "application/json"},
+        )
+        payload = response.json() if response.status_code == 200 else None
+    except (httpx.TimeoutException, httpx.RequestError, ValueError):
+        return False
+    return isinstance(payload, dict) and bool(payload.get("jobPostings"))
 
 
 async def ask_ats(
