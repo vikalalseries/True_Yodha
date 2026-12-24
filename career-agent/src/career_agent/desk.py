@@ -3,7 +3,10 @@
 A turn gets one Desk. The model asks it for things (`do`); it returns text for the model,
 keeps everything it handed over, and collects the Cards worth showing. Because the evidence
 lives here, so do the two honesty rules (ADR 0002): a Card may only name something looked up
-this turn, and `unsupported` finds numbers that came from nowhere.
+this turn, and `untrue` finds numbers and deeds that came from nowhere.
+
+Buttons follow what the person said (`intent`), about the job they meant. `hear` settles both
+before the model writes a word, so the sentence and the button under it cannot disagree.
 """
 from __future__ import annotations
 
@@ -12,10 +15,12 @@ import json
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import date
 from importlib import resources
 from typing import Any
 from urllib.parse import quote, urlencode
 
+from career_agent.intent import heard
 from career_agent.model import ToolCall
 from career_agent.myro import Myro, MyroError
 
@@ -31,8 +36,10 @@ class Lookup:
     #: What the person sees while it runs.
     doing: str
     run: Callable[[Myro, dict[str, Any]], Awaitable[Any]]
-    #: Argument name -> what it is. Every argument is required text.
+    #: Argument name -> what it is. All text, all required.
     args: dict[str, str] = field(default_factory=dict)
+    #: The same, for arguments that may be left out.
+    may: dict[str, str] = field(default_factory=dict)
 
 
 async def _about_myro(myro: Myro, _: dict[str, Any]) -> Any:
@@ -46,11 +53,12 @@ LOOKUPS: dict[str, Lookup] = {
     "my_list": Lookup("The jobs Myro picked for them, best first, with the reason.", "Opening your list",
                       lambda m, a: m.picks()),
     "search_jobs": Lookup("Live jobs matching a role, company or city, from every company Myro tracks.",
-                          "Searching live jobs", lambda m, a: m.search(a["words"]),
-                          {"words": "Job title, plus a company or city if they named one: 'product manager Mumbai'. "
+                          "Searching live jobs", lambda m, a: m.search(a["words"], a.get("company", "")),
+                          {"words": "Job title, plus a city if they named one: 'product manager Mumbai'. "
                                     "Words are matched to titles, so leave out 'MNC', 'jobs', 'remote-friendly'. "
                                     "Results mix multinationals and Indian companies: do not call one the "
-                                    "other."}),
+                                    "other."},
+                          {"company": "The company, whenever they named one: 'Morgan Stanley'. Only its jobs come back."}),
     "read_job": Lookup("One job in full: still open, description, their skill levels against it.",
                        "Reading the job", lambda m, a: m.job(a["job_id"]),
                        {"job_id": "A job_id from another lookup"}),
@@ -77,6 +85,7 @@ PAGES: dict[str, tuple[str, str]] = {
     "jobs": ("Open Jobs", "/market"),
     "saved": ("Open Collections", "/collections"),
     "cv": ("Open your CV", "/cv"),
+    "stories": ("Add your stories", "/cv?view=stories"),
     "tailor_cv": ("Tailor CV for {company}", "/cv?jobId={job_id_q}"),
     "prep_room": ("Open {company} prep", "/preparations/{job_id_q}"),
     "prep_evidence": ("Add evidence ({company})", "/preparations/{job_id_q}?step=1"),
@@ -92,6 +101,11 @@ _SENIORITIES = frozenset({"intern", "entry", "mid", "senior", "lead", "executive
 _WORK_MODES = frozenset({"remote", "hybrid", "onsite"})
 _TRACK_ACTIONS = frozenset({"open", "rename", "close"})
 _CLOSED_CONFIDENCE = frozenset({"closed", "likely_closed"})
+#: Where a job can be moved from chat, and what its button says.
+_STAGES = {"applied": "applied", "interviewing": "interviewing", "rejected": "rejected", "offer": "offer", "ghosted": "no reply"}
+_FIND_NEXT = {"kind": "open", "title": "Find next job", "href": "/market"}
+_OPEN_JOBS = {"kind": "open", "title": "Open Jobs", "href": "/market"}
+_RUN_SEARCH = {"kind": "run_search", "title": "Review & run search"}
 
 _SUGGEST = {
     "type": "function",
@@ -109,6 +123,7 @@ _SUGGEST = {
                     "enum": [
                         "apply_job",
                         "save_job",
+                        "set_stage",
                         "follow_company",
                         "remember",
                         "skill_quiz",
@@ -121,6 +136,7 @@ _SUGGEST = {
                     ],
                     "description": (
                         "apply_job = open the company apply page (or Myro hosted apply) and track submission; "
+                        "set_stage = record where one of their jobs now stands; "
                         "skill_quiz = open a Step 2 skill quiz/drill for a drillable skill gap; "
                         "practise = answer an interview question here, now (Step 3 rehearsal); "
                         "run_search = open Myro Search to review and run; "
@@ -129,7 +145,8 @@ _SUGGEST = {
                     ),
                 },
                 "title": {"type": "string", "description": "Short button label for update_targets, manage_track, or edit_master_cv"},
-                "job_id": {"type": "string", "description": "For apply_job, save_job, skill_quiz, practise, tailor_cv, prep_room, prep_evidence, prep_rehearse, prep_brief"},
+                "stage": {"type": "string", "enum": list(_STAGES), "description": "For set_stage"},
+                "job_id": {"type": "string", "description": "For apply_job, save_job, set_stage, skill_quiz, practise, tailor_cv, prep_room, prep_evidence, prep_rehearse, prep_brief"},
                 "skill": {"type": "string", "description": "For skill_quiz: a drillable skill from their room or role_skills"},
                 "company": {"type": "string", "description": "For follow_company"},
                 "fact": {"type": "string", "description": "For remember: their words, one sentence"},
@@ -158,7 +175,9 @@ def tools() -> list[dict[str, Any]]:
                 "description": lookup.about,
                 "parameters": {
                     "type": "object",
-                    "properties": {k: {"type": "string", "description": v} for k, v in lookup.args.items()},
+                    "properties": {
+                        k: {"type": "string", "description": v} for k, v in (lookup.args | lookup.may).items()
+                    },
                     "required": list(lookup.args),
                 },
             },
@@ -175,13 +194,17 @@ class Desk:
         *,
         latest_user: str = "",
         recent_turns: list[str] | None = None,
+        said_before: list[str] | None = None,
         on_screen_job_id: str | None = None,
+        today: date | None = None,
     ) -> None:
         self._myro = myro
         self._evidence = [said]
         self._latest_user = latest_user
         self._recent_turns = list(recent_turns or [])
+        self._catch_up_open = any(heard(turn, date.min).catch_up for turn in said_before or [])
         self._on_screen = on_screen_job_id
+        self.heard = heard(latest_user, today or date.today())
         self._jobs: dict[str, dict[str, Any]] = {}
         self._rooms: list[dict[str, Any]] = []
         self._them: dict[str, Any] = {}
@@ -234,111 +257,151 @@ class Desk:
 
     # ── cards ────────────────────────────────────────────────────────────────
 
-    def buttons(self, reply: str) -> list[dict[str, Any]]:
-        """2–3 concrete core-loop options under every answer. Never a dead end, never a single stuck fallback."""
-        focus_room = self._focus_room(reply)
-        wants_direct_apply = bool(_DIRECT_APPLY.search(self._latest_user))
-        wants_apply = wants_direct_apply or (
-            bool(_APPLY_WORD.search(self._latest_user)) and not bool(_NOT_APPLY_INTENT.search(self._latest_user))
-        )
-        wants_quiz = bool(_QUIZ_INTENT.search(self._latest_user))
-        wants_practise = bool(_PRACTISE_INTENT.search(self._latest_user))
-        wants_search = bool(_SEARCH_INTENT.search(self._latest_user))
-
-        if self.cards:
-            cards = list(self.cards)
-            if (
-                any(c["kind"] == "update_targets" for c in cards)
-                and not any(c["kind"] == "run_search" for c in cards)
-                and len(cards) < MAX_CARDS
-            ):
-                cards.append({"kind": "run_search", "title": "Review & run search"})
-            # Never strand a user who asked to apply directly behind a practise-only card.
-            if wants_direct_apply and focus_room and can_apply_job(focus_room) and not any(
-                c["kind"] == "apply_job" for c in cards
-            ):
-                apply_card = self._apply_card(focus_room)
-                if apply_card:
-                    extra: list[dict[str, Any]] = [apply_card]
-                    if focus_room.get("stage") == "saved" and not focus_room.get("has_tailored_cv"):
-                        tailor = self._card({"kind": "open", "page": "tailor_cv", "job_id": focus_room["job_id"]})
-                        if isinstance(tailor, dict):
-                            extra.append(tailor)
-                    kept = [c for c in cards if c["kind"] != "practise"]
-                    cards = _dedupe_cards(extra + kept)[:MAX_CARDS]
-                    return _mark_primary(cards)
-            # Never miss a skill quiz when the user explicitly asked for one.
-            if wants_quiz and not any("step=2&skill=" in str(c.get("href") or "") for c in cards):
-                quiz_card = self._quiz_card_for(focus_room)
-                if quiz_card:
-                    cards = _dedupe_cards([quiz_card, *cards])[:MAX_CARDS]
-                    return _mark_primary(cards)
-            return cards[:MAX_CARDS]
-
-        # 1. Fresh (unsaved) job named from search_jobs / my_list -> Job-Card options (Save, Tailor, Apply)
-        fresh_job = self._focus_fresh_job(reply)
-        if fresh_job:
-            options: list[dict[str, Any]] = []
-            apply_card = self._apply_card(fresh_job) if can_apply_job(fresh_job) else None
-            tailor = self._card({"kind": "open", "page": "tailor_cv", "job_id": fresh_job["job_id"]})
-            save = self._card({"kind": "save_job", "job_id": fresh_job["job_id"]})
-            if wants_apply and apply_card:
-                options.append(apply_card)
-                if isinstance(tailor, dict):
-                    options.append(tailor)
-                if isinstance(save, dict):
-                    options.append(save)
-            else:
-                if isinstance(save, dict):
-                    options.append(save)
-                if isinstance(tailor, dict):
-                    options.append(tailor)
-                if apply_card:
-                    options.append(apply_card)
-            return _mark_primary(_dedupe_cards(options)[:MAX_CARDS])
-
-        # 2. Pricing / Myro feature question
-        if "about_myro" in self._lookups:
-            options = []
-            for wanted in ({"kind": "open", "page": "packs"}, {"kind": "open", "page": "coins"}):
-                card = self._card(wanted)
-                if isinstance(card, dict):
-                    options.append(card)
-            if focus_room:
-                room_cards = self._room_options(
-                    focus_room, wants_direct_apply=False, wants_quiz=False, wants_practise=False
-                )
-                if room_cards:
-                    options.append(room_cards[0])
-            return _mark_primary(_dedupe_cards(options)[:MAX_CARDS])
-
-        # 3. Explicit search intent with no specific room named
-        if wants_search and not self._named_room(reply):
-            options = [
-                {"kind": "run_search", "title": "Review & run search"},
-                {"kind": "open", "title": "Open Jobs", "href": "/market"},
-            ]
-            if quiz := self._quiz_card_for(focus_room):
-                options.append(quiz)
-            return _mark_primary(_dedupe_cards(options)[:MAX_CARDS])
-
-        # 4. Focused room (named in user turn/reply/recent turns, on screen, or hottest live room)
-        if focus_room:
-            options = self._room_options(
-                focus_room,
-                wants_direct_apply=wants_direct_apply,
-                wants_quiz=wants_quiz,
-                wants_practise=wants_practise,
+    def hear(self) -> str:
+        """Act on what they just said, before anything is written: show the button for it, and
+        return what the model should know. Empty when they gave no news."""
+        stage = self.heard.stage
+        if not stage:
+            return ""
+        meant = self._jobs_meant("")
+        cards = [c for job in meant if (c := self._stage_card(job, stage))]
+        if not meant:
+            return (
+                f"They just said a job is now: {_STAGES[stage]}. It is not one of the jobs they saved in Myro. "
+                "Acknowledge it in one line, then help with that."
             )
-            if options:
-                return _mark_primary(_dedupe_cards(options)[:MAX_CARDS])
+        if not cards:
+            return f"They said {meant[0]['company']} is {_STAGES[stage]}. Myro already has that. Move on to what helps now."
+        self.cards = cards[:MAX_CARDS]
+        which = " and ".join(f"{j['title']} at {j['company']}" for j in meant[:MAX_CARDS])
+        ask = "They have more than one job there: say the buttons ask which one it was. " if len(meant) > 1 else ""
+        after = {
+            "rejected": "One kind line. Never suggest that job again. Point to the next one.",
+            "offer": "Congratulate them in one line. Do not suggest applying or preparing for that job.",
+            "interviewing": "Say what to do first for this interview, from what that job asks for.",
+            "applied": "One good line. Then the first thing to prepare for that job.",
+        }.get(stage, "")
+        return (
+            f"They just said a job is now: {_STAGES[stage]} ({which}"
+            f"{f', interview on {self.heard.on.isoformat()}' if self.heard.on else ''}). "
+            f"The button that records it is showing and speaks for itself: do not mention recording, saving or "
+            f"setting anything. {ask}{after}"
+        )
 
-        # 5. No live rooms yet -> walk the earlier core-loop stages honestly
-        return _mark_primary(_dedupe_cards(self._early_loop_options(wants_quiz=wants_quiz))[:MAX_CARDS])
+    @property
+    def catching_up(self) -> bool:
+        """They asked to catch their CV up, now or a few messages ago, and are still on it."""
+        if self.heard.catch_up:
+            return True
+        moved_on = (
+            self.heard.stage or self.heard.new_search or self._latest_user.rstrip().endswith("?")
+            or _APPLY_WORD.search(self._latest_user) or _SEARCH_INTENT.search(self._latest_user)
+        )
+        return self._catch_up_open and not moved_on
+
+    def buttons(self, reply: str) -> list[dict[str, Any]]:
+        """2–3 core-loop options under every answer, the one that fits what they said first."""
+        # A note, a follow or a second search stands alone: a prep step beside it is noise.
+        alone = any(c["kind"] in ("remember", "follow_company", "manage_track") for c in self.cards)
+        ours = [] if alone else self._options(reply)
+        options = [*self.cards, *ours]
+        # What they asked for in so many words outranks what the model thought of.
+        if _DIRECT_APPLY.search(self._latest_user) and any(c["kind"] == "apply_job" for c in ours):
+            options = [c for c in [*ours, *self.cards] if c["kind"] != "practise"]
+        elif _QUIZ_INTENT.search(self._latest_user):
+            options = sorted(options, key=lambda c: "step=2&skill=" not in str(c.get("href") or ""))
+        if any(c["kind"] == "update_targets" for c in self.cards):
+            options = [*self.cards, _RUN_SEARCH]
+        if self.heard.stage in ("applied", "rejected", "offer"):
+            done = {r["job_id"] for r in self._jobs_meant("")}
+            options = [c for c in options if c["kind"] != "apply_job" or c["job_id"] not in done]
+        return _mark_primary(_dedupe_cards(options)[:MAX_CARDS])
+
+    def _options(self, reply: str) -> list[dict[str, Any]]:
+        latest = self._latest_user
+        meant = self._jobs_meant(reply)
+        job = meant[0] if meant else None
+        wants_direct_apply = bool(_DIRECT_APPLY.search(latest))
+        wants_apply = wants_direct_apply or (
+            bool(_APPLY_WORD.search(latest)) and not _NOT_APPLY_INTENT.search(latest)
+        )
+        wants_quiz = bool(_QUIZ_INTENT.search(latest))
+        wants_practise = bool(_PRACTISE_INTENT.search(latest))
+
+        # 1. News about a job. The button that records it is already first.
+        if self.heard.stage == "rejected":
+            waiting = next((r for r in self._rooms if r not in meant and r.get("stage") == "saved"), None)
+            return [*(self._room_options(waiting)[:1] if waiting else []), _FIND_NEXT, _RUN_SEARCH]
+        if self.heard.stage == "offer":
+            return [{"kind": "open", "title": "Open Collections", "href": "/collections"}]
+        if self.heard.stage == "interviewing":
+            if job and len(meant) == 1:
+                brief = self._page("prep_brief", job)
+                return [{"kind": "practise", "title": "Practise a question", "job_id": job["job_id"]}, *brief]
+            return [{"kind": "practise", "title": "Practise a question"}, _OPEN_JOBS]
+
+        # 2. What to look for.
+        if self.heard.new_search:
+            return [_RUN_SEARCH, _OPEN_JOBS]
+
+        # 3. Their CV itself.
+        if self.catching_up:
+            return [*self._page("cv"), *self._page("stories")]
+        if self.heard.cv and not wants_apply:
+            room = next((r for r in meant if r.get("stage") == "saved"), None)
+            return [*self._page("cv"), *(self._page("tailor_cv", room) if room else []), *self._page("stories")]
+
+        # 4. A new job they were just told about: Job Card options (Save, Tailor, Apply).
+        if fresh := self._focus_fresh_job(reply):
+            save = self._card({"kind": "save_job", "job_id": fresh["job_id"]})
+            moves = [save, *self._page("tailor_cv", fresh), self._apply_card(fresh)]
+            # Apply leads only for a job they named, never for the nearest thing a search found.
+            if wants_apply and (_says(latest, str(fresh.get("company") or "")) or _names(latest.lower(), fresh)):
+                moves = [moves[-1], *moves[:-1]]
+            return [m for m in moves if isinstance(m, dict)]
+
+        # 5. Price, or how Myro works.
+        if "about_myro" in self._lookups:
+            return [*self._page("packs"), *self._page("coins")]
+
+        if _SEARCH_INTENT.search(latest) and not job:
+            return [_RUN_SEARCH, _OPEN_JOBS]
+
+        # 6. A job of theirs. Two at one company that cannot be told apart: one button each.
+        if len(meant) > 1 and wants_apply:
+            return [c for r in meant if (c := self._apply_card(r))]
+        if job:
+            if self.heard.stage == "applied":
+                job = {**job, "stage": "applied"}  # They say so. Applying again is not the next step.
+            return self._room_options(
+                job, wants_direct_apply=wants_direct_apply, wants_quiz=wants_quiz, wants_practise=wants_practise
+            )
+        if wants_apply:  # They named a job Myro does not have for them. Never point at another one.
+            return [_OPEN_JOBS, _RUN_SEARCH]
+
+        # 7. Nothing in particular: the next step on the loop, the same one the model was told.
+        hottest = (
+            self._room_options(
+                self._rooms[0], wants_direct_apply=False, wants_quiz=wants_quiz, wants_practise=wants_practise
+            )
+            if self._rooms
+            else []
+        )
+        if self._them and not (self._them.get("has_cv") and self._them.get("target_roles")):
+            return [*self._early_loop_options(wants_quiz=wants_quiz)[:1], *hottest, *self._early_loop_options(wants_quiz=wants_quiz)[1:]]
+        return hottest or self._early_loop_options(wants_quiz=wants_quiz)
 
     def already_theirs(self, job_ids: list[str]) -> None:
         """Jobs they have saved or applied to: never offered to be saved again."""
         self._already.update(job_ids)
+
+    def offer(self, args: dict[str, Any]) -> dict[str, Any] | None:
+        """Show a card ourselves, under the same rules as one the model asks for."""
+        card = self._card(args)
+        if not isinstance(card, dict):
+            return None
+        self.cards.append(card)
+        return card
 
     def _suggest(self, args: dict[str, Any]) -> str:
         if len(self.cards) >= MAX_CARDS:
@@ -390,12 +453,23 @@ class Desk:
                 return f"Pages: {', '.join(PAGES)}."
             if "{job_id_q}" in href and not job:
                 return "Look the job up first, and use its job_id."
-            fmt = {**(job or {}), "job_id_q": quote(job["job_id"], safe="") if job else ""}
+            fmt = {
+                **(job or {}),
+                "company": self._called(job) if job else "",
+                "job_id_q": quote(job["job_id"], safe="") if job else "",
+            }
             if page == "tailor_cv" and job and job.get("has_tailored_cv"):
-                label = f"Open {job['company']} CV" if job.get("company") else "Open tailored CV"
+                label = f"Open {self._called(job)} CV" if job.get("company") else "Open tailored CV"
             else:
                 label = title.format(**fmt)
             return {"kind": kind, "title": label, "href": href.format(**fmt)}
+        if kind == "set_stage":
+            stage = str(args.get("stage") or "")
+            if stage not in _STAGES:
+                return f"Stages: {', '.join(_STAGES)}."
+            if not job or job["job_id"] not in self._already:
+                return "That is not one of their saved or applied jobs."
+            return self._stage_card(job, stage) or "Myro already has that."
         if kind == "update_targets":
             return self._update_targets_card(args)
         if kind == "manage_track":
@@ -404,10 +478,36 @@ class Desk:
             return self._edit_master_cv_card(args)
         return "No such button."
 
+    def _page(self, page: str, job: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        card = self._card({"kind": "open", "page": page, "job_id": job["job_id"] if job else ""})
+        return [card] if isinstance(card, dict) else []
+
+    def _called(self, job: dict[str, Any]) -> str:
+        """What a button calls a job: its company, and its title too when they have two there."""
+        company = str(job.get("company") or "").strip()
+        same = {r["job_id"] for r in self._rooms if str(r.get("company") or "").strip().lower() == company.lower()}
+        if not company or len(same | {job["job_id"]}) < 2:
+            return company
+        return f"{company}: {re.split(r' [-–|] |[,(_]', str(job.get('title') or ''))[0].strip()[:44]}"
+
+    def _stage_card(self, job: dict[str, Any], stage: str) -> dict[str, Any] | None:
+        """The button that records where a job stands. None when Myro already has it."""
+        on = self.heard.on if stage == "interviewing" else None
+        if job.get("stage") == stage and (on is None or job.get("interview_on") == on.isoformat()):
+            return None
+        if stage == "applied" and job.get("stage") == "interviewing":
+            return None
+        called = self._called(job)
+        title = f"Save interview: {called}, {on:%a} {on.day} {on:%b}" if on else f"Mark {called} {_STAGES[stage]}"
+        return {
+            "kind": "set_stage", "title": title, "job_id": str(job["job_id"]), "stage": stage,
+            "on": on.isoformat() if on else None,
+        }
+
     def _apply_card(self, job: dict[str, Any]) -> dict[str, Any] | None:
         if not can_apply_job(job):
             return None
-        company = str(job.get("company") or "").strip()
+        company = self._called(job)
         venue = job.get("listing_venue")
         url = _safe_http_url(job.get("source_url"))
         if venue == "myro":
@@ -423,7 +523,7 @@ class Desk:
             "title": title,
             "job_id": str(job["job_id"]),
             "job_title": str(job.get("title") or ""),
-            "company": company or None,
+            "company": str(job.get("company") or "").strip() or None,
             "source_url": url,
             "listing_venue": venue if venue in ("career_page", "myro") else None,
             "listing_confidence": job.get("listing_confidence"),
@@ -464,52 +564,52 @@ class Desk:
         user_low = self._latest_user.lower()
         return next((j for j in fresh if _names(user_low, j)), None)
 
-    def _named_room(self, reply: str) -> dict[str, Any] | None:
-        if not self._rooms:
-            return None
-        # Check newest-first: latest user message -> assistant reply -> prior turns (for follow-ups like "No I directly want to apply").
-        texts = [self._latest_user.lower(), reply.lower(), *(t.lower() for t in reversed(self._recent_turns))]
-        by_company: dict[str, list[dict[str, Any]]] = {}
-        for room in self._rooms:
-            comp = str(room.get("company") or "").strip().lower()
-            if comp:
-                by_company.setdefault(comp, []).append(room)
-        for text in texts:
-            if not text:
-                continue
-            for line in text.splitlines():
-                for room in self._rooms:
-                    if _names(line, room):
-                        return room
-            for comp, matches in by_company.items():
-                if comp and re.search(rf"\b{re.escape(comp)}\b", text):
-                    return matches[0]
-        return None
+    def _jobs_meant(self, reply: str) -> list[dict[str, Any]]:
+        """Which of their jobs this is about, best first. More than one only when they have several
+        at one company and nothing said tells them apart; empty when it is about none in particular.
 
-    def _focus_room(self, reply: str) -> dict[str, Any] | None:
-        if named := self._named_room(reply):
-            return named
-        if self._on_screen:
-            on_screen = next((r for r in self._rooms if r["job_id"] == self._on_screen), None)
-            if on_screen:
-                return on_screen
-        return self._rooms[0] if self._rooms else None
+        Their own words decide. The answer's words only break a tie or fill a silence, because on
+        2026-12-24 "the Cloudflare named account role" opened a different Cloudflare job."""
+        on_screen = next((r for r in self._rooms if r["job_id"] == self._on_screen), None)
+        spoken = _closest(self._latest_user, self._rooms)
+        if not spoken and self.heard.this_one and on_screen:
+            return [on_screen]
+        if len(spoken) > 1:
+            if on_screen in spoken:
+                return [on_screen]
+            told = _first_named(reply, spoken)
+            return told if len(told) == 1 else spoken
+        if spoken:
+            return spoken
+        if on_screen:
+            return [on_screen]
+        if self._names_other_company():
+            return []
+        if told := _first_named(reply, self._rooms):
+            return told[:1]
+        for turn in reversed(self._recent_turns):
+            if before := _first_named(turn, self._rooms):
+                return before[:1]
+        return []
+
+    def _names_other_company(self) -> bool:
+        """They named a company looked up this turn that none of their jobs is at."""
+        theirs = {str(r.get("company") or "").lower() for r in self._rooms}
+        said = self._latest_user.lower()
+        return any(name not in theirs and _says(said, name) for name in self._companies)
 
     def _room_options(
         self,
         room: dict[str, Any],
         *,
-        wants_direct_apply: bool,
-        wants_quiz: bool,
-        wants_practise: bool,
+        wants_direct_apply: bool = False,
+        wants_quiz: bool = False,
+        wants_practise: bool = False,
     ) -> list[dict[str, Any]]:
         """Mirror `STAGE_MOVE` + `roomMove` (`prep-actions-model.ts`) as 2–3 actionable options."""
         job_id = str(room["job_id"])
         if room.get("listing_confidence") in _CLOSED_CONFIDENCE:
-            return [
-                {"kind": "open", "title": "Find next job", "href": "/market"},
-                {"kind": "run_search", "title": "Review & run search"},
-            ]
+            return [_FIND_NEXT, _RUN_SEARCH]
 
         tailor = self._card({"kind": "open", "page": "tailor_cv", "job_id": job_id})
         apply_card = self._apply_card(room)
@@ -558,11 +658,7 @@ class Desk:
                 step_cards.append(("brief", brief))
 
         if not step_cards:
-            return [
-                {"kind": "open", "title": "Find next job", "href": "/market"},
-                {"kind": "run_search", "title": "Review & run search"},
-                practise,
-            ]
+            return [_FIND_NEXT, _RUN_SEARCH, practise]
 
         if wants_quiz:
             step_cards.sort(key=lambda item: 0 if item[0] == "quiz" else 1)
@@ -573,7 +669,7 @@ class Desk:
         if len(out) < 2 and isinstance(prep_room, dict):
             out.append(prep_room)
         if len(out) < 2:
-            out.append({"kind": "open", "title": "Find next job", "href": "/market"})
+            out.append(_FIND_NEXT)
         return out
 
     def _early_loop_options(self, *, wants_quiz: bool) -> list[dict[str, Any]]:
@@ -687,6 +783,9 @@ class Desk:
                 payload["bullet_edit"] = entry
         if not payload:
             return "Needs a concrete CV change (summary, skills_line, add_role, role_update, or bullet_edit)."
+        known = {_plain(n) for n in _NUMBER.findall(" ".join(self._evidence))}
+        if made_up := [n for n in _NUMBER.findall(json.dumps(payload, ensure_ascii=False)) if _plain(n) not in known]:
+            return f"They never gave: {', '.join(made_up)}. Leave it out, or ask them for the real figure."
         if isinstance(sc := raw.get("story_context"), dict):
             stitle = str(sc.get("title") or "").strip()
             narrative = str(sc.get("narrative") or "").strip()
@@ -764,7 +863,9 @@ _STEM = 5
 _SENTENCE = re.compile(r"(?<=[.!?])(?=\s)|(?<=\n)")
 _DONE = re.compile(
     r"\bI(?:['’]ve| have|['’]ll| will)?(?: now| just| also)? "
-    r"(?:noted|saved|added|remember(?:ed)?|recorded|updated|followed|applied|set|stored|keep (?:this|that|it) in mind)\b",
+    r"(?:noted|saved|added|remember(?:ed)?|recorded|updated|followed|applied|set|stored|marked|opened|submitted|"
+    r"keep (?:this|that|it) in mind)\b|"
+    r"\b(?:I['’]ll|I will|let me)(?: now| just| also| go ahead and)? (?:open|submit|send|apply|mark|update|save|book|schedule)\b",
     re.IGNORECASE,
 )
 #: "Two things", "step 3", "10 minutes": counting out loud, not a claim about the world.
@@ -1031,12 +1132,36 @@ def _cv_title(payload: dict[str, Any]) -> str:
     if ar := payload.get("add_role"):
         return f"Add {ar['role']} at {ar['company']} to CV"[:90]
     if be := payload.get("bullet_edit"):
-        return f"Update CV bullet for {be['company']}"[:90]
+        return f"{'Update CV line for' if be.get('old_text') else 'Add to CV:'} {be['company']}"[:90]
     if ru := payload.get("role_update"):
         return f"Update {ru['company']} role on CV"[:90]
     if payload.get("skills_line"):
         return "Update CV skills"
     return "Update CV summary"
+
+
+def _says(text: str, company: str) -> bool:
+    return bool(company) and re.search(rf"(?<!\w){re.escape(company.lower())}(?!\w)", text.lower()) is not None
+
+
+def _closest(text: str, jobs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The jobs a piece of writing is about: at a company it names, or with a title it mostly
+    spells out. The most title words shared wins; equals come back together."""
+    said = set(re.findall(r"[a-z0-9]{3,}", text.lower()))
+    scored = []
+    for job in jobs:
+        words = set(re.findall(r"[a-z0-9]{3,}", str(job.get("title") or "").lower()))
+        named = _says(text, str(job.get("company") or ""))
+        shared = len(words & said)
+        if named or (words and len(words) > 1 and shared >= 0.7 * len(words)):
+            scored.append(((named, shared), job))
+    best = max((score for score, _ in scored), default=None)
+    return [job for score, job in scored if score == best]
+
+
+def _first_named(text: str, jobs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The job the first sentence that names one is about."""
+    return next((found for part in _SENTENCE.split(text) if (found := _closest(part, jobs))), [])
 
 
 def _names(line: str, job: dict[str, Any]) -> bool:

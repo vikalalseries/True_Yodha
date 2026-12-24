@@ -128,8 +128,10 @@ class Myro:
             for j in jobs[:12]
         ]
 
-    async def search(self, words: str) -> dict[str, Any]:
-        found = await self._get(f"/jobs/door?q={quote(words[:80])}")
+    async def search(self, words: str, company: str = "") -> dict[str, Any]:
+        """Live jobs by title and city; with `company`, only that company's."""
+        at = f"&company={quote(company[:80])}" if len(company) > 1 else ""
+        found = await self._get(f"/jobs/door?q={quote(words[:80])}{at}")
         return {
             "live_jobs": f"{found['total']}+" if found.get("capped") else found.get("total", 0),
             "counted": "at all companies, Indian and multinational together",
@@ -140,6 +142,7 @@ class Myro:
                     "company": j.get("company"),
                     "city": j.get("location_city"),
                     "first_seen": j.get("first_seen"),
+                    "source_url": j.get("source_url"),
                 }
                 for j in (found.get("jobs") or [])[:12]
             ],
@@ -190,7 +193,9 @@ class Myro:
             if not app or app.get("status") not in _LIVE:
                 continue
             evidence, rehearsal = room.get("evidence") or {}, room.get("rehearsal") or {}
-            badge = app.get("cv_badge") if isinstance(app.get("cv_badge"), dict) else None
+            # This job's own CV. `cv_badge` answers for the company, and claimed a CV was ready
+            # for a second job there that had none (2026-12-24).
+            cv_version = app.get("tailored_version")
             levels = room.get("levels") or []
             raw_steps = room.get("steps")
             steps = (
@@ -204,8 +209,8 @@ class Myro:
                     "title": app.get("title"),
                     "company": app.get("company"),
                     "stage": app["status"],
-                    "has_tailored_cv": bool(badge),
-                    "cv_version": badge.get("version_number") if badge else None,
+                    "has_tailored_cv": cv_version is not None,
+                    "cv_version": cv_version,
                     "source_url": app.get("source_url"),
                     "listing_venue": app.get("listing_venue"),
                     "listing_confidence": app.get("listing_confidence"),
@@ -334,6 +339,13 @@ class Myro:
     async def mark_rehearsed(self, job_id: str, story_id: str) -> None:
         path = f"/preparations/{quote(job_id, safe='')}/rehearsal"
         await self._send("PUT", path, {"story_id": story_id, "rehearsed": True})
+
+    async def set_stage(self, job_id: str, stage: str, on: str | None = None) -> None:
+        """Where one of their jobs now stands, and the day of the interview if they named it."""
+        path = f"/jobs/applications/{quote(job_id, safe='')}"
+        await self._send("PUT", path, {"status": stage, "surface": "mentor"})
+        if on:
+            await self._send("PUT", f"{path}/interview", {"interview_on": on})
 
     async def commit(self, kind: str, title: str, payload: dict[str, Any], summary: str = "") -> str:
         """Apply one confirmed action card through Myro's token-scoped write seam (0 coins)."""

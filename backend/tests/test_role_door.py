@@ -42,8 +42,19 @@ class _Repo:
         self.searched.append((role, any_word))
         return [] if not any_word else self.rows[:limit]
 
+    def search_companies(self, q: str, limit: int = 10) -> list[str]:
+        return [n for n in dict.fromkeys(r["company_name"] for r in self.rows) if q.casefold() in n.casefold()][:limit]
+
+    def live_at_company(self, company: str, words: str = "", *, limit: int = 60) -> list[dict[str, Any]]:
+        theirs = [r for r in self.rows if r["company_name"] == company]
+        asked = words.casefold().split()
+        return [r for r in theirs if not asked or any(w in r["job_title"].casefold() for w in asked)][:limit]
+
     def ids_with_description(self, job_ids: list[str]) -> set[str]:
         return {job_id for job_id in job_ids if job_id not in self.stubs}
+
+    def apply_links(self, job_ids: list[str]) -> dict[str, str]:
+        return {job_id: f"https://careers.example/{job_id}" for job_id in job_ids}
 
     stubs: set[str] = set()
 
@@ -116,6 +127,7 @@ def test_the_door_opens_on_the_programme_the_partner_named(client, monkeypatch) 
     assert body["jobs"][0] == {
         "job_id": "j1", "title": "Analyst j1", "company": "Axis", "location_city": "Mumbai",
         "location_country": "India", "location_mode": "onsite", "first_seen": "2026-12-20",
+        "source_url": "https://careers.example/j1",
     }
     assert [item["slug"] for item in body["roles"]] == [item.slug for item in role_door.ROLES]
 
@@ -184,3 +196,21 @@ def test_the_programme_is_kept_on_the_seat() -> None:
     PartnersRepository(db).set_programme("seat-1", "Financial Analyst")
 
     assert db.tables["partner_users"][0]["programme"] == "Financial Analyst"
+
+
+def test_a_search_result_carries_the_companys_own_page() -> None:
+    found = role_door.search_jobs(_Repo([_job("a", "Zepto")]), "analyst")
+    assert found["jobs"][0]["source_url"] == "https://careers.example/a"
+
+
+def test_naming_a_company_never_answers_with_another_companys_job(client, monkeypatch) -> None:
+    repo = _Repo([_job("j1", "Godrej"), _job("j2", "Morgan Stanley")])
+    _serve(monkeypatch, repo, [])
+
+    def at(company: str, q: str) -> list[str]:
+        found = client.get("/jobs/door", params={"company": company, "q": q}).json()
+        return [job["job_id"] for job in found["jobs"]]
+
+    assert at("morgan stanley", "analyst") == ["j2"]
+    assert at("morgan stanley", "astronaut") == ["j2"]
+    assert at("nobody ltd", "analyst") == []

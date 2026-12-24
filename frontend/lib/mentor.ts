@@ -53,6 +53,15 @@ export type MentorCard =
     }
   | { kind: "run_search"; title: string; primary?: boolean }
   | { kind: "save_job"; title: string; job_id: string; primary?: boolean }
+  | {
+      kind: "set_stage"
+      title: string
+      job_id: string
+      stage: "applied" | "interviewing" | "rejected" | "offer" | "ghosted"
+      /** The day of the interview, when they named one. */
+      on: string | null
+      primary?: boolean
+    }
   | { kind: "follow_company"; title: string; company: string; primary?: boolean }
   | { kind: "remember"; title: string; fact: string; primary?: boolean }
   | { kind: "save_story"; title: string; job_id: string | null; requirement: string; answer?: string; primary?: boolean }

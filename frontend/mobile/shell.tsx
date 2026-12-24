@@ -242,7 +242,7 @@ function MentorTab() {
       className="mm-press"
       aria-expanded={open}
       aria-controls="myro-mentor"
-      aria-label={isDue ? "Mentor — interview question due today" : undefined}
+      aria-label={isDue ? "Mentor, today's question is waiting" : undefined}
       onClick={() => toggle(token, firstNameOf(profile?.full_name))}
       style={{
         flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",

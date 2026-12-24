@@ -133,6 +133,7 @@ def to_application(
     user_skill_keys: set[str] | None = None,
     match_score: int | None = None,
     pending_apply: bool = False,
+    tailored_version: int | None = None,
 ) -> ApplicationResponse:
     job = row.get("jobs") or {}
     # First-class card data. `skills` = the job's skills; `matched`/`missing` split
@@ -167,6 +168,7 @@ def to_application(
         pending_apply=pending_apply,
         interview_on=row.get("interview_on"),
         cv_badge=cv_badge,
+        tailored_version=tailored_version,
         skills=skills,
         matched_skills=matched,
         missing_skills=missing,

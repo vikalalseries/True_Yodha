@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+from datetime import date
+from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -11,8 +13,8 @@ from career_agent.server import create_app
 from tests.world import Script, World, calls, token
 
 
-def ask(world: World, model: Script, said: str, person: str = "asha") -> list[dict]:
-    with TestClient(create_app({}, model=model, transport=world.transport)) as http:
+def ask(world: World, model: Script, said: str, person: str = "asha", today: str = "2026-12-25") -> list[dict]:
+    with patch("career_agent.server._day", lambda: date.fromisoformat(today)), TestClient(create_app({}, model=model, transport=world.transport)) as http:
         got = http.post(
             "/ask", json={"messages": [{"role": "user", "content": said}]},
             headers={"Authorization": f"Bearer {token(person)}"},
@@ -47,8 +49,8 @@ def test_buttons_only_name_jobs_that_were_looked_up():
         ),
         "Start with Deloitte.",
     )
-    assert ask(World(), model, "What next?")[-1]["cards"] == [
-        {"kind": "open", "title": "Open Deloitte prep", "href": "/preparations/J1"}
+    assert ask(World(), model, "What next?")[-1]["cards"][:1] == [
+        {"kind": "open", "title": "Open Deloitte prep", "href": "/preparations/J1", "primary": True}
     ]
 
 
@@ -147,7 +149,7 @@ def test_it_never_says_something_is_done_before_the_tap():
     )
     last = ask(World(), model, "No night shifts please")[-1]
     assert last["reply"] == "Deloitte is still your closest."
-    assert last["cards"] == [{"kind": "remember", "title": "Remember: No night shifts", "fact": "No night shifts"}]
+    assert last["cards"] == [{"kind": "remember", "title": "Remember: No night shifts", "fact": "No night shifts", "primary": True}]
 
 
 def test_it_knows_which_job_is_on_their_screen():
@@ -177,11 +179,11 @@ def test_a_new_job_it_names_offers_job_card_options_and_a_saved_one_offers_room_
         {"kind": "open", "title": "Tailor CV for Axis Bank", "href": "/cv?jobId=J9"},
         {
             "kind": "apply_job",
-            "title": "Find Axis Bank opening",
+            "title": "Apply at Axis Bank",
             "job_id": "J9",
             "job_title": "Product_Manager - Cards",
             "company": "Axis Bank",
-            "source_url": None,
+            "source_url": "https://careers.axisbank.com/J9",
             "listing_venue": None,
             "listing_confidence": None,
         },
@@ -236,7 +238,7 @@ def test_direct_apply_follow_up_overrides_practise_only_model_and_resolves_prior
 
 def test_saved_job_with_tailored_cv_leads_with_apply():
     world = World()
-    world.cv_badges["J2"] = {"version_id": 10, "version_number": 3, "kind": "polished", "polished": True}
+    world.tailored["J2"] = 3
     last = ask(world, Script("Your tailored Adobe CV is ready."), "What next for Adobe?")[-1]
     assert last["cards"][0]["kind"] == "apply_job"
     assert last["cards"][0]["primary"] is True
@@ -297,8 +299,8 @@ def test_explicit_skill_quiz_tool_validates_drillable_skills_and_role_skills():
         "Take the SQL quiz for Business Analyst roles.",
     )
     last = ask(world, model, "Give me a SQL quiz")[-1]
-    assert last["cards"] == [
-        {"kind": "open", "title": "Quiz: SQL L2", "href": "/preparations/role?step=2&skill=SQL"}
+    assert last["cards"][:1] == [
+        {"kind": "open", "title": "Quiz: SQL L2", "href": "/preparations/role?step=2&skill=SQL", "primary": True}
     ]
 
 
@@ -319,30 +321,26 @@ def test_early_core_loop_stages_guide_upload_targets_and_search():
     assert cards[0]["primary"] is True
 
 
-def test_updating_targets_pairs_a_run_search_card_and_writes_nothing_until_tap():
+def test_changing_the_search_becomes_a_button_even_when_the_model_would_only_ask():
     world = World()
     model = Script(
-        calls(
-            (
-                "suggest",
-                {
-                    "kind": "update_targets",
-                    "payload": {"add_roles": ["Supply Chain Manager"], "locations": ["Mumbai"]},
-                },
-            )
-        ),
-        "Tap below to switch your search to Supply Chain Manager in Mumbai.",
+        calls(("set_targets", {"add_roles": ["Sales Manager"], "remove_roles": ["Business Analyst"], "locations": ["Pune"]})),
+        "This moves your search to sales roles in Pune.",
     )
-    last = ask(world, model, "Switch me to Supply Chain Manager in Mumbai")[-1]
+    last = ask(world, model, "I want to look for sales roles in Pune instead")[-1]
     assert world.sent == []
-    assert last["cards"] == [
-        {
-            "kind": "update_targets",
-            "title": "Update search: +Supply Chain Manager · Mumbai",
-            "payload": {"add_roles": ["Supply Chain Manager"], "locations": ["Mumbai"]},
-        },
-        {"kind": "run_search", "title": "Review & run search"},
+    assert [(c["kind"], c["title"]) for c in last["cards"]] == [
+        ("update_targets", "Update search: +Sales Manager · -Business Analyst · Pune"),
+        ("run_search", "Review & run search"),
     ]
+    assert "Do not ask which roles" in model.shown[1][2]["content"]
+
+
+def test_asking_to_change_the_search_without_saying_to_what_gets_a_question():
+    model = Script(calls(("set_targets", {})), "You search for Business Analyst now. Which role, and where?")
+    last = ask(World(), model, "Update my target roles & cities")[-1]
+    assert [c["kind"] for c in last["cards"]] == ["run_search", "open"]
+    assert "ask one question" in model.shown[1][2]["content"]
 
 
 def test_cv_edits_require_reading_the_cv_first():
@@ -359,8 +357,8 @@ def test_cv_edits_require_reading_the_cv_first():
     )
     last = ask(world, model, "Add Python to my CV skills")[-1]
     assert "Read my_cv first" in model.shown[1][-1]["content"]
-    assert last["cards"] == [
-        {"kind": "edit_master_cv", "title": "Update CV skills", "payload": {"skills_line": "SQL, Python"}}
+    assert last["cards"][:1] == [
+        {"kind": "edit_master_cv", "title": "Update CV skills", "payload": {"skills_line": "SQL, Python"}, "primary": True}
     ]
 
 
@@ -379,6 +377,7 @@ def test_track_rename_requires_looking_up_tracks_first():
             "kind": "manage_track",
             "title": "Update search: Mumbai SCM",
             "payload": {"action": "rename", "track_id": 7, "label": "Mumbai SCM"},
+            "primary": True,
         }
     ]
 
@@ -392,26 +391,188 @@ def test_following_lookup_returns_followed_companies():
 
 def test_concierge_setup_note_reaches_model_and_keeps_target_options_open():
     world = World()
-    world.memory_facts = [
-        "[Myro setup 2026-12-24] Myro pre-loaded your updated CV and switched your direction to Strategy & Marketing in Mumbai and Bengaluru."
-    ]
+    world.memory_facts = ["[Myro setup 2026-12-24] Myro pre-loaded your updated CV and set Mumbai and Bengaluru."]
     model = Script(
-        calls(
-            (
-                "suggest",
-                {
-                    "kind": "update_targets",
-                    "title": "Focus on Mumbai only",
-                    "payload": {"locations": ["Mumbai"]},
-                },
-            )
-        ),
-        "Myro loaded your updated CV and set Strategy & Marketing in Mumbai and Bengaluru. Tap below if you want Mumbai only.",
+        calls(("suggest", {"kind": "update_targets", "title": "Focus on Mumbai only", "payload": {"locations": ["Mumbai"]}})),
+        "Myro loaded your updated CV. Tap below if you want Mumbai only.",
     )
-    last = ask(world, model, "What did you set up for me? Switch to Mumbai only.")[-1]
+    last = ask(world, model, "What did you set up for me? I prefer Mumbai.")[-1]
     assert "[Myro setup 2026-12-24]" in model.shown[0][1]["content"]
-    assert last["cards"] == [
-        {"kind": "update_targets", "title": "Focus on Mumbai only", "payload": {"locations": ["Mumbai"]}},
-        {"kind": "run_search", "title": "Review & run search"},
-    ]
+    assert [c["title"] for c in last["cards"]] == ["Focus on Mumbai only", "Review & run search"]
 
+
+# ── what they said decides the button (every sentence here failed live on 2026-12-24) ─────────
+
+
+def two_at_one_company() -> World:
+    world = World()
+    world.stages = {"J1": "saved", "J2": "saved"}
+    world.jobs = {
+        "J1": ("Senior Account Executive, Strategic Pursuits - FSI", "Cloudflare"),
+        "J2": ("Senior Named Account Executive, Bengaluru", "Cloudflare"),
+    }
+    return world
+
+
+def titles(last: dict) -> list[str]:
+    return [c["title"] for c in last["cards"]]
+
+
+def test_the_job_they_named_opens_and_not_another_one_at_the_same_company():
+    world = two_at_one_company()
+    last = ask(world, Script("You can apply now."), "Apply now to the Cloudflare named account role")[-1]
+    first = last["cards"][0]
+    assert (first["kind"], first["job_id"]) == ("apply_job", "J2")
+    assert first["title"] == "Apply at Cloudflare: Senior Named Account Executive"
+
+
+def test_two_jobs_at_one_company_that_cannot_be_told_apart_get_a_button_each():
+    last = ask(two_at_one_company(), Script("Which one?"), "I want to apply to Cloudflare directly")[-1]
+    assert [(c["kind"], c["job_id"]) for c in last["cards"]] == [("apply_job", "J1"), ("apply_job", "J2")]
+
+
+def test_this_job_is_the_one_on_their_screen_even_after_talking_about_another():
+    world = World()
+    messages = [
+        {"role": "user", "content": "How far am I for Deloitte?"},
+        {"role": "assistant", "content": "Deloitte is close."},
+        {"role": "user", "content": "what about this job?"},
+    ]
+    last = ask_messages(world, Script("Tailor it first."), messages, job_id="J2")[-1]
+    assert last["cards"][0]["href"] == "/cv?jobId=J2"
+
+
+def test_a_second_job_at_a_company_is_not_called_ready_because_the_first_one_is():
+    world = two_at_one_company()
+    world.tailored["J1"] = 13
+    model = Script("Tailor it first.")
+    last = ask(world, model, "What next for the Cloudflare named account role?")[-1]
+    assert last["cards"][0]["title"].startswith("Tailor CV for Cloudflare: Senior Named")
+
+
+def test_a_rejection_is_recorded_and_never_answered_with_apply():
+    world = World()
+    model = Script("Sorry. On to the next one.")
+    last = ask(world, model, "I got rejected by Adobe")[-1]
+    assert titles(last) == ["Mark Adobe rejected", "Find next job", "Review & run search"]
+    assert last["cards"][0]["job_id"] == "J2"
+    assert "Never suggest that job again" in model.shown[0][2]["content"]
+    assert world.sent == []
+
+
+def test_an_interview_is_saved_with_its_day_and_leads_to_practice():
+    model = Script("Start with the dashboards story.")
+    last = ask(World(), model, "I have an interview with Deloitte tomorrow, help", today="2026-12-25")[-1]
+    first, second = last["cards"][:2]
+    assert (first["kind"], first["stage"], first["on"]) == ("set_stage", "interviewing", "2026-12-26")
+    assert first["title"] == "Save interview: Deloitte, Sat 26 Dec"
+    assert second == {"kind": "practise", "title": "Practise a question", "job_id": "J1"}
+
+
+def test_an_interview_at_one_of_two_jobs_there_asks_which():
+    last = ask(two_at_one_company(), Script("Which role is it for?"), "I have an interview with Cloudflare tomorrow")[-1]
+    assert [c["job_id"] for c in last["cards"][:2]] == ["J1", "J2"]
+    assert all(c["kind"] == "set_stage" for c in last["cards"][:2])
+
+
+def test_a_question_about_the_cv_opens_the_cv():
+    last = ask(World(), Script(calls(("my_cv", {})), "Add your job titles."), "What should I fix on my CV?")[-1]
+    assert last["cards"][0]["href"] == "/cv"
+
+
+def test_a_job_myro_does_not_have_never_points_at_another_company():
+    last = ask(World(), Script("I could not find it."), "I want to apply directly to the Morgan Stanley job")[-1]
+    assert titles(last) == ["Open Jobs", "Review & run search"]
+
+
+def test_a_job_found_by_asking_applies_on_the_companys_own_page():
+    model = Script(calls(("search_jobs", {"words": "pm"})), "Product Manager Cards at Axis Bank is open.")
+    apply = next(c for c in ask(World(), model, "Any pm jobs?")[-1]["cards"] if c["kind"] == "apply_job")
+    assert (apply["title"], apply["source_url"]) == ("Apply at Axis Bank", "https://careers.axisbank.com/J9")
+
+
+def test_with_no_target_role_the_words_and_the_button_agree():
+    world = World()
+    world.targets = []
+    last = ask(world, Script("Set your target roles first."), "What should I do next?")[-1]
+    assert last["cards"][0]["title"] == "Set target roles"
+
+
+def test_it_does_not_promise_to_open_a_page_for_them():
+    model = Script("Adobe is open. I'll open the application page for you.", "Adobe is open. I'll open it for you.")
+    assert ask(World(), model, "Apply to Adobe")[-1]["reply"] == "Adobe is open."
+
+
+CATCH_UP = [
+    {"role": "user", "content": "Catch up my CV"},
+    {"role": "assistant", "content": "What did you ship at Infosys this year?"},
+]
+
+
+def test_catching_up_the_cv_starts_with_one_question():
+    model = Script(calls(("add_to_cv", {})), "What did you ship at Infosys this year?")
+    last = ask(World(), model, "Catch up my CV")[-1]
+    assert "exactly ONE short question" in model.shown[1][2]["content"]
+    assert last["cards"][0]["href"] == "/cv"
+
+
+def test_an_answer_in_the_catch_up_becomes_a_line_they_can_add_with_one_press():
+    line = {"company": "infosys", "role": "analyst", "line": "Rebuilt the claims report", "story": "I rebuilt the claims report"}
+    model = Script(calls(("add_to_cv", line)), "Rebuilt the claims report. How many people used it?")
+    world = World()
+    world.experience = [{"company": "Infosys", "role": "Analyst", "dates": "2024 - Present", "bullets": []}]
+    last = ask_messages(world, model, [*CATCH_UP, {"role": "user", "content": "rebuilt the claims report"}])[-1]
+    first = last["cards"][0]
+    assert (first["kind"], first["title"]) == ("edit_master_cv", "Add to CV: Infosys")
+    assert first["payload"]["bullet_edit"] == {"company": "Infosys", "role": "Analyst", "new_text": "Rebuilt the claims report"}
+    assert world.sent == []
+
+
+def test_a_role_the_cv_does_not_have_is_asked_about_before_anything_is_added():
+    line = {"company": "Razorpay", "role": "Manager", "line": "Led onboarding"}
+    model = Script(calls(("add_to_cv", line)), "When did you start at Razorpay?")
+    last = ask_messages(World(), model, [*CATCH_UP, {"role": "user", "content": "I led onboarding at Razorpay as manager"}])[-1]
+    assert "ask only for what is missing" in model.shown[1][2]["content"]
+    assert all(c["kind"] != "edit_master_cv" for c in last["cards"])
+
+
+def test_a_question_about_something_else_leaves_the_catch_up():
+    model = Script("Deloitte is close.")
+    ask_messages(World(), model, [*CATCH_UP, {"role": "user", "content": "How far am I for Deloitte?"}])
+    assert len(model.shown) == 1
+
+
+def test_after_i_applied_the_next_step_is_preparing_not_applying():
+    last = ask(World(), Script("Good. Now the dashboards story."), "I applied to Adobe yesterday")[-1]
+    assert last["cards"][0]["title"] == "Mark Adobe applied"
+    assert all(c["kind"] != "apply_job" and "/cv?jobId" not in str(c.get("href")) for c in last["cards"])
+
+
+def test_a_cv_line_may_not_hold_a_number_they_never_gave():
+    edit = {"kind": "edit_master_cv", "payload": {"bullet_edit": {"company": "Infosys", "role": "Analyst", "new_text": "Cut claims time by 40%"}}}
+    model = Script(calls(("my_cv", {})), calls(("suggest", edit)), "What was the real figure?")
+    last = ask(World(), model, "Add that I cut claims time to my CV")[-1]
+    assert "They never gave: 40" in model.shown[2][-1]["content"]
+    assert all(c["kind"] != "edit_master_cv" for c in last["cards"])
+
+
+def test_naming_a_company_searches_that_company_only():
+    world = World()
+    model = Script(calls(("search_jobs", {"words": "product Mumbai", "company": "Axis Bank"})), "Product Manager Cards at Axis Bank.")
+    last = ask(world, model, "I want to apply directly to the Axis Bank product job in Mumbai")[-1]
+    assert "q=product%20Mumbai&company=Axis%20Bank" in world.queries
+    assert (last["cards"][0]["kind"], last["cards"][0]["job_id"]) == ("apply_job", "J9")
+
+
+def test_apply_never_leads_for_a_job_they_did_not_name():
+    model = Script(calls(("search_jobs", {"words": "product Mumbai"})), "Product Manager Cards at Axis Bank is open.")
+    last = ask(World(), model, "I want to apply directly to the Morgan Stanley product job")[-1]
+    assert last["cards"][0]["kind"] == "save_job"
+
+
+def test_after_a_rejection_the_next_job_they_saved_comes_first():
+    world = two_at_one_company()
+    world.jobs["J3"] = ("Growth Lead", "Mindtickle")
+    world.stages["J3"] = "saved"
+    last = ask(world, Script("Sorry. Cloudflare is still open."), "I got rejected by Mindtickle")[-1]
+    assert titles(last) == ["Mark Mindtickle rejected", "Tailor CV for Cloudflare: Senior Account Executive", "Find next job"]

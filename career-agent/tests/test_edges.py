@@ -157,3 +157,16 @@ def test_a_dropped_connection_is_asked_again_for_a_read_and_never_for_a_change()
         world.dropped = 1
         assert http.post("/tap", json={"kind": "save_job", "job_id": "J9"}, headers=me).status_code == 503
     assert world.sent == []
+
+
+def test_recording_an_interview_moves_the_job_and_saves_the_day():
+    world = World()
+    with TestClient(create_app({}, model=Script(), transport=world.transport)) as http:
+        me = {"Authorization": f"Bearer {token('asha')}"}
+        card = {"kind": "set_stage", "job_id": "J1", "stage": "interviewing", "on": "2026-12-26"}
+        assert http.post("/tap", json=card, headers=me).json() == {"done": "Recorded"}
+        assert http.post("/tap", json={**card, "stage": "hired"}, headers=me).status_code == 422
+    assert world.sent == [
+        ("PUT", "/jobs/applications/J1", {"status": "interviewing", "surface": "mentor"}),
+        ("PUT", "/jobs/applications/J1/interview", {"interview_on": "2026-12-26"}),
+    ]

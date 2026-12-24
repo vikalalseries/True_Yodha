@@ -98,16 +98,19 @@ class Coach:
         }
 
     def due(self, person: str, day: date) -> dict[str, Any]:
-        """Zero-LLM, zero-Myro check: is a previously practised question due today?"""
+        """Is a question waiting today? No model, no read of Myro: this runs on every page.
+
+        True until today's is answered, for someone who has never practised too. It used to wait
+        for a first practice, so on 2026-12-24 the reminder could reach nobody at all.
+        """
         past = self._journal.attempts(person)
         done_today = sum(a.day == day for a in past)
         latest = _latest(past)
         due_now = [a for a in latest.values() if a.due <= day]
         next_due = min((a.due for a in latest.values()), default=None)
-        is_due = done_today == 0 and bool(due_now)
         return {
-            "due": is_due,
-            "due_count": len(due_now) if is_due else 0,
+            "due": done_today == 0,
+            "due_count": 0 if done_today else len(due_now),
             "done_today": done_today,
             "next_due": next_due.isoformat() if next_due else None,
         }

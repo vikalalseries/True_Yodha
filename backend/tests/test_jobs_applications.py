@@ -97,6 +97,13 @@ class _FakeCVRepository:
         self._latest = latest or {}
         self.batch_calls: list[list[str]] = []
 
+    def latest_for_jobs(self, user_id: str, job_ids: list[str] | None = None) -> dict[str, dict[str, Any]]:
+        assert user_id == "user-123"
+        return self.own_cvs
+
+    #: CVs written for one job each, by job id.
+    own_cvs: dict[str, dict[str, Any]] = {}
+
     def latest_for_thread_batch(
         self, user_id: str, company_names: list[str]
     ) -> dict[str, dict[str, Any]]:

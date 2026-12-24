@@ -4253,6 +4253,8 @@ export interface RoleDoorJob {
   location_mode: string | null
   /** ISO day the listing was first seen. */
   first_seen: string | null
+  /** The company's own page for this opening. */
+  source_url: string | null
 }
 
 export interface RoleDoorResponse {

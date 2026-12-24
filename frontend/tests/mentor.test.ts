@@ -102,7 +102,7 @@ test("confirmed Mentor cards invalidate every surface whose state moved", () => 
   assert.ok(memKeys.includes("preflight:order"))
 })
 
-test("Mentor persists conversation across reloads in sessionStorage and opens instantaneously without blocking", () => {
+test("Mentor keeps the conversation across reloads and opens with today's question on its way", () => {
   const bag = new Map<string, string>()
   const fakeWindow = {
     location: { pathname: "/market", search: "" },
@@ -115,20 +115,21 @@ test("Mentor persists conversation across reloads in sessionStorage and opens in
   ;(globalThis as { window?: unknown }).window = fakeWindow
   try {
     const entries: MentorEntry[] = [
-      { id: 1, kind: "said", who: "mentor", text: "Hi Namitha.", retry: () => {} },
+      { id: 1, kind: "said", who: "mentor", text: "Hi Namitha." },
       { id: 2, kind: "said", who: "me", text: "Switch me to Strategy & Marketing" },
+      { id: 3, kind: "said", who: "mentor", text: "That did not go through.", failed: true, retry: () => {} },
     ]
     savePersistedEntries("user-namitha", entries)
     const restored = loadPersistedEntries("user-namitha")
-    assert.equal(restored.length, 2)
+    assert.equal(restored.length, 2, "a failure without its Try again is a dead end, so it is not kept")
     assert.equal(restored[1]?.kind === "said" ? restored[1].text : "", "Switch me to Strategy & Marketing")
-    assert.equal("retry" in (restored[0] ?? {}), false)
 
-    // Opening on /market (no jobId in view) must never auto-lock the composer with a quiz fetch.
+    // The question comes on its own, and the box is never locked while it does.
     const fakeToken = `hdr.${Buffer.from(JSON.stringify({ sub: "user-fresh-toggle" })).toString("base64url")}.sig`
     useMentorStore.setState({ open: false, entries: [], doing: null, answering: null, draft: "" })
     useMentorStore.getState().toggle(fakeToken, "Namitha")
     assert.equal(useMentorStore.getState().open, true)
+    assert.equal(useMentorStore.getState().finding, true)
     assert.equal(useMentorStore.getState().doing, null)
     assert.equal(useMentorStore.getState().entries.length, 1)
   } finally {

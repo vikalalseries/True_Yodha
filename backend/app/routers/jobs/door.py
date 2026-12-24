@@ -33,6 +33,8 @@ class DoorJob(BaseModel):
     location_country: str | None = None
     location_mode: str | None = None
     first_seen: str | None = None
+    #: The company's own page for this opening. Myro Mentor's Apply button.
+    source_url: str | None = None
 
 
 class DoorResponse(BaseModel):
@@ -53,19 +55,26 @@ class DoorResponse(BaseModel):
 def role_door_jobs(
     role: Annotated[str | None, Query(max_length=60)] = None,
     q: Annotated[str | None, Query(min_length=2, max_length=80)] = None,
+    company: Annotated[str | None, Query(min_length=2, max_length=80)] = None,
     principal: Principal = Depends(get_principal),
     repo: JobsRepository = Depends(get_public_jobs_repository),
 ) -> DoorResponse:
     picked = role_door.role(role)
     from_programme = False
     query = " ".join((q or "").split())
-    if picked is None and not query:
+    at_company = " ".join((company or "").split())
+    if at_company:
+        picked = None
+    elif picked is None and not query:
         picked = role_door.role_for_programme(
             PartnersRepository(get_supabase_admin()).programme_for_user(principal.id)
         )
         from_programme = picked is not None
         picked = picked or role_door.ROLES[0]
-    result = role_door.open_jobs(repo, picked) if picked else role_door.search_jobs(repo, query)
+    if at_company:
+        result = role_door.company_jobs(repo, at_company, query)
+    else:
+        result = role_door.open_jobs(repo, picked) if picked else role_door.search_jobs(repo, query)
     return DoorResponse(
         roles=[DoorRoleItem(slug=item.slug, label=item.label) for item in role_door.ROLES],
         role=picked.slug if picked else None,

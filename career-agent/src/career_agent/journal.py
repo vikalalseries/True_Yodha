@@ -90,8 +90,9 @@ class Journal:
         practised, returned = self._read(f"select count(*), coalesce(sum(days > 1), 0) from ({days})", since)[0]
         answers = self._read("select count(*) from attempts where day >= ?", since)[0][0]
         offers = self._read("select count(*) from offers where day >= ?", since)[0][0]
+        used = self._read("select count(distinct person) from uses where day >= ?", since)[0][0]
         return {
-            "days": 30, "people_practised": practised, "people_returned": returned,
+            "days": 30, "people_used": used, "people_practised": practised, "people_returned": returned,
             "answers": answers, "offers_shown": offers,
         }
 

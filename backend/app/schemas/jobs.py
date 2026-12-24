@@ -491,6 +491,8 @@ class ApplicationResponse(BaseModel):
     is_first_offer: bool = False                    # Q6 — set true on the first-ever offer per user (transient)
     interview_on: date | None = None
     cv_badge: CVBadge | None = None                 # CV3/CV4 — Company CV Thread head for this row's company
+    #: Version of the CV tailored for THIS job, or None. `cv_badge` answers for the company.
+    tailored_version: int | None = None
     # First-class card data: a tracked job (incl. extension-added) renders the
     # SAME FeedCard as a Myro match. These project the joined `jobs` row + the
     # CV-vs-job skill split so the dashboard card shows chips/location/meta

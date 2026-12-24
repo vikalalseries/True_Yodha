@@ -1631,6 +1631,25 @@ class JobsRepository:
             _hydrate_location_fields(row)
         return sorted(rows, key=lambda row: int(row.get("first_seen") or 0), reverse=True)
 
+    def live_at_company(self, company: str, words: str = "", *, limit: int = 60) -> list[dict[str, Any]]:
+        """One company's live jobs, the ones matching more of `words` first (`search_company_jobs`).
+
+        `company` is a name as `search_companies` returns it. `live_job_search`
+        cannot answer this: it reads titles, so a company's name is a title word
+        there and brings back other companies. No match for the words is an empty
+        list, never the company's other jobs: the caller says which it is showing.
+        """
+        name = (company or "").strip()
+        if not name:
+            return []
+        terms = [term for term in _global_search_terms(words or "") if term not in name.casefold()]
+        rows = self._admin_db.rpc(
+            "search_company_jobs", {"p_company": name, "p_terms": terms or None, "p_limit": limit}
+        ).execute().data or []
+        for row in rows:
+            _hydrate_location_fields(row)
+        return rows
+
     def ids_with_description(self, job_ids: list[str]) -> set[str]:
         """Which of these listings carry a description (`job_search_index.has_jd`,
         the `listing_description` rule). By id, so it reads only what is asked."""
@@ -1644,6 +1663,15 @@ class JobsRepository:
             .execute()
         ).data or []
         return {str(row["job_id"]) for row in rows}
+
+    def apply_links(self, job_ids: list[str]) -> dict[str, str]:
+        """The company's own page for each of these listings that has one."""
+        if not job_ids:
+            return {}
+        rows = (
+            self._admin_db.table("jobs").select("job_id, apply_url").in_("job_id", job_ids).execute()
+        ).data or []
+        return {str(row["job_id"]): row["apply_url"] for row in rows if str(row.get("apply_url") or "").startswith("http")}
 
     def public_job_query(
         self,

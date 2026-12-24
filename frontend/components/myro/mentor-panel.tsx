@@ -10,6 +10,7 @@
 import * as React from "react"
 import { createPortal } from "react-dom"
 import Link from "next/link"
+import { usePathname, useRouter } from "next/navigation"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { ExternalLink, X } from "lucide-react"
 
@@ -33,8 +34,8 @@ const DUE_STALE_MS = 10 * 60 * 1000
 const STARTERS = [
   "What should I do next?",
   "Which job am I closest to?",
+  "Catch up my CV",
   "Update my target roles & cities",
-  "What should I fix on my CV?",
 ]
 const MARKS: [MentorMark, string][] = [
   ["answers_it", "Answers it"],
@@ -75,7 +76,7 @@ export function MentorButton({ token, firstName }: { token: string | null; first
       className="mentor-trigger"
       aria-expanded={open}
       aria-controls={PANEL_ID}
-      aria-label={isDue ? "Myro Mentor — interview question due today" : undefined}
+      aria-label={isDue ? "Myro Mentor, today's question is waiting" : undefined}
       onClick={() => toggle(token, firstName)}
     >
       <MyroMark size={15} aria-hidden />
@@ -93,8 +94,7 @@ export function MentorPanel({ token }: { token: string | null }) {
 }
 
 function Panel({ token }: { token: string }) {
-  const { entries, doing, answering, draft, setDraft, close, send, pickUp, nextQuestion } = useMentorStore()
-  const due = useMentorDue(token)
+  const { entries, doing, finding, answering, draft, setDraft, close, send, pickUp, nextQuestion } = useMentorStore()
   const thread = React.useRef<HTMLDivElement>(null)
   const box = React.useRef<HTMLTextAreaElement>(null)
 
@@ -117,7 +117,7 @@ function Panel({ token }: { token: string }) {
   }, [close])
 
   const fresh = !entries.some((e) => (e.kind === "said" && e.who === "me") || e.kind === "review")
-  const isDue = Boolean(due?.due)
+  const asked = finding || entries.some((e) => e.kind === "question")
 
   return (
     <aside id={PANEL_ID} className="mentor" role="dialog" aria-label="Myro Mentor">
@@ -134,25 +134,20 @@ function Panel({ token }: { token: string }) {
 
       <div className="mentor-thread" ref={thread} aria-live="polite">
         {entries.map((entry) => <Entry key={entry.id} entry={entry} token={token} />)}
-        {doing ? (
+        {doing || finding ? (
           <p className="mentor-doing">
             <span aria-hidden><i /><i /><i /></span>
-            {doing}
+            {doing ?? "Finding today's question"}
           </p>
         ) : null}
       </div>
 
       {fresh && !answering ? (
         <div className="mentor-starters">
-          {isDue ? (
-            <Button variant="outline" size="sm" disabled={doing !== null} onClick={() => void nextQuestion(token, false)}>
-              Practise due question
-            </Button>
-          ) : null}
           {STARTERS.map((q) => (
             <Button key={q} variant="neutral" size="sm" disabled={doing !== null} onClick={() => void send(token, q)}>{q}</Button>
           ))}
-          {!isDue ? (
+          {!asked ? (
             <Button variant="neutral" size="sm" disabled={doing !== null} onClick={() => void nextQuestion(token, false)}>
               Practise a question
             </Button>
@@ -325,6 +320,8 @@ function ApplyJobCard({
 function Card({ card, token, hasPrimary }: { card: MentorCard; token: string; hasPrimary: boolean }) {
   const nextQuestion = useMentorStore((s) => s.nextQuestion)
   const close = useMentorStore((s) => s.close)
+  const router = useRouter()
+  const pathname = usePathname()
   const tap = useMutation({ mutationFn: () => mentor.tap(token, card), onSuccess: () => refresh(card.kind) })
   const variant: "solid" | "neutral" = card.primary || (card.kind === "run_search" && !hasPrimary) ? "solid" : "neutral"
 
@@ -346,6 +343,8 @@ function Card({ card, token, hasPrimary }: { card: MentorCard; token: string; ha
         onClick={() => {
           close()
           openRefreshGate("review")
+          // The search lives on Jobs. From any other page this button did nothing.
+          if (!pathname.startsWith("/market")) router.push("/market")
         }}
       >
         {card.title}

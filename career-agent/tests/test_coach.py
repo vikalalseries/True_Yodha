@@ -235,12 +235,12 @@ async def test_marks_without_a_fix_still_get_one():
     assert got["fix"] == "Say what you did yourself, not what the team did."
 
 
-async def test_due_reports_false_until_the_day_a_practised_question_returns_and_clears_after_answering():
+async def test_a_question_waits_every_day_until_it_is_answered():
     asha = Person(World())
     coach = Coach(asha.journal, asha.model)
 
-    # Never practised: no phantom due reminder.
-    assert coach.due(asha.name, DAY) == {"due": False, "due_count": 0, "done_today": 0, "next_due": None}
+    # Never practised: the first question is waiting too.
+    assert coach.due(asha.name, DAY) == {"due": True, "due_count": 0, "done_today": 0, "next_due": None}
 
     # Practise one weak question on DAY -> due DAY + 1.
     q1 = (await asha.today(DAY))["question"]["id"]
