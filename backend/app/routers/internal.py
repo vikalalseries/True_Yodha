@@ -73,7 +73,7 @@ def listings_check(
         )
     from app.services import listing_rounds
 
-    background_tasks.add_task(listing_rounds.run_round)
+    background_tasks.add_task(listing_rounds.run_round_safely)
     return {"accepted": True}
 
 

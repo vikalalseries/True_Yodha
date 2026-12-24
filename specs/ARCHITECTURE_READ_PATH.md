@@ -3628,3 +3628,75 @@ were measured and fixed:
   user's `/home/bootstrap` load. Now short-circuits immediately when `rows` is
   empty and fans out all 4 enrichment reads via `run_concurrently` when
   non-empty. Held by `test_jobs_applications.py`.
+
+## 53. Production Notice sweep — active 500s, `company_skill_demand` timeout, and over-budget reads (2026-12-24)
+
+A live audit of `public.notices`, `snapshot_refresh_state`, and Railway
+`route.latency` / error logs on 2026-12-24 surfaced five active reliability
+issues that were blocking `R1` closure:
+
+- **`GET /human-checks` & `GET /human-checks/{id}/file` (`42501 permission denied`, 7× today).**
+  Commit `2bf7e8a8` moved both endpoints onto the caller's token client
+  (`get_user_db`, DECISIONS OQ2), while `SupabaseHumanCheckStore.for_user` and
+  `by_id` still ran `.select("*")`. `public.human_checks` intentionally grants
+  column-level `SELECT` to `authenticated` (withholding `contact_whatsapp` and
+  `draft`). Additive migration `20261224230000_human_checks_user_read_columns.sql`
+  adds stored generated booleans `has_contact` and `has_delivered_file` and
+  grants `SELECT (call_closed_at, has_contact, has_delivered_file, delivered_file_path)`
+  to `authenticated` (keeping `contact_whatsapp` and `draft` revoked, verified
+  as `authenticated` in a rolled-back transaction). `for_user()` now selects
+  `USER_READ_COLUMNS` explicitly and `download_my_delivered_cv` calls
+  `user_file_by_id()`. Held by `test_notice_close_human_checks_read.py`
+  (`NOTICE_CAUSE_KEY = "unhandled_500:APIError:app/services/human_check.py:for_user"`).
+- **`POST /internal/listings/check` post-response `RuntimeError` (2× today).**
+  `listing_rounds.run_round` ran directly inside Starlette `BackgroundTasks`
+  after `202 Accepted`; when `claim_listings_to_check` hit `57014` under
+  contention, Starlette raised `RuntimeError: Caught handled exception, but
+  response already started` through `AuthRateLimitMiddleware.__call__`.
+  `internal.py` now schedules `listing_rounds.run_round_safely`, logging
+  `metric listing_rounds.failed` cleanly so the next 10-minute tick retries.
+  Held by `test_notice_close_listings_check_bg.py`
+  (`NOTICE_CAUSE_KEY = "unhandled_500:RuntimeError:app/security/auth_rate_limit.py:__call__"`).
+- **`company_skill_demand` 3-day timeout (`>120s → 14s`) + `dead_man:unknown`.**
+  `refresh_company_skill_demand()` hit pg_cron's 2-minute `statement_timeout`
+  for two consecutive days (`last_success_at = 2026-12-21`,
+  `consecutive_failures = 2`). Live `EXPLAIN (ANALYZE, BUFFERS)` measured a
+  17,642 ms Seq Scan on `public.jobs` (26,803 buffers) and a 20,049 ms
+  aggregation with 33-batch temp disk spill. Additive migration
+  `20261224231000_company_skill_demand_fast.sql` adds partial covering index
+  `idx_jobs_live_jobid_company` (built `CONCURRENTLY`), replaces redundant
+  `COUNT(DISTINCT j.job_id)` with `COUNT(*)` (`job_skills` is `UNIQUE (job_id,
+  skill_id)`), indexes temp tables `_company_demand` and `_company_latest_run`,
+  and sets `work_mem = '32MB'` locally. Measured live: `jobs` scan **17,642 ms
+  → 627 ms (28×)**, aggregation **20,049 ms → 2,331 ms (8.6×)**, full
+  `run_snapshot_sql_refresh('company_skill_demand')` **succeeded in 14s**
+  (`live = 82,278`, `dormant = 1,380`, `consecutive_failures = 0`). Also added
+  `"company_skill_demand"` to `probe.SNAPSHOT_TASKS` and made
+  `test_snapshot_health.py` match `ADD CONSTRAINT snapshot_refresh_state_task_check`
+  case-insensitively so `company_skill_demand` can never again emit
+  `dead_man:unknown`.
+- **`skill_floor.py:write_skill_floors` DB statement timeouts (6× today).**
+  Under 2-replica drain contention during `#82 R3`'s 13,224-job re-floor wave,
+  25 jobs/statement crossed the 8s timeout inside `trg_refresh_job_role_family_*`.
+  `_JOBS_PER_WRITE` is now `10`, held by `test_notice_close_skill_floor_write_timeout.py`
+  (`NOTICE_CAUSE_KEY = "capacity_503:db.statement_timeout:app/services/skill_floor.py:write_skill_floors"`).
+- **`slow_200:reads_over_budget` (`GET /jobs/feed` 17–18 reads, `GET /notifications` 17 reads) & `/health` event-loop blocking.**
+  - `GET /jobs/feed` (`published_list.assemble` + `JobsRepository.get_list_columns`
+    + `discover_deterministic_feed`): switched from `targeting.for_ranking` to
+    `targeting.for_currency` (eliminating `get_user_cv_markdown`), folded
+    `deal_breakers`, `passed_on_directions`, `target_career_band`, and
+    `explored_career_bands` into `get_list_columns`'s single PK read, stopped
+    re-reading `get_followed_company_names` up to 3× per request, and forwarded
+    already-loaded `user_skills` into `discover_deterministic_feed` (cutting 4–5
+    redundant round trips).
+  - `GET /notifications` (`SupabaseBellStore` + `bell.read`): memoized the three
+    per-user activity tables (`job_applications`, `cv_versions`,
+    `job_apply_intents`) per request so `acted_job_ids`, `applied_job_ids`,
+    `tailored`, and `pending_clicks` share one read per table instead of 6–9
+    reads, skipped re-fetching `jobs` for rooms that already carry titles, and
+    fanned out `bell.read` in a 3-section `run_concurrently` wave. Held by
+    `test_notice_close_reads_over_budget.py`
+    (`NOTICE_CAUSE_KEY = "slow_200:reads_over_budget"`).
+  - `GET /health` (`main.py`): switched from `async def` (which ran 4 serial
+    synchronous Supabase probes directly on the uvicorn event loop, reaching
+    5.4s p95) to sync `def` running a 3-section `run_concurrently` wave.

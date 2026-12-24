@@ -167,7 +167,7 @@ def test_a_floor_write_sends_whole_jobs_a_few_at_a_time() -> None:
     written = skill_floor.write_skill_floors(db, floors)
 
     statements = [{row["job_id"] for row in write["payload"]} for write in db.writes]
-    assert [len(jobs) for jobs in statements] == [25, 25, 10]
+    assert [len(jobs) for jobs in statements] == [10, 10, 10, 10, 10, 10]
     assert set().union(*statements) == set(floors)
     assert sum(len(jobs) for jobs in statements) == len(floors), "a job was split"
     assert all(count == 2 for count in written.values())
@@ -216,9 +216,9 @@ def test_a_batch_costs_the_same_round_trips_for_one_job_or_a_hundred() -> None:
 
     assert result == {"jobs_seen": 100, "jobs_written": 100, "jobs_empty": 0, "jobs_no_industry": 100}
     assert db.table_calls.count("skills") == 1, "one resolve for the whole batch"
-    # Four upserts of 25 jobs: a fixed count per batch, sized to the statement
+    # Ten upserts of 10 jobs: a fixed count per batch, sized to the statement
     # timeout (test_a_floor_write_sends_whole_jobs_a_few_at_a_time).
-    assert len(db.writes) == 4, "a fixed number of upserts per batch"
+    assert len(db.writes) == 10, "a fixed number of upserts per batch"
     assert {row["job_id"] for write in db.writes for row in write["payload"]} == {job["job_id"] for job in jobs}
 
 

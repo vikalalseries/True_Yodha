@@ -3058,6 +3058,8 @@ class JobsRepository:
         exclude: RoleSet,
         include_non_followed: bool = True,
         limit: int = 18,
+        user_skills: set[str] | None = None,
+        followed_names_loaded: bool = False,
     ) -> list[dict[str, Any]]:
         """$0-LLM deterministic /market discovery rows across:
         (1) Followed Companies -> (2) Deterministic Pile -> (3) 1-per-company Verified MNCs.
@@ -3072,12 +3074,13 @@ class JobsRepository:
             return []
 
         base_excluded = exclude.job_ids
-        followed_names = sorted(
-            {
-                *(getattr(the_pile, "companies", None) or ()),
-                *(self.get_followed_company_names(user_id) if not getattr(the_pile, "companies", None) else ()),
-            }
+        pile_companies = getattr(the_pile, "companies", None) or ()
+        extra_followed = (
+            ()
+            if (pile_companies or followed_names_loaded)
+            else self.get_followed_company_names(user_id)
         )
+        followed_names = sorted({*pile_companies, *extra_followed})
         target_families = [
             str(f).strip()
             for f in (profile.get("target_roles") or [])
@@ -3103,7 +3106,8 @@ class JobsRepository:
         }
 
         def _read_user_context() -> tuple[RoleSet, set[str]]:
-            return self.get_passed(user_id), self.user_skill_keys(user_id)
+            skills = set(user_skills) if user_skills is not None else self.user_skill_keys(user_id)
+            return self.get_passed(user_id), skills
 
         def _read_pile_and_followed() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
             combined_ids = list(dict.fromkeys([*pile_followed_ids, *pile_rest_ids]))
@@ -3486,17 +3490,19 @@ class JobsRepository:
         return profile
 
     def get_list_columns(self, user_id: str) -> dict[str, Any]:
-        """The profile columns the list's two questions read, one PK read: whose
+        """The profile columns the list's questions read, one PK read: whose
         verdict is this (Verdict Currency — the columns its keys hash, and the
-        two `direction.of` reads), and may they see it (Admission — where they
-        look and their years). Not `get_user_profile_targeting`: that one also
-        reads the whole CV markdown, a second round trip and the heaviest payload
-        on the row."""
+        two `direction.of` reads), Admission (where they look, their years,
+        bands), deal-breakers, and passed-on directions. Not
+        `get_user_profile_targeting`: that one also reads the whole CV markdown,
+        a second round trip and the heaviest payload on the row."""
         rows = safe_read(
             self._db.table("user_profiles")
             .select(
                 "target_role_titles,target_roles,target_seniority,"
-                "target_locations,target_location_countries,years_experience"
+                "target_locations,target_location_countries,years_experience,"
+                "target_career_band,explored_career_bands,deal_breakers,"
+                "passed_on_directions"
             )
             .eq("id", user_id)
             .limit(1),

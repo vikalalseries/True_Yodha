@@ -41,6 +41,51 @@ class SupabaseBellStore:
         # The badge poll skips re-deriving the new-roles count (`count_new_jobs_for_user`,
         # a slow read); opening the bell pays for it.
         self._reconcile = reconcile
+        # Per-request memoization so `acted_job_ids`, `applied_job_ids`, `tailored`,
+        # and `pending_clicks` share one narrow read per user table instead of
+        # reading each table twice (or 3x per 100-id chunk of closed listings).
+        self._applications_cache: dict[str, list[dict[str, Any]]] = {}
+        self._tailored_cache: dict[str, list[dict[str, Any]]] = {}
+        self._intents_cache: dict[str, list[dict[str, Any]]] = {}
+
+    def _applications(self, user_id: str) -> list[dict[str, Any]]:
+        if user_id not in self._applications_cache:
+            self._applications_cache[user_id] = (
+                self._db.table("job_applications")
+                .select("job_id, status, applied_at")
+                .eq("user_id", user_id)
+                .execute()
+                .data
+                or []
+            )
+        return self._applications_cache[user_id]
+
+    def _tailored_rows(self, user_id: str) -> list[dict[str, Any]]:
+        if user_id not in self._tailored_cache:
+            self._tailored_cache[user_id] = (
+                self._db.table("cv_versions")
+                .select("job_id, created_at")
+                .eq("user_id", user_id)
+                .not_.is_("job_id", "null")
+                .order("created_at", desc=True)
+                .execute()
+                .data
+                or []
+            )
+        return self._tailored_cache[user_id]
+
+    def _apply_intents(self, user_id: str) -> list[dict[str, Any]]:
+        if user_id not in self._intents_cache:
+            self._intents_cache[user_id] = (
+                self._db.table("job_apply_intents")
+                .select("job_id, clicked_at, answered_at, listing_closed_at")
+                .eq("user_id", user_id)
+                .order("clicked_at", desc=True)
+                .execute()
+                .data
+                or []
+            )
+        return self._intents_cache[user_id]
 
     def recent_rows(self, user_id: str) -> list[dict[str, Any]]:
         rows = safe_read(
@@ -58,11 +103,19 @@ class SupabaseBellStore:
 
     def acted_job_ids(self, user_id: str, job_ids: list[str]) -> set[str]:
         """Of these jobs, the ones the person saved, tailored a CV for or clicked Apply on."""
+        wanted = set(job_ids)
+        if not wanted:
+            return set()
         acted: set[str] = set()
-        for chunk in _chunks(job_ids):
-            for table in ("job_applications", "cv_versions", "job_apply_intents"):
-                rows = self._db.table(table).select("job_id").eq("user_id", user_id).in_("job_id", chunk).execute().data or []
-                acted |= {str(r["job_id"]) for r in rows if r.get("job_id")}
+        for rows in (
+            self._applications(user_id),
+            self._tailored_rows(user_id),
+            self._apply_intents(user_id),
+        ):
+            for r in rows:
+                jid = r.get("job_id")
+                if jid and str(jid) in wanted:
+                    acted.add(str(jid))
         return acted
 
     def prefs(self, user_id: str) -> Prefs:
@@ -90,48 +143,26 @@ class SupabaseBellStore:
         """Apply clicks still owed an answer: the same window Collections asks in,
         never a click on a listing that has since closed."""
         now = datetime.now(timezone.utc)
-        rows = (
-            self._db.table("job_apply_intents")
-            .select("job_id, clicked_at")
-            .eq("user_id", user_id)
-            .is_("answered_at", "null")
-            .is_("listing_closed_at", "null")
-            .gte("clicked_at", (now - PENDING_INTENT_FOR).isoformat())
-            .lte("clicked_at", (now - PENDING_INTENT_AFTER).isoformat())
-            .order("clicked_at", desc=True)
-            .limit(20)
-            .execute()
-            .data
-            or []
-        )
+        earliest = (now - PENDING_INTENT_FOR).isoformat()
+        latest = (now - PENDING_INTENT_AFTER).isoformat()
         out: list[dict[str, Any]] = []
-        for row in rows:
+        for row in self._apply_intents(user_id):
+            if row.get("answered_at") is not None or row.get("listing_closed_at") is not None:
+                continue
+            clicked_at = str(row.get("clicked_at") or "")
+            if not clicked_at or clicked_at < earliest or clicked_at > latest:
+                continue
             if row.get("job_id") and all(o["job_id"] != row["job_id"] for o in out):
-                out.append(row)
-        return out[:_PENDING_SHOWN]
+                out.append({"job_id": row["job_id"], "clicked_at": row["clicked_at"]})
+                if len(out) >= _PENDING_SHOWN:
+                    break
+        return out
 
     def tailored(self, user_id: str) -> list[dict[str, Any]]:
-        return (
-            self._db.table("cv_versions")
-            .select("job_id, created_at")
-            .eq("user_id", user_id)
-            .not_.is_("job_id", "null")
-            .order("created_at", desc=True)
-            .limit(_TAILORED_READ)
-            .execute()
-            .data
-            or []
-        )
+        return list(self._tailored_rows(user_id)[:_TAILORED_READ])
 
     def applied_job_ids(self, user_id: str) -> set[str]:
-        rows = (
-            self._db.table("job_applications")
-            .select("job_id, status, applied_at")
-            .eq("user_id", user_id)
-            .execute()
-            .data
-            or []
-        )
+        rows = self._applications(user_id)
         return {
             str(r["job_id"]) for r in rows
             if r.get("job_id") and (r.get("applied_at") or str(r.get("status") or "saved") != "saved")

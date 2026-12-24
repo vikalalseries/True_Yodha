@@ -24,6 +24,17 @@ class InMemoryChecks:
         row = self.rows.get(check_id)
         return dict(row) if row else None
 
+    def user_file_by_id(self, check_id: str) -> dict[str, Any] | None:
+        row = self.rows.get(check_id)
+        if not row:
+            return None
+        return {
+            "id": row.get("id"),
+            "user_id": row.get("user_id"),
+            "delivered_file_path": row.get("delivered_file_path"),
+            "delivered_file_name": row.get("delivered_file_name"),
+        }
+
     def by_payment(self, billing_payment_id: str) -> dict[str, Any] | None:
         for row in self.rows.values():
             if row.get("billing_payment_id") == billing_payment_id:

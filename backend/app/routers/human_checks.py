@@ -131,10 +131,20 @@ def _store(db: Any = None) -> human_check.HumanCheckStore:
 def _out(row: dict[str, Any]) -> CheckOut:
     data = {k: row.get(k) for k in _USER_FIELDS}
     data["revision_count"] = int(row.get("revision_count") or 0)
+    has_contact = (
+        bool(row["has_contact"])
+        if "has_contact" in row and row["has_contact"] is not None
+        else bool(row.get("contact_whatsapp"))
+    )
+    has_delivered_file = (
+        bool(row["has_delivered_file"])
+        if "has_delivered_file" in row and row["has_delivered_file"] is not None
+        else bool(row.get("delivered_file_path"))
+    )
     return CheckOut(
         **data,
-        has_contact=bool(row.get("contact_whatsapp")),
-        has_delivered_file=bool(row.get("delivered_file_path")),
+        has_contact=has_contact,
+        has_delivered_file=has_delivered_file,
     )
 
 
@@ -289,7 +299,7 @@ async def download_my_delivered_cv(
     db: Client = Depends(get_user_db),
 ) -> Response:
     """Download the reviewer-uploaded PDF/DOCX for a delivered CV check."""
-    row = await run_in_threadpool(_store(db).by_id, check_id)
+    row = await run_in_threadpool(_store(db).user_file_by_id, check_id)
     if row is None or str(row.get("user_id")) != principal.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Check not found")
     storage_path = row.get("delivered_file_path")
