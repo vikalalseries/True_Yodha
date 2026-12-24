@@ -12,8 +12,8 @@ Now every surface reads the same live `user_job_matches` truth:
 1. Hard eligibility: live + Admission (not closed/suspicious, city + years) +
    Verdict Currency (`!= foreign`) + Fit Bar (`QUALIFIED` 70+ and
    Apply/Negotiate) + Passed On (unless on the user's own direction).
-2. Deduplication: one card per `(company_name, job_title, location_city)`,
-   highest-ranked copy wins.
+2. Deduplication: one card per company, role and city (`role_of`), highest-ranked
+   copy wins.
 3. Aspirational order (shared by `/market` and Agent Picks):
    current verdicts before stale → aspirational direction (`on_direction` >
    `unknown` > `off_direction`, reading v6 `role` criterion first, else
@@ -129,21 +129,31 @@ def aspirational_grade(
     return fit.verdict, growth_score
 
 
+def role_of(row: Mapping[str, Any]) -> tuple[str, str, str] | None:
+    """What makes two rows the same card: company, role and city.
+
+    `role_key` is the database's answer (`public.job_role`, #82), the one the
+    pile and search merge by. None when the job has no title to compare.
+    """
+    job = row.get("jobs") or {}
+    company, role, city = (
+        " ".join(str(job.get(field) or "").casefold().split())
+        for field in ("company_name", "role_key", "location_city")
+    )
+    return (company, role, city) if role else None
+
+
 def dedupe_roles(rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Keep one card per `(company_name, job_title, location_city)`, preserving
-    incoming order so the highest-ranked copy wins."""
+    """Keep one card per role, preserving incoming order so the highest-ranked
+    copy wins."""
     seen: set[tuple[str, str, str]] = set()
     out: list[dict[str, Any]] = []
     for row in rows:
-        job = row.get("jobs") or {}
-        key = tuple(
-            " ".join(str(job.get(field) or "").casefold().split())
-            for field in ("company_name", "job_title", "location_city")
-        )
-        if key[1]:
-            if key in seen:
+        role = role_of(row)
+        if role:
+            if role in seen:
                 continue
-            seen.add(key)
+            seen.add(role)
         out.append(row)
     return out
 
@@ -298,18 +308,14 @@ def select_picks(
         rereading: bool,
         narrative: str,
     ) -> bool:
-        job = row.get("jobs") or {}
-        role_key = tuple(
-            " ".join(str(job.get(field) or "").casefold().split())
-            for field in ("company_name", "job_title", "location_city")
-        )
-        if role_key[1] and role_key in seen_roles:
+        role = role_of(row)
+        if role and role in seen_roles:
             return False
         comp = _company_key(row)
         if comp and comp in seen_companies:
             return False
-        if role_key[1]:
-            seen_roles.add(role_key)
+        if role:
+            seen_roles.add(role)
         if comp:
             seen_companies.add(comp)
         chosen.append(

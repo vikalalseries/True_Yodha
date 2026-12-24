@@ -5,7 +5,7 @@ Preserves every invariant from #74/#75:
 - fallback phrases come ONLY from the direction (never saved jobs, never CV)
 - real-description bar stays `MIN_LISTING_JD_CHARS == 300`
 - title-only jobs enter the Pile (and real descriptions break ties)
-- one copy per `(company_name, title_words, place_words)`
+- one copy per company, role and place (`database/tests/one_role.sql`, #82)
 - closed listings leave the scan via `public.listing_is_live(j)`
 - placeholder verdict re-read trigger (`~title-only` / `~text-landed`) stays intact
 """
@@ -69,12 +69,6 @@ def test_nothing_to_look_for_scans_nothing() -> None:
 def test_a_description_is_what_the_judge_and_the_paste_call_one() -> None:
     assert MIN_LISTING_JD_CHARS == 300
     assert f"length(btrim(coalesce(j.job_description, ''))) >= {MIN_LISTING_JD_CHARS} as has_jd" in _code(TITLE_SCAN_MIGRATION)
-
-
-def test_one_role_at_one_company_in_one_place_is_read_once() -> None:
-    code = _code(TITLE_SCAN_MIGRATION)
-    assert "partition by coalesce(matched.company_name, ''), matched.title_words, matched.place_words" in code
-    assert "where once.copy = 1" in code
 
 
 def test_a_listing_closed_since_the_index_was_built_leaves_the_scan() -> None:

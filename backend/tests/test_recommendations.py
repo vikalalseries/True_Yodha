@@ -25,6 +25,7 @@ def _row(
     company: str | None = None,
     title: str | None = None,
     city: str | None = "Bengaluru",
+    role_key: str | None = None,
 ) -> dict[str, Any]:
     return {
         "job_id": job_id,
@@ -41,6 +42,7 @@ def _row(
             "is_active": active,
             "listing_confidence": listing_confidence,
             "job_title": title or f"Role {job_id}",
+            "role_key": role_key if role_key is not None else (title or f"Role {job_id}").lower(),
             "company_name": company if company is not None else f"Company {job_id}",
             "location_city": city,
             "location_country": "India",
@@ -357,3 +359,37 @@ def test_live_agent_picks_derives_from_matches_blanks_agent_comment_and_drops_go
     assert all(c["agent_comment"] == "" for c in cards)
     assert cards[0]["pick_reason"] == "Your analytics work fits this team."
     assert passed_names == ["Engineering & Data"]
+
+
+# ── One card per role (#82) ──────────────────────────────────────────────────
+
+
+def _ids(rows: list[dict[str, Any]]) -> list[str]:
+    return [row["job_id"] for row in rows]
+
+
+def test_one_role_in_one_city_is_one_card_and_the_best_copy_wins() -> None:
+    rows = [
+        _row("best", score=4.6, company="Axis", title="Branch:Teller_Pune", role_key="branch teller", city="Pune"),
+        _row("copy", score=4.2, company="Axis", title="Branch: Teller 48213", role_key="branch teller", city="Pune"),
+    ]
+    assert _ids(recommendations.dedupe_roles(rows)) == ["best"]
+
+
+def test_one_title_with_two_skills_is_two_cards() -> None:
+    rows = [
+        _row("java", score=4.6, company="Accenture", title="Custom Software Engineer",
+             role_key="custom software engineer | java · 5"),
+        _row("sap", score=4.2, company="Accenture", title="Custom Software Engineer",
+             role_key="custom software engineer | sap abap · 5"),
+    ]
+    assert _ids(recommendations.dedupe_roles(rows)) == ["java", "sap"]
+
+
+def test_the_same_role_in_another_city_or_company_is_its_own_card() -> None:
+    rows = [
+        _row("pune", score=4.6, company="Axis", role_key="teller", city="Pune"),
+        _row("thane", score=4.5, company="Axis", role_key="teller", city="Thane"),
+        _row("kotak", score=4.4, company="Kotak", role_key="teller", city="Pune"),
+    ]
+    assert _ids(recommendations.dedupe_roles(rows)) == ["pune", "thane", "kotak"]

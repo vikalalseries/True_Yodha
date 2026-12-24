@@ -130,6 +130,7 @@ def test_one_role_at_one_company_in_one_place_is_one_card() -> None:
         return {
             "job_id": job_id, "overall_score": score, "recommendation": "Apply",
             "jobs": {"job_title": "Program & Project Mgmt Manager", "company_name": "Accenture",
+                     "role_key": "program project mgmt manager",
                      "location_city": city, "is_active": True, "listing_confidence": "active"},
         }
 
