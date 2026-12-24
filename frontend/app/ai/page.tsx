@@ -60,7 +60,7 @@ export default function AiDoorPage() {
           <p className="ai-lede">
             Ask your assistant who is hiring, for which role, in which city, and
             what the role asks for. Myro answers from employer careers pages,
-            read every day, and links each job back here so you can tailor your
+            read every week, and links each job back here so you can tailor your
             CV to it.
           </p>
           <CopyAddress address={ADDRESS} />

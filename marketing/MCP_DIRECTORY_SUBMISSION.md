@@ -8,6 +8,10 @@ Portal: **claude.ai/directory/manage** → Submit new → MCP connector.
 
 ---
 
+**Submitted 2026-12-24** from Shivam's account, status in
+claude.ai/directory/manage. Review can take a few weeks; reviewers write to
+`hello@himyro.com`. What follows is what was sent.
+
 ## 0 · Before you open the portal
 
 Checked 2026-12-24: `/ai`, `/privacy` and the icon answer 200, and all five
@@ -61,9 +65,9 @@ Use the `www` host: the bare `himyro.com` answers 307 to it.
 | Icon | `frontend/public/brand/icon-512.png` (512×512 PNG, the Myro mark) |
 | URL slug | `myro` — **permanent once published** |
 
-**Description (873/2,000):**
+**Description (874/2,000):**
 
-> Myro reads job listings from employers' own careers pages across India every day and answers questions about them in plain words.
+> Myro reads job listings from employers' own careers pages across India every week and answers questions about them in plain words.
 >
 > Ask who is hiring for a role in a city, and Myro returns live roles with the company, city, work mode and the day it first saw each one. Ask what a role asks for, and it returns the skills most often listed by matching job families, with how many roles are open. Ask about one employer and see the skills its live listings ask for, which are rising or falling, and how many roles it has open. You can also compare skill demand between cities and see which sectors are hiring most.
 >
