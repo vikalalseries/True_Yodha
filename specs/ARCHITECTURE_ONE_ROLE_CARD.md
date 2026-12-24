@@ -122,6 +122,9 @@ most changed list went from 16 to 13.
   job cleared from Saved stay about that one opening.
 - **The pile** keeps one opening per role after the person's cities are applied, and
   takes a followed company's ten from the same scan.
+- **The scan is read whole** (`title_scan_rows`). The API returns at most 1,000 rows
+  of a function, and 7 of 16 piles were cut there before the cities were applied. One
+  person had 387 more jobs in their own cities. The pile keeps its best 1,000 after.
 - **Myro's take** stays while the person picks a city: the role is not judged again.
 - **Search (⌘K, MCP) still lists a role once per place.** A person searching has not
   given Myro their cities.
