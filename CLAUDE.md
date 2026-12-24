@@ -150,7 +150,7 @@ a place to keep knowledge.
 
 Detail and proof gates: [BACKLOG.md](BACKLOG.md) — organized into **Click-Click-Click User Loop (`L1`, `L5`)**, **Reliability (`R1, R3`)**, and **Distribution & Revenue (`G2–G3`)**. **Screenshot holds are retired (Shivam tests the live platform, 2026-12-21); never close a reliability item without live DB/latency proof.**
 
-**Live baseline (2026-12-24, flagged own/intern/fake accounts excluded):** 1,155 real profiles (`61` in last 30d; `31` flagged `is_test_account`) · **₹0 verified external revenue ever** (the 2 May ₹99 rows are founder test account `shivam.mit20@gmail.com`) · **64,990 live verified jobs across 271 companies**.
+**Live baseline (2026-12-24, flagged own/intern/fake accounts excluded):** 1,155 real profiles (`61` in last 30d; `31` flagged `is_test_account`) · **₹0 verified external revenue ever** (the 2 May ₹99 rows are founder test account `shivam.mit20@gmail.com`) · **69,835 live verified jobs across 276 companies**.
 
 Three active pillars (updated 2026-12-24, Shivam):
 1. **Click-Click-Click User Loop (`L1`, `L5`)** — Upload & Direction (`L1`: the upload-screen leak, Confirm email) and bringing people back (`L5`: notifications v2, `#79` Mentor, `#80` UI preview). Find, Tailor and Apply closed (ARCHIVE 2026-12-21, 2026-12-23); `#66 L10–L12` and `#59` digest parked 2026-12-24.

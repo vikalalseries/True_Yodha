@@ -417,11 +417,13 @@ class CompanyJobCardItem(BaseModel):
     location_country: str | None = None
     location_mode: str | None = None
     primary_skills: list[str] = []
+    openings: int = 1
 
 
 class CompanyJobsResponse(BaseModel):
     company_name: str
     total: int
+    role_total: int | None = None
     jobs: list[CompanyJobCardItem]
     page: int
     page_size: int

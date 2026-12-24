@@ -20,8 +20,23 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 import app.services.career_skill_path_read as read_module
+from app.services import shared_cache
+from app.services.background import debounce
 from app.services.career_skill_path_read import assemble
+
+
+@pytest.fixture(autouse=True)
+def _clear_shared_cache():
+    shared_cache._LOCAL_CACHE.clear()
+    debounce._LOCAL_CLAIMS.clear()
+    debounce._LOCAL_LEASES.clear()
+    yield
+    shared_cache._LOCAL_CACHE.clear()
+    debounce._LOCAL_CLAIMS.clear()
+    debounce._LOCAL_LEASES.clear()
 
 SNAPSHOT = {
     "id": "11111111-1111-1111-1111-111111111111",

@@ -18,7 +18,10 @@
 --   inside the function, so it was handed the whole row, description and all. Both
 --   names in it are schema-qualified, which is what the setting was for.
 --
--- The index is built beside the live one and swapped, so search never waits.
+-- The index is built beside the live one and swapped, so search never waits. A swap
+-- takes every index on the old one with it: `job_search_index_live_company_role`
+-- (20261224232000) was lost this way for six minutes when this was applied, and is
+-- built here with the rest.
 --
 -- Reverse: drop `openings(jobs)`, `openings_of`, `role_openings` and `pass_on_role`,
 -- recreate `role_key(jobs)` and the index from 20261224180000 and
@@ -105,6 +108,8 @@ create index job_search_next_live_title_words on public.job_search_next using gi
 create index job_search_next_live_place_words on public.job_search_next using gin (place_words) where live;
 create index job_search_next_pile_family on public.job_search_next (role_family, last_verified_live_at desc) where live;
 create index job_search_next_live_title_lower_trgm on public.job_search_next using gin (title_lower public.gin_trgm_ops) where live;
+create index job_search_next_live_company_role on public.job_search_next (lower(btrim(company_name)), role_key)
+  include (job_id, has_jd, last_verified_live_at, first_seen) where live;
 
 analyze public.job_search_next;
 
@@ -120,6 +125,7 @@ alter index public.job_search_next_live_title_words rename to job_search_index_l
 alter index public.job_search_next_live_place_words rename to job_search_index_live_place_words;
 alter index public.job_search_next_pile_family rename to job_search_index_pile_family;
 alter index public.job_search_next_live_title_lower_trgm rename to job_search_index_live_title_lower_trgm;
+alter index public.job_search_next_live_company_role rename to job_search_index_live_company_role;
 
 -- The index is private to the service, so the count is read through a function that
 -- takes only a job id. `openings(jobs)` is the name PostgREST offers a select.

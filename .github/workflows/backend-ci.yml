@@ -136,8 +136,10 @@ jobs:
             database/migrations/20261224190000_a_changed_text_is_floored_again.sql \
             database/migrations/20261224200000_ai_reads_a_role_once.sql \
             database/tests/ai_reads_a_role_once.sql \
-            database/migrations/20261224210000_openings_of_a_role.sql \
-            database/migrations/20261224220000_title_scan_names_the_role.sql \
+            database/migrations/20261224232000_company_roles_page.sql \
+            database/tests/company_roles.sql \
+            database/migrations/20261224233000_openings_of_a_role.sql \
+            database/migrations/20261224234000_title_scan_names_the_role.sql \
             database/tests/openings_of_a_role.sql
           do
             echo "::group::$file"

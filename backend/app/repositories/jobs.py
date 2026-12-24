@@ -4234,29 +4234,37 @@ class JobsRepository:
         call, and the route makes one Supabase hop instead of two: 228ms.
         """
         start = max(0, (page - 1)) * page_size
-        # One round trip: the page, its primary skills, and the company's count
-        # from the `company_directory` snapshot (migration 20261003150000). One
-        # row more than the page answers "is there a next page" from the rows
-        # themselves, never from a count refreshed at the last ingest.
+        # One round trip (#82 R5): roles grouped by `job_search_index.role_key`
+        # with each role's opening count, primary skills, total live openings,
+        # and distinct role count (`company_roles_page`, 20261224232000). One
+        # row more than the page answers "is there a next page" directly.
         rows = (
             self._db.rpc(
-                "company_open_roles_page",
+                "company_roles_page",
                 {"p_company": company_name, "p_limit": page_size + 1, "p_offset": start},
             ).execute()
         ).data or []
         fetched = [dict(r) for r in rows if r.get("job_id")]
         has_next = len(fetched) > page_size
         page_rows = fetched[:page_size]
+        min_floor = start + len(page_rows) + (1 if has_next else 0)
         snapshot_total = int(page_rows[0].get("total_count") or 0) if page_rows else 0
         # A company that arrived after the last directory refresh still counts
         # the roles it is showing; the page is never larger than its own total.
-        total = max(snapshot_total, start + len(page_rows) + (1 if has_next else 0))
+        total = max(snapshot_total, min_floor)
+        raw_role_total = page_rows[0].get("role_total") if page_rows else None
+        role_total = (
+            max(int(raw_role_total), min_floor)
+            if raw_role_total is not None
+            else total
+        )
         for row in page_rows:
             _hydrate_location_fields(row)
 
         return {
             "company_name": company_name,
             "total": total,
+            "role_total": role_total,
             "jobs": [
                 {
                     "job_id": r["job_id"],
@@ -4266,6 +4274,7 @@ class JobsRepository:
                     "location_country": r.get("location_country"),
                     "location_mode": r.get("location_mode"),
                     "primary_skills": list(r.get("primary_skills") or []),
+                    "openings": max(1, int(r.get("openings") or 1)),
                 }
                 for r in page_rows
             ],

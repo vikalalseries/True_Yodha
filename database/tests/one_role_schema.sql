@@ -9,9 +9,11 @@ create table public.jobs (
   job_description text not null default '',
   company_name text not null,
   location text,
+  location_raw text,
   location_city text,
   location_country varchar,
   location_mode varchar,
+  location_quality varchar,
   locations text[],
   location_states text[],
   career_band text,
@@ -64,7 +66,17 @@ create table pgmq.sent (message jsonb);
 create function pgmq.send(p_queue text, p_message jsonb, p_delay integer) returns bigint
 language sql as $$ insert into pgmq.sent values (p_message); select 1::bigint $$;
 
-create table public.job_skills (job_id text not null, skill_id integer not null, is_primary boolean default false);
+create table public.skills (
+  id integer primary key,
+  display_name text not null,
+  skill_kind text
+);
+create table public.job_skills (
+  job_id text not null,
+  skill_id integer not null,
+  is_primary boolean not null default false,
+  required_level integer
+);
 create table public.skill_floor_queue (
   job_id text primary key references public.jobs (job_id) on delete cascade,
   enqueued_at timestamptz not null default now(),
@@ -98,7 +110,6 @@ as $$ select '00000000-0000-0000-0000-000000000001'::uuid $$;
 create table public.user_profiles (
   id uuid primary key, years_experience numeric, target_seniority text,
   target_role_titles text[], explored_career_bands text[], target_location_countries text[]);
-create table public.skills (id integer primary key, skill_kind text);
 create table public.user_skills (user_id uuid, skill_id integer);
 create table public.job_applications (user_id uuid, job_id text);
 create table public.user_job_matches (user_id uuid, job_id text);

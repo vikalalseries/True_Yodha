@@ -82,7 +82,7 @@ scraper ── role_detail ("java full stack development · 5") ──▶ jobs
 | **R2** | One card per role in any city, with "N openings", the city choice on the job page, and a pass that covers the role. One step, or a person open to two cities would lose sight of one. | At 375px. A passed role does not come back from another city |
 | **R3** ✅ 12-24 | The laptop's tagging model reads one opening per role; the rest take its summary and domain (CONTEXT.md → Role Answer). Judging is R1's `p_prefer`, and across cities R2. Vectors are not shared: their input includes the place, and the laptop makes two a second. | 9,110 waiting jobs cost about 2,900 readings. Accenture's extra jobs cost about 3,776, not 15,674 |
 | **R4** | Remove R0's hold: all 24,688 Accenture jobs. | Lists stay one card per role. Title-scan time no worse than before |
-| **R5** | Company page lists roles with their openings. | Axis reads as 700 roles, 9,356 openings |
+| **R5** ✅ 12-24 | Company page lists roles with their openings (`public.company_roles_page`, `job_search_index_live_company_role`, `company_page:roles:v2` 24h Redis cache, `companyRoleSummary` hero/SEO, `openingsLabel` on `FeedCard`). | Axis reads as 700 roles, 9,356 openings |
 | **R6** | Delete what this replaces, in the scraper: `job_postings.py`, the folding in `role_card.py`, `ROLE_CARD_COMPANIES`, `create_job_postings.sql`, `_workday_slices.py`, `also_listed`. Here: `jobs.open_postings`. | Both suites pass; a search finds none of the names |
 
 R1 ships before R2, because the count on a card is only as true as the label.
@@ -99,6 +99,13 @@ first 100.
 skills, role family and chips, and nothing read them again: 13,224 live jobs on
 2026-12-24, 9,045 of them given their real text by that day's runs. The trigger now
 requeues the job, and the stranded ones went back once.
+
+**Live R5, 2026-12-24:** `public.company_roles_page('Axis Bank', 50, 0)` returns
+**700 roles · 9,356 openings** (top role: `RB-LS: Business Development Associate`,
+2,247 openings; Accenture: 3,042 roles · 11,279 openings). Adding partial covering
+index `job_search_index_live_company_role` + `VACUUM ANALYZE` cut cold query time
+from **3,368 ms → 341 ms**; execution is locked to `service_role` (0 new Supabase
+security/performance advisor warnings) and cached 24h in Redis (`company_page:roles:v2`).
 
 ## 5 · Risks
 

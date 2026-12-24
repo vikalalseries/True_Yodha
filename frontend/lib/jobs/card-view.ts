@@ -321,7 +321,7 @@ export function feedDataFromCompanyJob(job: CompanyJobCard, maxChips = 4): FeedC
     extraChipCount: Math.max(0, skills.length - maxChips),
     ageIso: null,
     fit: null,
-    ...listingOf({}, {
+    ...listingOf({ openings: job.openings }, {
       role: job.title,
       locations: [],
       location: job.location_city?.trim() || job.location?.trim() || job.location_country?.trim() || null,
