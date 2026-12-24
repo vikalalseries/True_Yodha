@@ -8,7 +8,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { createMarketApi, type ApiOutcome, type MarketApi } from "../lib/mcp/market-api"
 import {
   companyProfile,
-  ghostJobs,
+  hiringBySector,
   registerOpenTools,
   searchJobs,
   skillDemand,
@@ -16,7 +16,7 @@ import {
 } from "../lib/mcp/open-tools"
 import { GET as routeGet, POST as routePost } from "../app/mcp/open/route"
 
-/** The open MCP door (#63 §3A, O2): six read-only tools over market reads. */
+/** The open MCP door (#63 §3A, O2): five read-only tools over market reads. */
 
 type Call = { path: string; keyed: boolean }
 
@@ -137,27 +137,12 @@ test("skill_demand without a city lists the covered cities; with skills it does 
   assert.equal(full.calls.length, 1)
 })
 
-test("ghost_jobs narrows to the named employer and never returns more than 20", async () => {
-  const rates = { period: "all", listings_closed: 50, feed_overlap: 40, still_advertised: 10,
-    still_advertised_rate: 0.25, avg_days_still_advertised: 12, ad_pulled_after_close: 30,
-    median_days_to_pull: 3, median_observed_days: 20 }
-  const row = (name: string) => ({ scope_key: name, ...rates })
-  const index = data({
-    method: "m", computed_at: "2026-11-21T00:00:00Z",
-    // The live corpus row names no scope (read 2026-11-22). A fixture that
-    // gave it one hid the output-validation failure the first real call hit.
-    overall: { ...rates, listings_conclusive: 1, listings_live: 1, listings_inconclusive: 1 },
-    months: [], sectors: [], companies: [...Array.from({ length: 30 }, (_, i) => row(`Co ${i}`)), row("Accenture")],
-    coverage: { min_cell: 20, companies_published: 31, companies_with_closures: 80, companies_in_corpus: 400 },
-  })
-
-  type Ghost = { employers: Array<{ employer: string }>; min_listings: number }
-  const all = structured<Ghost>(await ghostJobs(fakeApi({ "/public/ghost-index": index }), {}))
-  assert.equal(all.employers.length, 20)
-  assert.equal(all.min_listings, 20)
-
-  const one = structured<Ghost>(await ghostJobs(fakeApi({ "/public/ghost-index": index }), { company: "accenture" }))
-  assert.deepEqual(one.employers.map((e) => e.employer), ["Accenture"])
+test("hiring_by_sector never carries the withdrawn still-advertised rate", async () => {
+  const sector = { sector: "BFSI", live_roles: 900, employers: 9, new_roles_30d: 40, still_advertised_rate: 0.33,
+    top_roles: [{ name: "Banking Services" }], top_skills: [{ name: "Sales" }] }
+  const panel = data({ computed_at: "2026-12-24T00:00:00Z", sectors: [sector], coverage: { sectors_published: 1, sectors_tracked: 2 } })
+  const out = structured<{ sectors: Record<string, unknown>[] }>(await hiringBySector(fakeApi({ "/public/hiring-panel": panel }), {}))
+  assert.deepEqual(Object.keys(out.sectors[0]).sort(), ["employers", "live_roles", "new_roles_30d", "sector", "top_roles", "top_skills"])
 })
 
 test("every API failure becomes a tool error that says what to do next", async () => {
@@ -199,7 +184,7 @@ test("market api: keyed reads carry the key, a missing key never leaves the serv
   assert.equal(seen.length, before)
 })
 
-test("a real MCP client lists six read-only tools, each with a title and an output schema", async () => {
+test("a real MCP client lists five read-only tools, each with a title and an output schema", async () => {
   const server = new McpServer({ name: "myro-market", version: "1.0.0" })
   registerOpenTools(server, fakeApi({
     "/partner/v1/market/role-skills": data({ role: "pm", families: [{ family: "Product Management", open_roles: 143, core_skills: ["Roadmaps"] }], refreshed_at: null }),
@@ -210,7 +195,7 @@ test("a real MCP client lists six read-only tools, each with a title and an outp
 
   const { tools } = await client.listTools()
   assert.deepEqual(tools.map((t) => t.name).sort(), [
-    "myro_company_profile", "myro_ghost_jobs", "myro_hiring_by_sector",
+    "myro_company_profile", "myro_hiring_by_sector",
     "myro_search_jobs", "myro_skill_demand", "myro_skills_for_role",
   ])
   for (const tool of tools) {

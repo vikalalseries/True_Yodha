@@ -46,6 +46,13 @@ interview questions; it cannot know which employers have the role open today.
 In an assistant Myro sells the data, not the model. The open door ships first:
 it needs no OAuth, so no Gate G, and it proves U4 with nothing at stake.
 
+**Free now, sign-in later (Shivam, 2026-12-24).** The open door is listed first and
+stays free: it brings in people who have no account. The person's own tools
+(M4–M7) then join the **same listing**, where a tool that needs an account asks
+for sign-in when it is called. The directory form names that mode "Required when
+the server asks". Coins and identity start there. Until then Myro knows only that
+the door was used, and who signed up through a `utm_source=mcp` link (none yet).
+
 **UNPROVEN.**
 - **U1.** Supabase Auth's OAuth 2.1 server (beta) issues tokens that Claude and
   ChatGPT accept through discovery and dynamic client registration.
@@ -389,16 +396,16 @@ Errors say what to try next.
 | `myro_company_profile(company)` | `/companies/{name}/skill-intelligence`, `/companies/{name}/jobs` | what one employer asks for and has open |
 | `myro_skill_demand(city?)` | `/jobs/skill-demand`, `/jobs/skill-demand/cities` | the most-asked skills in a city; with no city, the cities we cover |
 | `myro_hiring_by_sector()` | `/public/hiring-panel` | which sectors are hiring, largest live pool first |
-| `myro_ghost_jobs(company?)` | `/public/ghost-index` | which employers leave ads up after hiring |
 
-**Do not.** Hold a person in module scope. Log a query. Return a page the size
-of the index: `myro_ghost_jobs` returns the coverage block, the overall rate
-and at most 20 employers.
+**Do not.** Hold a person in module scope. Log a query. Bring back a ghost-job
+tool or a still-advertised rate before close evidence is tied to the listing's
+own address: `myro_ghost_jobs` was removed 2026-12-24, when the rates were
+withdrawn.
 
 **Tests.** `tools/list` with annotations; each tool's shaping with a fake
 fetch; 404 becomes "no company by that name, try …"; 5xx becomes a tool error.
 
-**Done when.** MCP Inspector against local dev lists six tools and each returns
+**Done when.** MCP Inspector against local dev lists five tools and each returns
 real rows.
 
 ### O3 · The door page
@@ -424,7 +431,7 @@ URL is `https://www.himyro.com/mcp/open`: the bare `himyro.com` answers 307 to
 Skills are not listed alone: they ship in a plugin from a public GitHub repo
 (`.claude-plugin/plugin.json`, `claude plugin validate`), which points at the
 connectors' URLs. Skills carry the method, never data: `find-my-next-job`,
-`skills-gap-for-role`, `spot-ghost-jobs`, `market-brief` (open door);
+`skills-gap-for-role`, `market-brief` (open door);
 `tailor-cv-for-job`, `interview-prep` (account door, after M7).
 
 ---

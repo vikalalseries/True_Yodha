@@ -1,5 +1,5 @@
 /**
- * The open door's six tools (ARCHITECTURE_MCP.md §3A, O2). No sign-in.
+ * The open door's five tools (ARCHITECTURE_MCP.md §3A, O2). No sign-in.
  *
  * Each tool answers one market question from a read the API already serves,
  * shapes it to what the website shows a visitor, and links back to the Myro
@@ -15,8 +15,6 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import type {
   CompanyJobsResponse,
   CompanySkillIntelligence,
-  GhostIndexResponse,
-  GhostIndexRow,
   HiringPanelResponse,
   MarketJobsResponse,
   RoleSkillsResponse,
@@ -34,7 +32,6 @@ const READ_ONLY = {
   openWorldHint: false,
 } as const
 
-const GHOST_EMPLOYER_LIMIT = 20
 const SECTOR_LIST_LIMIT = 5
 
 /** A Myro link that says which tool sent the visitor (lib/attribution.ts). */
@@ -136,10 +133,9 @@ const sectorOut = z.object({
   sector: z.string(),
   live_roles: z.number().int(),
   employers: z.number().int(),
-  new_roles_30d: z.number().int(),
+  new_roles_30d: z.number().int().describe("Live roles Myro first saw in the last 30 days."),
   top_roles: z.array(z.string()),
   top_skills: z.array(z.string()),
-  still_advertised_rate: z.number().nullable().describe("Share of closed roles still advertised. Null = withheld, not zero."),
 })
 
 const hiringOut = {
@@ -147,24 +143,6 @@ const hiringOut = {
   sectors: z.array(sectorOut),
   sectors_published: z.number().int(),
   sectors_tracked: z.number().int(),
-  page_url: z.string(),
-}
-
-const ghostRateOut = {
-  listings_closed: z.number().int(),
-  still_advertised: z.number().int(),
-  still_advertised_rate: z.number().nullable().describe("Null = too few listings to publish a rate."),
-  avg_days_still_advertised: z.number().nullable(),
-  median_days_to_pull: z.number().nullable(),
-}
-
-const ghostOut = {
-  computed_at: z.string(),
-  overall: z.object(ghostRateOut).describe("Every employer Myro tracks, together."),
-  employers: z.array(z.object({ employer: z.string(), ...ghostRateOut })),
-  employers_published: z.number().int(),
-  employers_in_corpus: z.number().int().nullable(),
-  min_listings: z.number().int().describe("Employers with fewer jointly observed listings are not published."),
   page_url: z.string(),
 }
 
@@ -296,45 +274,12 @@ export async function hiringBySector(api: MarketApi, args: { sector?: string }):
       new_roles_30d: s.new_roles_30d,
       top_roles: s.top_roles.slice(0, SECTOR_LIST_LIMIT).map((r) => r.name),
       top_skills: s.top_skills.slice(0, SECTOR_LIST_LIMIT).map((r) => r.name),
-      still_advertised_rate: s.still_advertised_rate,
     })),
     sectors_published: panel.data.coverage.sectors_published,
     sectors_tracked: panel.data.coverage.sectors_tracked,
     page_url: siteUrl("/hiring", "myro_hiring_by_sector"),
   })
 }
-
-function ghostRates(row: Omit<GhostIndexRow, "scope_key">) {
-  return {
-    listings_closed: row.listings_closed,
-    still_advertised: row.still_advertised,
-    still_advertised_rate: row.still_advertised_rate,
-    avg_days_still_advertised: row.avg_days_still_advertised,
-    median_days_to_pull: row.median_days_to_pull,
-  }
-}
-
-export async function ghostJobs(api: MarketApi, args: { company?: string }): Promise<CallToolResult> {
-  const index = await api.read<GhostIndexResponse>("/public/ghost-index")
-  if (!index.ok) return explain(index, "the ghost job index")
-  const wanted = args.company?.trim().toLowerCase()
-  const employers = wanted
-    ? index.data.companies.filter((row) => row.scope_key.toLowerCase().includes(wanted))
-    : index.data.companies
-  return ok({
-    computed_at: index.data.computed_at,
-    overall: ghostRates(index.data.overall),
-    employers: employers
-      .slice(0, GHOST_EMPLOYER_LIMIT)
-      .map((row) => ({ employer: row.scope_key, ...ghostRates(row) })),
-    employers_published: index.data.coverage.companies_published,
-    employers_in_corpus: index.data.coverage.companies_in_corpus,
-    min_listings: index.data.coverage.min_cell,
-    page_url: siteUrl("/ghost-index", "myro_ghost_jobs"),
-  })
-}
-
-// ── Registration ────────────────────────────────────────────────────────────
 
 export function registerOpenTools(server: McpServer, api: MarketApi): void {
   server.registerTool(
@@ -415,9 +360,8 @@ export function registerOpenTools(server: McpServer, api: MarketApi): void {
     {
       title: "Hiring by sector",
       description:
-        "Which sectors are hiring now, largest live pool first: live roles, employers, new roles in the last 30 days, " +
-        "top roles and skills, and the share of closed roles still advertised. Sectors below a minimum size are not " +
-        "published; `sectors_published` against `sectors_tracked` says how many that leaves out.",
+        "Which sectors are hiring now, largest live pool first: live roles, employers, roles Myro first saw in the last " +
+        "30 days, and top roles and skills. Sectors below a minimum size are not published; `sectors_published` against `sectors_tracked` says how many that leaves out.",
       inputSchema: {
         sector: z.string().max(80).optional().describe("Narrow to sectors whose name contains this, e.g. 'BFSI'."),
       },
@@ -425,22 +369,5 @@ export function registerOpenTools(server: McpServer, api: MarketApi): void {
       annotations: { title: "Hiring by sector", ...READ_ONLY },
     },
     (args) => hiringBySector(api, args),
-  )
-
-  server.registerTool(
-    "myro_ghost_jobs",
-    {
-      title: "Ghost job index",
-      description:
-        "How often employers keep advertising roles after their own careers site has closed them. A rate is null " +
-        `when there are too few listings to publish one; employers below \`min_listings\` are absent. Returns up to ${GHOST_EMPLOYER_LIMIT} ` +
-        "employers, or the ones matching `company`. An employer missing from the answer has not been judged, not cleared.",
-      inputSchema: {
-        company: z.string().max(100).optional().describe("Employer to look up, e.g. 'Accenture'."),
-      },
-      outputSchema: ghostOut,
-      annotations: { title: "Ghost job index", ...READ_ONLY },
-    },
-    (args) => ghostJobs(api, args),
   )
 }

@@ -36,7 +36,6 @@ const ASKS: { ask: string; answer: string; tool: string }[] = [
   { ask: "What is Deloitte India hiring for?", answer: "Its open roles and the skills they ask for", tool: "myro_company_profile" },
   { ask: "Which skills are most asked for in Mumbai?", answer: "Skill demand by city, rising or falling", tool: "myro_skill_demand" },
   { ask: "Which sectors are hiring the most?", answer: "Live roles and top skills per sector", tool: "myro_hiring_by_sector" },
-  { ask: "Which employers leave ads up after the role closes?", answer: "The Ghost Job Index, by employer", tool: "myro_ghost_jobs" },
 ]
 
 function External({ href, children }: { href: string; children: React.ReactNode }) {

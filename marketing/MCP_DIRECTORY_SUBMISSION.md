@@ -10,7 +10,7 @@ Portal: **claude.ai/directory/manage** → Submit new → MCP connector.
 
 ## 0 · Before you open the portal
 
-Checked 2026-12-24: `/ai`, `/privacy` and the icon answer 200, and all six
+Checked 2026-12-24: `/ai`, `/privacy` and the icon answer 200, and all five
 tools passed on production through MCP Inspector 2.20.0 (§8). What is left
 needs a person signed in to claude.ai:
 
@@ -24,6 +24,9 @@ needs a person signed in to claude.ai:
 The Claude app stops Claude from clicking or typing on claude.ai, so Claude
 cannot fill this form itself.
 
+The ghost-job tool and the still-advertised rate were taken out on 2026-12-24:
+the rates were withdrawn that day (close evidence read at a wrong address).
+
 ---
 
 ## 1 · Connection
@@ -35,7 +38,7 @@ cannot fill this form itself.
 
 Use the `www` host: the bare `himyro.com` answers 307 to it.
 
-## 2 · Tools (auto-synced; all six read-only, each with a title)
+## 2 · Tools (auto-synced; all five read-only, each with a title)
 
 | Tool | Title |
 |---|---|
@@ -44,14 +47,13 @@ Use the `www` host: the bare `himyro.com` answers 307 to it.
 | `myro_company_profile` | Company hiring profile |
 | `myro_skill_demand` | Skills in demand by city |
 | `myro_hiring_by_sector` | Hiring by sector |
-| `myro_ghost_jobs` | Ghost job index |
 
 ## 3 · Listing
 
 | Field | Value |
 |---|---|
 | Server name | `Myro` |
-| One-liner (180/200) | Live hiring data for India, read from employers' own careers pages: who is hiring for a role, the skills it asks for, demand by city and sector, and ads left up after a job closes. |
+| One-liner (158/200) | Live hiring data for India, read from employers' own careers pages: who is hiring for a role, the skills it asks for, and demand by city, sector and employer. |
 | Categories (1–5) | Pick from the portal's list: careers or jobs first, then data or research. |
 | Documentation URL | `https://www.himyro.com/ai` |
 | Privacy policy URL | `https://www.himyro.com/privacy` |
@@ -59,11 +61,11 @@ Use the `www` host: the bare `himyro.com` answers 307 to it.
 | Icon | `frontend/public/brand/icon-512.png` (512×512 PNG, the Myro mark) |
 | URL slug | `myro` — **permanent once published** |
 
-**Description (990/2,000):**
+**Description (873/2,000):**
 
 > Myro reads job listings from employers' own careers pages across India every day and answers questions about them in plain words.
 >
-> Ask who is hiring for a role in a city, and Myro returns live roles with the company, city, work mode and the day it first saw each one. Ask what a role asks for, and it returns the skills most often listed by matching job families, with how many roles are open. Ask about one employer and see the skills its live listings ask for, which are rising or falling, and how many roles it has open. You can also compare skill demand between cities, see which sectors are hiring most, and check the Ghost Job Index: how often an employer keeps advertising a role after its own careers site has closed it.
+> Ask who is hiring for a role in a city, and Myro returns live roles with the company, city, work mode and the day it first saw each one. Ask what a role asks for, and it returns the skills most often listed by matching job families, with how many roles are open. Ask about one employer and see the skills its live listings ask for, which are rising or falling, and how many roles it has open. You can also compare skill demand between cities and see which sectors are hiring most.
 >
 > Every tool is read-only and needs no sign-in. Answers are facts about listings: never a job description's text, and nothing about a person. Each job links to its page on himyro.com, where you can tailor a CV to it, download it and apply on the employer's site.
 
@@ -77,7 +79,6 @@ test script in §0):
 3. What is Deloitte India hiring for, and which skills are rising there?
 4. Which skills are most asked for in Mumbai this month?
 5. Which sectors in India are hiring the most?
-6. Which employers keep job ads up after the role has closed?
 
 | Field | Answer |
 |---|---|
@@ -111,15 +112,15 @@ If a reviewer asks where the data comes from: Myro's own crawler reads job
 listings from employers' public careers pages (every live listing on
 2026-12-24; none from a job board, none added by a user). The connector returns facts
 about a listing (title, company, city, work mode, first-seen day) and
-aggregates (skill counts, sector totals, ghost-ad rates). It never returns a
+aggregates (skill counts, sector totals). It never returns a
 job description's text or the employer's link; every link points to
 `himyro.com`.
 
 ## 8 · Test & launch
 
-Tick "ran every tool", through MCP Inspector: Claude ran all six on production
+Tick "ran every tool", through MCP Inspector: Claude ran all five on production
 on 2026-12-24 (Inspector 2.20.0, CLI), each with real rows and no error. To see
-it yourself, add Myro as a custom connector (steps on `/ai`) and send the six
+it yourself, add Myro as a custom connector (steps on `/ai`) and send the five
 prompts in §4. No credentials go in the portal (there
 are none). For a Verified review, a reviewer may email for test access: none
 is needed, the URL is public.
@@ -166,11 +167,11 @@ data comes from.
 | 3B Support contact | `hello@himyro.com`. |
 | 3C Documentation and troubleshooting | `/ai`. |
 | 3D Test account with sample data | Not applicable: public, no account. |
-| 3E At least three example prompts | Six, §4. |
+| 3E At least three example prompts | Five, §4. |
 | 3F Own or control every endpoint and resource | The connector reaches only `www.himyro.com` and `api.himyro.com`; every returned link is `himyro.com`. |
 | 4A–E Unsupported uses | No payments, media, ads, adult content or evasion. |
 | 5A Helpful errors | Timeouts, limits and unknown names say what to do next (an unknown company returns close names). |
-| 5B Frugal with tokens | Jobs default 10 (max 20), 15 skills, ghost employers capped at 20. |
+| 5B Frugal with tokens | Jobs default 10 (max 20), 15 skills, 5 roles and skills a sector. |
 | 5C Tool names ≤ 64 characters | Longest is 21. |
 | 5E Annotations | Every tool: `title`, `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false`. |
 | 5F Streamable HTTP | Yes (stateless, JSON responses). |
