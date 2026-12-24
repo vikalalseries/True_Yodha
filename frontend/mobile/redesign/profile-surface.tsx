@@ -12,6 +12,7 @@ import { useIsAndroidApp } from "@/lib/platform/use-android-app"
 import { formatCount } from "@/lib/format"
 import { prepHref } from "@/lib/prep-href"
 import { Skeleton } from "@/components/ui/skeleton"
+import { WeeklyGoalCard } from "@/components/mission-control/peek-surfaces"
 
 /* ══════════════════════════════════════════════════════════════════════════
    ProfileSurface — the handoff Profile tab: Myro Score ring + tier + stats,
@@ -127,6 +128,8 @@ export function ProfileSurface({ token }: { token: string }) {
           loading={loading} score={score} tierLabel={tier.label} toNext={toNext}
           sessions={sessions} streak={streak} coins={coins} ringOn={ringOn}
         />
+
+        <WeeklyGoalCard token={token} />
 
         {/* missions */}
         <div style={{ background: "var(--mm-card)", border: "1px solid var(--mm-hair)", borderRadius: 10, padding: 14 }}>

@@ -238,7 +238,7 @@ zero.
 - "Prep next up" in the sidebar picks the room with the nearest interview, else
   the most recent room with an open step.
 
-**W2 · Weekly goal.** "Weekly goal 2 of 5". Goes with the page frame.
+**W2 · Weekly goal.** "Weekly goal 2 of 5". Goes with the page frame. *(Built 2026-12-24: migration `20261224160000_user_profiles_weekly_goal.sql`, `GET`/`PUT /users/me/weekly-goal` on IST Monday 00:00, `WeeklyGoalCard` in `/market` rail and mobile `/me`.)*
 
 - It counts **applications sent this week**, the number Myro is run on.
 - Migration: `user_profiles.weekly_goal smallint`, null allowed, 1 to 20.

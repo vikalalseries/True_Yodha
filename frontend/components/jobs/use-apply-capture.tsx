@@ -236,6 +236,9 @@ export function useApplyCapture({
         : [...applications, updated]
     })
     void queryClient.invalidateQueries({ queryKey: key })
+    if (status === "applied") {
+      void queryClient.invalidateQueries({ queryKey: dataKeys.weeklyGoal() })
+    }
   }, [intentSurface, job.job_id, queryClient, token])
 
   const run = React.useCallback((action: () => Promise<void>, success: ApplyReturnStep) => {

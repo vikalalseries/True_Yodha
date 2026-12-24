@@ -1,15 +1,17 @@
 "use client"
 
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import Link from "next/link"
-import { useQuery } from "@tanstack/react-query"
-import { Radar, Building2, ArrowRight } from "lucide-react"
-import { jobs as jobsApi, type JobProvenance } from "@/lib/api"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Radar, Building2, ArrowRight, Target } from "lucide-react"
+import { jobs as jobsApi, users as usersApi, type JobProvenance, type WeeklyGoalResponse } from "@/lib/api"
 import { dataKeys } from "@/lib/domain-data"
 import { formatCount } from "@/lib/format"
 import { ExtensionPromo } from "@/components/extension/extension-promo"
 import { CompanySignalChip } from "@/components/companies/company-signal"
+import { Button } from "@/components/ui/button"
 import { useFollowCompany } from "@/lib/hooks/use-follow-company"
+import "@/app/(authed)/home/mission-control.css"
 
 /**
  * Two glanceable cards for One Home's market rail (#73): where the jobs come
@@ -188,6 +190,157 @@ export function FollowedCard({
           {top.job_count_30d ? <span className="mc-peek-intel-meta"> · {top.job_count_30d} open roles</span> : null}
         </p>
       ) : null}
+    </PeekCard>
+  )
+}
+
+/* ── 3 · Weekly application goal (W2 — ARCHITECTURE_ONE_MAIN_BUTTON.md §8) ── */
+export const WEEKLY_GOAL_CHOICES = [3, 5, 10] as const
+
+export function WeeklyGoalBody({
+  data,
+  editing,
+  savingTarget,
+  error,
+  onPick,
+  onToggleEdit,
+}: {
+  data: WeeklyGoalResponse
+  editing: boolean
+  savingTarget: number | "clear" | null
+  error: string | null
+  onPick: (goal: number | null) => void
+  onToggleEdit: () => void
+}) {
+  if (data.goal === null || editing) {
+    return (
+      <>
+        {data.goal === null ? (
+          <p className="mc-peek-empty">
+            Applications sent each week.{data.done > 0 ? ` ${data.done} sent this week.` : ""}
+          </p>
+        ) : null}
+        <div className="mc-peek-chips">
+          {WEEKLY_GOAL_CHOICES.map((n) => (
+            <Button
+              key={n}
+              variant={data.goal === n ? "outline" : "neutral"}
+              size="sm"
+              loading={savingTarget === n}
+              onClick={() => onPick(n)}
+            >
+              {n} / wk
+            </Button>
+          ))}
+          {editing && data.goal !== null ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              loading={savingTarget === "clear"}
+              onClick={() => onPick(null)}
+            >
+              Clear
+            </Button>
+          ) : null}
+        </div>
+        {editing && data.goal !== null ? (
+          <div>
+            <Button variant="inline" onClick={onToggleEdit}>Cancel</Button>
+          </div>
+        ) : null}
+        {error ? (
+          <p className="mc-peek-empty" role="alert" style={{ color: "var(--tm-danger)" }}>
+            {error}
+          </p>
+        ) : null}
+      </>
+    )
+  }
+
+  const goal = data.goal
+  const pct = Math.min((data.done / goal) * 100, 100)
+  const hit = data.done >= goal
+
+  return (
+    <>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
+        <span style={{ fontSize: "var(--tm-fs-body)", fontWeight: 600, color: "var(--tm-text)", fontVariantNumeric: "tabular-nums" }}>
+          Weekly goal {data.done} of {goal}
+        </span>
+        <Button variant="inline" onClick={onToggleEdit}>Change</Button>
+      </div>
+      <div
+        className="mc-prov-bar"
+        role="img"
+        aria-label={`Weekly goal: ${data.done} of ${goal} applications sent`}
+      >
+        <span
+          className="mc-prov-fill"
+          style={{
+            width: `${pct}%`,
+            background: hit ? "var(--tm-success)" : undefined,
+          }}
+        />
+      </div>
+      {error ? (
+        <p className="mc-peek-empty" role="alert" style={{ color: "var(--tm-danger)" }}>
+          {error}
+        </p>
+      ) : null}
+    </>
+  )
+}
+
+export function WeeklyGoalCard({ token, enabled = true }: { token: string; enabled?: boolean }) {
+  const qc = useQueryClient()
+  const [editing, setEditing] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [savingTarget, setSavingTarget] = useState<number | "clear" | null>(null)
+
+  const { data } = useQuery({
+    queryKey: dataKeys.weeklyGoal(),
+    queryFn: () => usersApi.weeklyGoal(token),
+    enabled: !!token && enabled,
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  })
+
+  const mutation = useMutation({
+    mutationFn: (nextGoal: number | null) => usersApi.setWeeklyGoal(token, nextGoal),
+    onMutate: (nextGoal) => {
+      setError(null)
+      setSavingTarget(nextGoal === null ? "clear" : nextGoal)
+    },
+    onSuccess: (updated) => {
+      qc.setQueryData(dataKeys.weeklyGoal(), updated)
+      setEditing(false)
+    },
+    onError: () => {
+      setError("Could not save your weekly goal. Try again.")
+    },
+    onSettled: () => {
+      setSavingTarget(null)
+    },
+  })
+
+  if (!data) return null
+
+  return (
+    <PeekCard
+      icon={<Target size={15} />}
+      title={data.goal === null ? "Set a weekly goal" : "Weekly goal"}
+    >
+      <WeeklyGoalBody
+        data={data}
+        editing={editing}
+        savingTarget={mutation.isPending ? savingTarget : null}
+        error={error}
+        onPick={(nextGoal) => mutation.mutate(nextGoal)}
+        onToggleEdit={() => {
+          setError(null)
+          setEditing((v) => !v)
+        }}
+      />
     </PeekCard>
   )
 }

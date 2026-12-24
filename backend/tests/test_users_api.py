@@ -340,3 +340,78 @@ def test_follow_company_blocks_at_slot_cap() -> None:
     assert response.status_code == 400
     assert "Slot limit reached" in response.json()["detail"]
     assert repo.followed_writes == []
+
+
+def test_india_week_start_uses_ist_midnight_monday_not_utc() -> None:
+    from datetime import date
+    from app.repositories.users import india_week_start
+
+    # Sunday 2026-12-20 18:29 UTC = Sunday 23:59 IST -> still prior week (2026-12-14)
+    sun_ist, sun_dt = india_week_start(datetime(2026, 12, 20, 18, 29, 0, tzinfo=timezone.utc))
+    assert sun_ist == date(2026, 12, 14)
+    assert sun_dt.astimezone(timezone.utc) == datetime(2026, 12, 13, 18, 30, 0, tzinfo=timezone.utc)
+
+    # Sunday 2026-12-20 18:30 UTC = Monday 2026-12-21 00:00 IST -> new week (2026-12-21)
+    mon_ist, mon_dt = india_week_start(datetime(2026, 12, 20, 18, 30, 0, tzinfo=timezone.utc))
+    assert mon_ist == date(2026, 12, 21)
+    assert mon_dt.astimezone(timezone.utc) == datetime(2026, 12, 20, 18, 30, 0, tzinfo=timezone.utc)
+
+
+def test_weekly_goal_get_put_clear_and_validation_through_real_repository() -> None:
+    from app.repositories.users import UsersRepository
+    from tests.supabase_fake import InMemorySupabase
+
+    # Monday 2026-12-21 00:00 IST == 2026-12-20T18:30:00+00:00
+    fixed_now = datetime(2026, 12, 24, 7, 0, 0, tzinfo=timezone.utc)
+    db = InMemorySupabase(
+        {
+            "user_profiles": [{"id": "u1", "weekly_goal": None}],
+            "job_applications": [
+                # Sunday 23:45 IST (prior week): must NOT count
+                {"user_id": "u1", "job_id": "j-prev", "applied_at": "2026-12-20T18:15:00+00:00"},
+                # Monday 00:15 IST (this week): counts
+                {"user_id": "u1", "job_id": "j-mon", "applied_at": "2026-12-20T18:45:00+00:00"},
+                # Wednesday (this week): counts
+                {"user_id": "u1", "job_id": "j-wed", "applied_at": "2026-12-23T09:00:00+00:00"},
+                # Saved only (applied_at is None): must NOT count
+                {"user_id": "u1", "job_id": "j-saved", "applied_at": None},
+                # Different user: must NOT count
+                {"user_id": "u2", "job_id": "j-other", "applied_at": "2026-12-23T10:00:00+00:00"},
+            ],
+        }
+    )
+
+    class _ClockPinnedUsersRepo(UsersRepository):
+        def get_weekly_goal(self, user_id: str, now: datetime | None = None) -> dict[str, Any]:
+            return super().get_weekly_goal(user_id, now=now or fixed_now)
+
+        def set_weekly_goal(
+            self, user_id: str, goal: int | None, now: datetime | None = None
+        ) -> dict[str, Any]:
+            return super().set_weekly_goal(user_id, goal, now=now or fixed_now)
+
+    repo = _ClockPinnedUsersRepo(db)
+    app.dependency_overrides[get_current_user] = lambda: CurrentUser(id="u1", email=None, token="t1")
+    app.dependency_overrides[users.get_token_users_repository] = lambda: repo
+
+    try:
+        with TestClient(app) as client:
+            r_get = client.get("/users/me/weekly-goal")
+            assert r_get.status_code == 200
+            assert r_get.json() == {"goal": None, "done": 2, "week_start": "2026-12-21"}
+
+            r_put = client.put("/users/me/weekly-goal", json={"goal": 5})
+            assert r_put.status_code == 200
+            assert r_put.json() == {"goal": 5, "done": 2, "week_start": "2026-12-21"}
+
+            r_get_after = client.get("/users/me/weekly-goal")
+            assert r_get_after.json() == {"goal": 5, "done": 2, "week_start": "2026-12-21"}
+
+            r_clear = client.put("/users/me/weekly-goal", json={"goal": None})
+            assert r_clear.status_code == 200
+            assert r_clear.json() == {"goal": None, "done": 2, "week_start": "2026-12-21"}
+
+            assert client.put("/users/me/weekly-goal", json={"goal": 0}).status_code == 422
+            assert client.put("/users/me/weekly-goal", json={"goal": 21}).status_code == 422
+    finally:
+        app.dependency_overrides.clear()

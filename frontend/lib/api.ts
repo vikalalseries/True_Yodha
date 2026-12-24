@@ -493,10 +493,26 @@ export interface ActiveWorkResponse {
   items: ActiveWorkItem[]
 }
 
+export interface WeeklyGoalResponse {
+  goal: number | null
+  done: number
+  week_start: string
+}
+
 export const users = {
   me: (token: string) =>
     request<UserProfile>("/users/me", {
       headers: { Authorization: `Bearer ${token}` },
+    }),
+  weeklyGoal: (token: string) =>
+    request<WeeklyGoalResponse>("/users/me/weekly-goal", {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+  setWeeklyGoal: (token: string, goal: number | null) =>
+    request<WeeklyGoalResponse>("/users/me/weekly-goal", {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ goal }),
     }),
   activeWork: (token: string) =>
     request<ActiveWorkResponse>("/users/me/active-work", {

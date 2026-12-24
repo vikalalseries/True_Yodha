@@ -13,7 +13,7 @@ import { useFeedScope } from "@/lib/hooks/use-feed-scope"
 import { useTracks } from "@/lib/hooks/use-tracks"
 import { trackDividers, unreadBoundary } from "@/lib/jobs/track-sections"
 import { MarketRail } from "./market-rail"
-import { ProvenanceCard, FollowedCard } from "@/components/mission-control/peek-surfaces"
+import { ProvenanceCard, FollowedCard, WeeklyGoalCard } from "@/components/mission-control/peek-surfaces"
 import { MarketFeedFrame } from "./market-feed-frame"
 import { MarketJobsColumn } from "./market-jobs-column"
 import { MarketJobsOverlays } from "./market-jobs-overlays"
@@ -281,6 +281,7 @@ export function MarketJobsTab(props: MarketJobsTabProps) {
       top={<>{ribbon}{body ? null : header}</>}
       rail={
         <>
+          <WeeklyGoalCard token={token} enabled={analyticsEnabled} />
           <ProvenanceCard token={token} enabled={analyticsEnabled} />
           <MarketRail {...railProps} />
           <FollowedCard token={token} enabled={analyticsEnabled} onCompany={onFollowedCompany} />

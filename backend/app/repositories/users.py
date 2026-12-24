@@ -1,17 +1,29 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import Depends
 from supabase import Client
 
 from app.database import get_supabase_admin
-from app.db_safe import safe_profile_update, safe_read
+from app.db_safe import safe_count, safe_profile_update, safe_read
 from app.deps import get_user_db
 from app.services.location_normalizer import derive_location_columns
 from app.services.scoring import level_name
+
+_IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def india_week_start(now: datetime | None = None) -> tuple[date, datetime]:
+    """Monday 00:00:00 Asia/Kolkata (UTC+05:30) as (local_date, aware_datetime).
+
+    Do not reuse `last_monday()`: it uses the server's clock, not India time.
+    """
+    current = (now or datetime.now(timezone.utc)).astimezone(_IST)
+    monday = current.date() - timedelta(days=current.weekday())
+    return monday, datetime(monday.year, monday.month, monday.day, 0, 0, 0, tzinfo=_IST)
 
 
 # The values that define "which jobs am I asking Myro for". Order matters inside
@@ -254,6 +266,40 @@ class UsersRepository:
             "p_user_id": user_id,
             "p_company_name": company_name,
         }).execute()
+
+    def _applications_sent_since(self, user_id: str, since_utc: str) -> int:
+        return safe_count(
+            self._db.table("job_applications")
+            .select("job_id", count="exact")
+            .eq("user_id", user_id)
+            .gte("applied_at", since_utc),
+            default=0,
+            context="users.weekly_goal.done",
+        )
+
+    def get_weekly_goal(self, user_id: str, now: datetime | None = None) -> dict[str, Any]:
+        """Return `{goal, done, week_start}` where `done` counts applied_at >= Monday 00:00 IST."""
+        week_start, week_start_dt = india_week_start(now)
+        since_utc = week_start_dt.astimezone(timezone.utc).isoformat()
+        row = safe_read(
+            self._db.table("user_profiles").select("weekly_goal").eq("id", user_id).maybe_single(),
+            default={},
+            context="users.weekly_goal.read",
+        )
+        raw_goal = row.get("weekly_goal") if isinstance(row, dict) else None
+        goal = int(raw_goal) if raw_goal is not None else None
+        done = self._applications_sent_since(user_id, since_utc)
+        return {"goal": goal, "done": done, "week_start": week_start}
+
+    def set_weekly_goal(
+        self, user_id: str, goal: int | None, now: datetime | None = None
+    ) -> dict[str, Any]:
+        """Persist `user_profiles.weekly_goal` (1..20 or None) and return current week progress."""
+        self._db.table("user_profiles").update({"weekly_goal": goal}).eq("id", user_id).execute()
+        week_start, week_start_dt = india_week_start(now)
+        since_utc = week_start_dt.astimezone(timezone.utc).isoformat()
+        done = self._applications_sent_since(user_id, since_utc)
+        return {"goal": goal, "done": done, "week_start": week_start}
 
 
 

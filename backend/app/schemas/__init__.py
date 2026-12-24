@@ -115,6 +115,8 @@ from app.schemas.users import (
     UserProfileResponse,
     UserSkillItem,
     UserSkillsByDomainResponse,
+    WeeklyGoalResponse,
+    WeeklyGoalUpdate,
 )
 from app.schemas.profile import (
     JobOverlapResponse,
@@ -158,6 +160,7 @@ __all__ = [
     "SkillResponse", "SkillsListResponse",
     "UpdateProfileRequest", "UpdateProfileResponse", "UserProfileResponse",
     "UserSkillItem", "UserSkillsByDomainResponse",
+    "WeeklyGoalResponse", "WeeklyGoalUpdate",
     "FollowCompanyRequest", "FollowedCompany", "FollowedCompaniesResponse",
     "SkillCorrectionRequest", "SkillCorrectionResponse",
     "TitleFilterResponse", "UpdateTitleFilterRequest", "TitleFilterRedraftResponse",

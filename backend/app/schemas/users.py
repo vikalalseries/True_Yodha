@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
@@ -178,3 +178,13 @@ class UpdateTitleFilterRequest(BaseModel):
 class TitleFilterRedraftResponse(BaseModel):
     queued: bool
     track_id: int | None = None
+
+
+class WeeklyGoalResponse(BaseModel):
+    goal: int | None = None
+    done: int = 0
+    week_start: date
+
+
+class WeeklyGoalUpdate(BaseModel):
+    goal: int | None = Field(default=None, ge=1, le=20)

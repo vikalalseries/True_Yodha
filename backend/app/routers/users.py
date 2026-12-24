@@ -27,6 +27,8 @@ from app.schemas import (
     UserProfileResponse,
     UserSkillItem,
     UserSkillsByDomainResponse,
+    WeeklyGoalResponse,
+    WeeklyGoalUpdate,
 )
 from app.services import followed_companies, followed_company_alerts
 from app.services import forward_pass, presence
@@ -414,3 +416,22 @@ def redraft_title_filter(
 
     pile.invalidate(db, principal.id, track_id=track_id)
     return TitleFilterRedraftResponse(queued=queued, track_id=track_id)
+
+
+@router.get("/me/weekly-goal", response_model=WeeklyGoalResponse)
+def get_weekly_goal(
+    principal: Principal = Depends(get_principal),
+    users_repo: UsersRepository = Depends(get_token_users_repository),
+) -> WeeklyGoalResponse:
+    """Weekly application goal and applications sent since Monday 00:00 IST (W2)."""
+    return WeeklyGoalResponse(**users_repo.get_weekly_goal(principal.id))
+
+
+@router.put("/me/weekly-goal", response_model=WeeklyGoalResponse)
+def set_weekly_goal(
+    body: WeeklyGoalUpdate,
+    principal: Principal = Depends(get_principal),
+    users_repo: UsersRepository = Depends(get_token_users_repository),
+) -> WeeklyGoalResponse:
+    """Set (1–20) or clear (null) the user's weekly application goal (W2)."""
+    return WeeklyGoalResponse(**users_repo.set_weekly_goal(principal.id, body.goal))

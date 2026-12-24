@@ -4,6 +4,7 @@ type JobId = string | null | undefined
 
 export const dataKeys = {
   profile: () => ["profile"] as const,
+  weeklyGoal: () => ["weekly-goal"] as const,
   xpBalance: () => ["xp", "balance"] as const,
   activeWork: () => ["active-work"] as const,
   titleFilter: (trackId?: number | null) => ["title-filter", trackId ?? 0] as const,
@@ -143,6 +144,7 @@ export function invalidateTargetRoleData(queryClient: QueryClient): void {
 export function invalidateJobData(queryClient: QueryClient): void {
   queryClient.invalidateQueries({ queryKey: dataKeys.jobs() })
   queryClient.invalidateQueries({ queryKey: dataKeys.applications() })
+  queryClient.invalidateQueries({ queryKey: dataKeys.weeklyGoal() })
 }
 
 export function invalidateJobPathData(queryClient: QueryClient, jobId: JobId): void {
