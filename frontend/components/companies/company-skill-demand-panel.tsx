@@ -74,14 +74,9 @@ export function CompanySkillDemandPanel({ companyName }: { companyName: string }
   if (!showSkillIntelligence) {
     return (
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[var(--tm-border-soft)] bg-[var(--tm-surface)] p-5 sm:p-6">
-        <div>
-          <h2 className="text-balance text-sm font-semibold text-[var(--tm-text)]">
-            What skills is {companyName} hiring for?
-          </h2>
-          <p className="mt-1 text-pretty text-xs text-[var(--tm-text-faint)]">
-            Open the latest skill-demand snapshot when you need it.
-          </p>
-        </div>
+        <h2 className="text-balance text-sm font-semibold text-[var(--tm-text)]">
+          Skills {companyName} hires for
+        </h2>
         <Button type="button" variant="neutral" size="sm" onClick={() => setShowSkillIntelligence(true)}>
           Show skill demand
         </Button>

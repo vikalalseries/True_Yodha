@@ -38,7 +38,7 @@ const newsreader = localFont({
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://www.himyro.com"),
-  title: "Myro - One hub for every CV version",
+  title: "Myro — Prepare for MNC Jobs Hiring in India",
   description:
     "Save your master CV, tailor versions for internships and jobs, and know which resume to send next.",
   manifest: "/manifest.webmanifest",
@@ -56,14 +56,14 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     url: "https://www.himyro.com",
-    title: "Myro - One hub for every CV version",
+    title: "Myro — Prepare for MNC Jobs Hiring in India",
     description:
       "Save your master CV, tailor versions for internships and jobs, and know which resume to send next.",
     siteName: "Myro",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Myro - One hub for every CV version",
+    title: "Myro — Prepare for MNC Jobs Hiring in India",
     description:
       "Save your master CV, tailor versions for internships and jobs, and know which resume to send next.",
   },

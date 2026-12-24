@@ -84,7 +84,7 @@ export function PackOffer({
           <span className="hc-card-meta">First draft in 24h</span>
         </div>
         <p className="hc-card-note">
-          Rewritten by a reviewer — not AI — {jobId ? "against this job" : "for your target role"}, with ongoing CV updates for 1 quarter until you land a job plus a 30-minute call.
+          A reviewer rewrites your CV {jobId ? "for this job" : "for your target role"}, updates it for 3 months, and takes a 30-minute call with you.
         </p>
         <ApplyPackBuy jobId={jobId} surface={surface} label="Get 3-month CV support" />
         {fullPack ? (

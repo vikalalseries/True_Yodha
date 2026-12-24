@@ -9,9 +9,9 @@ import { MYRO_COINS_POLICY, jobsFor } from "@/lib/xp-policy"
 import "./intel-apply-pack.css"
 
 const POINTS = [
-  `${formatCount(MYRO_COINS_POLICY.packCoins)} Myro Coins: enough for ${jobsFor(MYRO_COINS_POLICY.packCoins)} jobs you want, each tailored, applied and prepped`,
-  "Continuous CV support for 3 months (1 quarter) until you land a job — rewritten by a named reviewer, or a LinkedIn rewrite",
-  "A 30-minute walkthrough call on WhatsApp. First draft back within 24 hours, bought once",
+  `${formatCount(MYRO_COINS_POLICY.packCoins)} Myro Coins: ${jobsFor(MYRO_COINS_POLICY.packCoins)} jobs tailored, applied and prepped`,
+  "3 months of CV support from a named reviewer, or a LinkedIn rewrite",
+  "A 30-minute call on WhatsApp. First draft within 24 hours",
 ]
 
 /** The paid offer follows the live market evidence that informs it. */

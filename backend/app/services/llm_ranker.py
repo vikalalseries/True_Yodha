@@ -284,7 +284,7 @@ Respond ONLY with valid JSON, no prose outside it, matching exactly:
   "culture_fit": float,
   "risk_score": float,
   "summary": "2-3 sentence honest summary",
-  "pick_reason": "ONE or TWO sentences said TO the candidate, in second person",
+  "pick_reason": "ONE sentence of at most 20 words, said TO the candidate",
   "strengths": ["...", "..."],
   "concerns": ["...", "..."],
   "recommendation": "Apply|Negotiate|Skip",
@@ -305,7 +305,7 @@ Respond ONLY with valid JSON, no prose outside it, matching exactly:
 - Say the specific thing that makes this job worth their time, and the one thing that does not. Name a skill, a title or a city — never "strong alignment" or "great opportunity".
 - If it moves them away from the target roles above, say that in plain words.
 - No filler: no "leverage", "robust", "seamless", "landscape", "showcase", "in today's".
-- Two sentences maximum. It sits on a card."""
+- One sentence, at most 20 words. It sits on a card. Lead with the reason itself: never open with "You should consider" or "This role"."""
 
 
 #: What the judge reads in place of a description when the company published

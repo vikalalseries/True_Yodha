@@ -75,10 +75,8 @@ export default function ApplyPackPage() {
         <main className="ap-page tm-page-enter">
           <header className="ap-head">
             <p className="ap-kicker">Human CV Writing · 3 Months Continuous Support</p>
-            <h1>Continuous CV support until you land your job.</h1>
-            <p>
-              Rewritten by a real reviewer — not AI — and backed for a full quarter (3 months) as you apply, tailor, and interview. Bought once, no subscription.
-            </p>
+            <h1>CV support until you land the job.</h1>
+            <p>A reviewer rewrites your CV and keeps it current for 3 months. One payment.</p>
           </header>
 
           {slots ? (
@@ -106,7 +104,7 @@ export default function ApplyPackPage() {
             <li>
               <span className="ap-k">CV support</span>
               <span>
-                <strong>Continuous CV support for 3 months (1 quarter) until you land a job.</strong> Full CV rewrite (or LinkedIn rewrite) back within 24 hours, plus ongoing CV updates as you apply and shortlist.
+                <strong>3 months of CV support.</strong> A full CV or LinkedIn rewrite within 24 hours, then updates as you apply.
               </span>
             </li>
             <li>

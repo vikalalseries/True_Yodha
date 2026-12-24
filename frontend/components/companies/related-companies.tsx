@@ -45,12 +45,10 @@ export async function RelatedCompanies({ current }: { current: string }) {
       <h2 style={{ margin: "0 0 4px", fontSize: "var(--tm-fs-heading)", fontWeight: 600, letterSpacing: "-0.02em", color: "var(--tm-text)" }}>
         More companies hiring
       </h2>
-      <p style={{ margin: "0 0 16px", fontSize: "var(--tm-fs-body)", color: "var(--tm-text-muted)" }}>
-        Explore live roles at other companies Myro tracks, or{" "}
+      <p style={{ margin: "0 0 16px", fontSize: "var(--tm-fs-body)" }}>
         <Link href="/companies" style={{ color: "var(--tm-accent-text)", textDecoration: "underline" }}>
-          browse the full directory
+          All companies
         </Link>
-        .
       </p>
       <ul
         style={{

@@ -53,6 +53,9 @@ function JobRow({
     <FeedCard
       variant="compact"
       data={feedDataFromCompanyJob(job)}
+      // A row opens its job the way the feed does: straight into a CV for it,
+      // or the sign-up door for a visitor.
+      onOpen={isAuthed ? onTailor : onSignUp}
       actions={
         <CapturePill
           status={!isAuthed ? "signed-out" : saved ? "saved" : "rest"}

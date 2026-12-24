@@ -61,6 +61,12 @@ export function CardBrainBadges({ job }: { job: JobFeedItem }) {
   )
 }
 
+/** Myro's one line to the reader on a feed card, held to two lines; the full
+ *  read lives in the card's "Why you fit" tab. */
+export function ReaderLede({ line }: { line: string | null }) {
+  return line ? <p className="fc-reason">{line}</p> : null
+}
+
 // ── the card (web list) ──────────────────────────────────────────────────────
 
 /**

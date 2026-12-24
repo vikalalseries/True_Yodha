@@ -75,7 +75,7 @@ export function AgentPicksBand({
         </div>
         <p className="tm-agentpicks-sub">
           {picks.length > 0
-            ? "Hand-vetted by Myro’s career brain for your level, goals and city. Start here."
+            ? "Judged for your level, goals and city."
             : /* Promising a hand-vetted shortlist above an empty band is the
                  apology-shaped state design-over-words exists to stop. Say what
                  is true: nothing cleared the bar, and here is why. */
@@ -115,10 +115,8 @@ export function AgentPicksBand({
       <div className="tm-agentpicks-divider" role="separator">
         <span className="tm-agentpicks-divider-line" aria-hidden />
         <p className="tm-agentpicks-divider-copy">
-          <strong>That’s the end of your Agent picks.</strong> Everything below is matched by
-          algorithm alone — ranked on skill overlap, not hand-checked. Browse and save what you
-          like, but the picks above are the ones worth your application time. Fresh picks land
-          after the next market scan.
+          <strong>End of your picks.</strong> Below, ranked by skill overlap only. New picks
+          after the next scan.
         </p>
       </div>
       )}

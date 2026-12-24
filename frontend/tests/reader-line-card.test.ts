@@ -19,7 +19,7 @@ test("a blank reason is no line, and summary is never the line", () => {
 test("the market card gets the reader line and never the summary", () => {
   const column = read("components/market/market-jobs-column.tsx")
   const take = read("components/jobs/myro-take.tsx")
-  assert.match(column, /lede=\{readerLine\(row\.job\)/)
+  assert.match(column, /lede=\{<ReaderLede line=\{readerLine\(row\.job\)\}/)
   assert.doesNotMatch(column, /lede=\{[^}]*summary/)
   assert.match(take, /readerLine\(r\)/)
   assert.doesNotMatch(take, /pick_reason \|\| .*\.summary/)

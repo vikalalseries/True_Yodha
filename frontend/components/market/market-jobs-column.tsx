@@ -17,7 +17,7 @@ import { openRefreshGate } from "@/store/refreshGateStore"
 import { SetupNudge } from "@/components/common/setup-nudge"
 import { PasteJobEntry } from "@/components/job-import/paste-job-entry"
 import { VirtualFeed } from "@/components/jobs/virtual-feed"
-import { JobCard } from "./job-card"
+import { JobCard, ReaderLede } from "./job-card"
 import { readerLine } from "@/lib/jobs/reader-line"
 import { plainSkill } from "@/lib/jobs/skill-name"
 import "@/components/jobs/agent-pick-lede.css"
@@ -294,7 +294,7 @@ export function MarketJobsColumn({
                     companyAction={row.story.kind === "company" ? followCompany.action(row.story.company) : undefined}
                   />
                 ) : (
-                  <JobCard job={row.job} match={matchById.get(row.job.job_id)} pulse={pulses.get(row.job.job_id)} hasCv={hasCv} lede={readerLine(row.job)} token={token} stage={stageOf?.(row.job.job_id)} onOpen={() => onOpenJob(row.job)} onSave={() => onSave(row.job)} onSkip={() => onSkip(row.job)} onTailor={() => { onSave(row.job); openTailor(row.job, "market") }} />
+                  <JobCard job={row.job} match={matchById.get(row.job.job_id)} pulse={pulses.get(row.job.job_id)} hasCv={hasCv} lede={<ReaderLede line={readerLine(row.job)} />} token={token} stage={stageOf?.(row.job.job_id)} onOpen={() => onOpenJob(row.job)} onSave={() => onSave(row.job)} onSkip={() => onSkip(row.job)} onTailor={() => { onSave(row.job); openTailor(row.job, "market") }} />
                 )
               }
             />

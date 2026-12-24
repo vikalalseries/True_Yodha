@@ -176,10 +176,7 @@ export function PrepRail({
             <h1>Preparation</h1>
             {live > 0 ? <span className="prp-rail-live">{live} live</span> : null}
           </div>
-          <p className="prp-rail-sub">
-            Every room walks the same four steps. Clear a step once and it counts
-            wherever it applies.
-          </p>
+          <p className="prp-rail-sub">Four steps a room. A cleared step counts in every room.</p>
           {/* The legend keys the pip columns. With no rooms it keys nothing. */}
           {apps.length > 0 || role ? (
             <div className="prp-legend">

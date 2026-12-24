@@ -258,6 +258,8 @@ function MarketRoute() {
   useEarlyFeed()
   return (
     <RequiresCareerTarget>
+      {/* The tabs name the page for sighted readers; a screen reader needs one heading. */}
+      <h1 className="sr-only">Jobs</h1>
       <IntelPageInner />
     </RequiresCareerTarget>
   )

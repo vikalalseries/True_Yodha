@@ -327,3 +327,16 @@ a.fc-chip.is-gap:hover { border-color: var(--tm-int-border); color: var(--tm-int
   .fc-card { transition: opacity 120ms ease; }
   .fc-card.is-leaving { transform: none; }
 }
+
+/* Myro's line to the reader, above the card's main row. Two lines at most: the
+   full read is one tap away in "Why you fit". Not interactive, so no accent. */
+.fc-reason {
+  margin: 0 0 10px;
+  font-size: var(--tm-fs-body);
+  line-height: 1.5;
+  color: var(--tm-text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}

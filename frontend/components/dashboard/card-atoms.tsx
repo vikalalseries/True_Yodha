@@ -187,7 +187,9 @@ function relTime(iso: string | null): string | null {
  */
 export function PulseRow({ pulse, mobile, bare }: { pulse?: JobPulse; mobile?: boolean; bare?: boolean }) {
   const edge = bare ? " bare" : ""
-  if (!pulse) return <div className={`tm-pulse tm-pulse-reserve${edge}`} aria-hidden />
+  // No row at all until there is something to say. A reserved empty row read as
+  // a broken gap above the card's actions whenever a job had no signal yet.
+  if (!pulse) return null
 
   const verified = relTime(pulse.last_verified_at)
   const tracking = pulse.tracking_count
@@ -200,6 +202,8 @@ export function PulseRow({ pulse, mobile, bare }: { pulse?: JobPulse; mobile?: b
   const reportedGone = pulse.quality_report_count != null && pulse.quality_report_count > 0
     ? pulse.quality_report_count
     : null
+
+  if (!reportedGone && !closed && !likelyClosed && !verified && tracking == null && !signal) return null
 
   return (
     <div className={`tm-pulse${mobile ? " mobile" : ""}${edge}`}>

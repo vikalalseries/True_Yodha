@@ -1007,10 +1007,9 @@ html[data-work-strip="open"] {
 
 /* ── Job Pulse trust row (Job Intelligence) ───────────────────────
    Shared across dashboard + market cards so the community signal reads
-   identically everywhere. Reserves height before hydration so the card
-   never jumps, then fades in once the batched pulse arrives. */
-.tm-pulse,
-.tm-pulse-reserve {
+   identically everywhere. Rendered only when it has something to say, and
+   fades in once the batched pulse arrives. */
+.tm-pulse {
   min-height: 31px; padding: 7px 0;
 }
 .tm-pulse {

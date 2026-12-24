@@ -157,7 +157,7 @@ Also give, as before:
 - legitimacy_tier ("high_confidence" | "caution" | "suspicious") and legitimacy_reason, from the description alone. A missing description is not a ghost-job signal.
 - summary, pick_reason, strengths, concerns, application_angle, archetype, level_strategy, personalization, star_pointers (real CV items only; [] if none), ctc_lpa [low, high] with ctc_basis "stated" or "estimated", and breaks (the numbers of the won't-take lines this posting breaks; [] if none).
 
-`pick_reason` is written TO the candidate: "you" and "your", never "the candidate". Name the specific thing that makes this job worth their time and the one thing that does not. Two sentences at most. No filler.
+`pick_reason` is written TO the candidate: "you" and "your", never "the candidate". Name the specific thing that makes this job worth their time and the one thing that does not. One sentence, at most 20 words, led by the reason itself: never open with "You should consider" or "This role". No filler.
 
 Respond ONLY with valid JSON, matching exactly:
 {{
@@ -166,7 +166,7 @@ Respond ONLY with valid JSON, matching exactly:
   "level": {{"score": int or null, "jd": "quoted JD line or null"}},
   "growth": {{"score": int or null, "jd": "quoted JD line or null"}},
   "summary": "2-3 sentences",
-  "pick_reason": "1-2 sentences to the candidate",
+  "pick_reason": "1 sentence, at most 20 words, to the candidate",
   "strengths": ["..."],
   "concerns": ["..."],
   "application_angle": "1-2 sentences",

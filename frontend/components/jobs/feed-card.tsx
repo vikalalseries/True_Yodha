@@ -152,9 +152,9 @@ export function FeedCard({
   const countInPill = data.fit?.kind === "overlap" && showCount
   const fitInTop = hasFit && fit == null && data.fit != null && !ringFit && !countInPill
 
-  // A card is only a button when the whole row does something (opens a drawer).
-  // Company-page rows have no whole-card action (Save is the only affordance), so
-  // they render as a plain container — not a misleading focusable "button".
+  // A card is only a button when the whole row does something: opens a drawer,
+  // or on a company page opens a CV for the job. Without that it renders as a
+  // plain container, not a misleading focusable "button".
   const interactive = !!onOpen
 
   return (
