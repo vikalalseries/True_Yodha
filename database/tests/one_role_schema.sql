@@ -64,7 +64,7 @@ create table pgmq.sent (message jsonb);
 create function pgmq.send(p_queue text, p_message jsonb, p_delay integer) returns bigint
 language sql as $$ insert into pgmq.sent values (p_message); select 1::bigint $$;
 
-create table public.job_skills (job_id text not null, skill_id integer not null);
+create table public.job_skills (job_id text not null, skill_id integer not null, is_primary boolean default false);
 create table public.skill_floor_queue (
   job_id text primary key references public.jobs (job_id) on delete cascade,
   enqueued_at timestamptz not null default now(),
