@@ -2841,7 +2841,8 @@ class JobsRepository:
                 "archetype, legitimacy_tier, legitimacy_reason, "
                 "level_strategy, personalization, star_pointers, pick_reason, "
                 "ctc_low_lpa, ctc_high_lpa, ctc_basis, "
-                "jobs(job_title, company_name, industry, location, location_raw, location_city, "
+                # `role_key` is `public.role_key(jobs)`: the database computes it (#82).
+                "jobs(job_title, role_key, company_name, industry, location, location_raw, location_city, "
                 "location_country, location_mode, location_quality, locations, location_states, apply_url, "
                 "job_summary, job_description, "
                 "date_posted, seniority_level, work_mode, min_years_experience, max_years_experience, "

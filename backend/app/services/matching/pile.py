@@ -190,11 +190,16 @@ def scan_titles(
     year_span: tuple[float, float] | None = None,
     companies: list[str] | None = None,
     per_company: int | None = None,
+    prefer: list[str] | None = None,
 ) -> list[TitleScanHit]:
     """Run `public.title_scan` over every live title in scope (worker-only).
 
     Never called on an HTTP read path: the drain builds and caches the ordered
     pile, and `/market` reads the cache. No pre-filter count cap.
+
+    The scan returns one job per company, role and place. `prefer` names the jobs
+    this person was already judged on: where one of them is a copy of the role,
+    it is the copy returned, so the role is not judged again (#82).
     """
     pos = _clean_list(tf.positive)
     if not pos:
@@ -213,6 +218,8 @@ def scan_titles(
         params["p_companies"] = _clean_list(companies)
     if per_company is not None:
         params["p_per_company"] = per_company
+    if prefer:
+        params["p_prefer"] = prefer
 
     rows = db.rpc(_TITLE_SCAN_RPC, params).execute().data or []
     hits: list[TitleScanHit] = []
@@ -240,12 +247,25 @@ def scan_titles(
     return rank_title_hits(hits)
 
 
+def _judged_job_ids(db: Any, user_id: str) -> list[str]:
+    from app.repositories.job_skills_read_model import fetch_all_rows
+
+    rows = fetch_all_rows(
+        db,
+        table="user_job_matches",
+        columns="id, job_id",
+        query_builder=lambda q: q.eq("user_id", user_id),
+    )
+    return sorted({str(row["job_id"]) for row in rows if row.get("job_id")})
+
+
 def scan_for_profile(
     db: Any,
     tf: TitleFilter,
     profile: dict[str, Any],
     *,
     followed_companies: list[str] | None = None,
+    prefer: list[str] | None = None,
 ) -> tuple[list[TitleScanHit], list[TitleScanHit]]:
     """Scan followed companies first (capped per company), then every live
     matching title in scope with no silent count cap."""
@@ -260,12 +280,13 @@ def scan_for_profile(
             year_span=span,
             companies=names,
             per_company=FOLLOWED_PER_COMPANY,
+            prefer=prefer,
         )
         if names
         else []
     )
     lead_ids = {h.job_id for h in followed}
-    all_hits = scan_titles(db, tf, countries=countries, year_span=span)
+    all_hits = scan_titles(db, tf, countries=countries, year_span=span, prefer=prefer)
     rest = rank_title_hits([h for h in all_hits if h.job_id not in lead_ids])
     return followed, rest
 
@@ -516,7 +537,7 @@ async def build(
             active_tf = resolved
 
     followed_hits, rest_hits = scan_for_profile(
-        db, active_tf, profile, followed_companies=names
+        db, active_tf, profile, followed_companies=names, prefer=_judged_job_ids(db, user_id)
     )
     followed_hits = _filter_admitted(db, profile, followed_hits)
     rest_hits = _filter_admitted(db, profile, rest_hits)

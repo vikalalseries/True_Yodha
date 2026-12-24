@@ -1183,7 +1183,7 @@ The single ordered set of live jobs that reach the judge for one `(person, direc
 
 **Operations**
 
-- **`build`** *(worker-only, never on an HTTP read path)* — runs the Title Filter scan over every live title in the person's country and years (no pre-filter count cap), collapses duplicate postings (one company + title + place), puts followed companies first (#72 M0, capped per company), fuses Title rank and Meaning rank via reciprocal-rank fusion (`k = 60`, jobs without a vector taking title rank alone; ties broken by real description, then freshness), and caches the ordered pile for `(person, eval_context)`.
+- **`build`** *(worker-only, never on an HTTP read path)* — runs the Title Filter scan over every live title in the person's country and years (no pre-filter count cap), collapses repeat postings (one company + **role** + place; `public.job_role`: the title without its city or job code, plus the skill and years the job states, #82) and keeps the copy the person was already judged on, puts followed companies first (#72 M0, capped per company), fuses Title rank and Meaning rank via reciprocal-rank fusion (`k = 60`, jobs without a vector taking title rank alone; ties broken by real description, then freshness), and caches the ordered pile for `(person, eval_context)`.
 - **`page(cursor, size)`** *(cached read)* — returns a `PilePage(ids, followed_ids, next_cursor, at_end)` in exact pile order.
 - **`summary`** *(cached read for `/market`)* — returns total pile size, judged count, unread followed-company count, and whether the pile is building or `at_end`.
 - **`invalidate`** — clears the cached pile whenever the direction, Title Filter chips, CV, or followed companies change.

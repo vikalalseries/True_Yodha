@@ -104,3 +104,37 @@ jobs:
             psql -v ON_ERROR_STOP=1 -f "$file"
             echo "::endgroup::"
           done
+
+  one-role:
+    name: One role, one card on Postgres (spec #82)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Apply the schema and the migrations, then run the cases
+        run: |
+          for file in \
+            database/tests/one_role_schema.sql \
+            database/migrations/20261213110000_title_scan_over_job_search_index.sql \
+            database/migrations/20261224170000_jobs_role_detail.sql \
+            database/migrations/20261224180000_one_label_for_a_role.sql \
+            database/tests/one_role.sql
+          do
+            echo "::group::$file"
+            psql -v ON_ERROR_STOP=1 -f "$file"
+            echo "::endgroup::"
+          done

@@ -1,6 +1,6 @@
 # One role, one card
 
-**Build spec #82. Proposed 2026-12-24, waiting for Shivam.** Two repos: this one
+**Build spec #82. Approved 2026-12-24 (Shivam).** Two repos: this one
 and `myro-job-scraper`. Extends CONTEXT.md → the pile's `build`, which already
 "collapses duplicate postings (one company + title + place)".
 
@@ -45,15 +45,20 @@ scraper ── role_detail ("java full stack development · 5") ──▶ jobs
                                                                │ hourly
                                                job_search_index.role_key
                                                                │
-      ┌───────────────┬───────────────┬────────────────┬───────┴────────┐
-   title_scan   candidates_for_user  search     recommendations   company page
+              ┌────────────────┬────────────────┬──────────────┴─┐
+          title_scan        search       recommendations    company page
 ```
 
 - `public.job_role(title, city, detail)` is the only definition. The index stores
-  its answer as `role_key`. Each reader above drops its own rule and reads it.
+  its answer as `role_key`; `role_key(jobs)` gives it for a row of `jobs`. Each
+  reader above drops its own rule and reads it. `candidates_for_user` keeps its
+  own: it already takes one job per title in any city, the best on skills.
+- A title's short words and levels count ("AI", "L3"). Job codes do not: a word
+  with three or more digits is one.
 - `jobs.role_detail` is one new nullable column. The scraper stamps it from the
-  job's own "Must have skills … Minimum N years" line. Reading it in the hourly
-  refresh took 13.5 s for 2,389 texts, so it is stamped once at write.
+  job's own "Must have skills" or "Skill required" line, and the least years
+  (23,020 of Accenture's 24,688 state it). Reading it in the hourly refresh took
+  13.5 s for 2,389 texts, so it is stamped once at write.
 - **Which opening stands for the role:** one in the person's cities, then one
   already judged for them, then one with a description, then the last confirmed.
 - **The pile** picks per role and city in SQL, applies the person's cities, then
@@ -73,8 +78,8 @@ scraper ── role_detail ("java full stack development · 5") ──▶ jobs
 | | What | Proof |
 |---|---|---|
 | **R0** | Scraper: publish only the Accenture jobs Myro already has, for now. Unblocks the weekly full scrape. | A full Accenture run adds 0 jobs and fills about 6,650 missing descriptions |
-| **R1** | `role_detail`, `job_role()`, `role_key` in the index; `title_scan`, `candidates_for_user`, search and `dedupe_roles` read it. | "AI / ML Engineer" and "BI Engineer" are two cards. Bengaluru's Java and SAP engineers are two cards. No list shows one role twice |
-| **R2** | "N openings" on the card, city choice on the job page, a pass covers the role. | At 375px. A passed role does not come back from another city |
+| **R1** | `role_detail`, `job_role()`, `role_key` in the index; `title_scan`, search and `dedupe_roles` read it, still per city. The scan keeps the copy a person was already judged on. | "AI / ML Engineer" and "BI Engineer" are two cards. Bengaluru's Java and SAP engineers are two cards. No list shows one role twice in one city |
+| **R2** | One card per role in any city, with "N openings", the city choice on the job page, and a pass that covers the role. One step, or a person open to two cities would lose sight of one. | At 375px. A passed role does not come back from another city |
 | **R3** | AI reads one opening per role: tagging, vectors and judging reuse the sibling's answer when the text is the same, and otherwise wait until that opening is the one shown. | Repeat judgements under 5%. Accenture's extra jobs cost about 3,776 readings, not 15,674 |
 | **R4** | Remove R0's hold: all 24,688 Accenture jobs. | Lists stay one card per role. Title-scan time no worse than before |
 | **R5** | Company page lists roles with their openings. | Axis reads as 700 roles, 9,356 openings |
@@ -86,8 +91,8 @@ only as true as the label. Each step is one PR.
 ## 5 · Risks
 
 - **`job_search_index` is a materialized view**, so a new column means building
-  its replacement beside it and swapping in one transaction. Refresh takes 10 s
-  now; the swap is off if it takes more than 15 s.
+  its replacement beside it and swapping in one transaction. Done 2026-12-24: a
+  real refresh takes 52 to 123 s, and the label adds about 2.4 s of it.
 - **Reads on Micro.** R4 adds 22% more rows to a scan that already opens
   `slow_200` notices (R1 in BACKLOG). Measure `title_scan` before and after.
 - **Storage:** about 230 MB on a 2,059 MB database.

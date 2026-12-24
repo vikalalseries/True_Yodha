@@ -71,6 +71,27 @@ def test_scan_titles_passes_all_filter_and_scope_params_to_rpc() -> None:
     assert params["p_per_company"] == 10
 
 
+def test_the_jobs_a_person_was_judged_on_are_the_copies_the_scan_keeps() -> None:
+    """A repeat posting confirmed later took the judged one's place, and the same
+    role was judged again: 10,919 judgements for 8,699 roles on 2026-12-24."""
+    import asyncio
+
+    db = InMemorySupabase(
+        tables={"user_job_matches": [
+            {"id": 1, "user_id": "me", "job_id": "judged-b"},
+            {"id": 2, "user_id": "me", "job_id": "judged-a"},
+            {"id": 3, "user_id": "someone-else", "job_id": "theirs"},
+        ]},
+        rpcs={"title_scan": []},
+    )
+    profile = {"target_role_titles": ["Partner Manager"], "target_location_countries": ["India"]}
+
+    asyncio.run(pile.build(db, "me", profile, tf=TitleFilter(positive=("Partner Manager",))))
+
+    scans = [params for name, params in db.rpc_calls if name == "title_scan"]
+    assert scans and all(params["p_prefer"] == ["judged-a", "judged-b"] for params in scans)
+
+
 def test_scan_titles_empty_positive_skips_rpc() -> None:
     class _GuardDb:
         def rpc(self, *_a: Any, **_kw: Any) -> Any:
