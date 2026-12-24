@@ -10,18 +10,19 @@ Portal: **claude.ai/directory/manage** → Submit new → MCP connector.
 
 ## 0 · Before you open the portal
 
-1. **Check the documentation link is live.** The form needs it, and `main` is
-   production: the `/ai` page (`763f0754`) and the title match (`e557379e`) are on
-   `main`. `https://www.himyro.com/ai` answered 200 on 2026-12-12.
-2. **Use a paid Claude plan** (Pro, Max, Ultra, Team, Enterprise; Free cannot
-   submit). On Team or Enterprise, an Owner submits. The listing belongs to
-   that account's organization for good, so submit from the one that should
-   own Myro's listing.
-3. **Add Myro as a custom connector and run every tool once** (the portal asks
-   you to confirm this). Claude: Customize → Connectors → + Add → Add custom
-   connector → name `Myro`, URL below, **No sign in** → Add. Then in a chat:
-   + → Connectors → turn Myro on, and send the six prompts in §4. Each should
-   answer with real rows; none should say "cannot serve".
+Checked 2026-12-24: `/ai`, `/privacy` and the icon answer 200, and all six
+tools passed on production through MCP Inspector 2.20.0 (§8). What is left
+needs a person signed in to claude.ai:
+
+1. **Use a paid Claude plan** (Pro, Max, Ultra, Team, Enterprise; Free cannot
+   submit). On Team or Enterprise, an Owner submits. Submit from the account
+   that should own Myro's listing.
+2. **Fill the form from §1 to §9**, in the portal's own order. Progress saves
+   in the browser.
+3. **After approval, press Publish** in the portal if it is not live (§10).
+
+The Claude app stops Claude from clicking or typing on claude.ai, so Claude
+cannot fill this form itself.
 
 ---
 
@@ -87,14 +88,16 @@ test script in §0):
 
 | Field | Value |
 |---|---|
-| Company name | *Shivam: the legal name the listing should show* |
+| Company name | `Myro` (the operator our terms and privacy pages name; use the registered name if there is one) |
 | Company website | `https://www.himyro.com` |
-| Primary contact for review | *Shivam: the address that should get reviewer mail* |
+| Primary contact for review | `hello@himyro.com`, or another inbox you read daily |
 
 ## 6 · Authentication
 
-No sign-in. Every tool answers without authentication (public data). Leave the
-OAuth client fields empty.
+No sign-in. Every tool answers without authentication (public data). Pick the
+option that says no sign-in is required, not "Required when the server asks"
+(that is for servers where only some tools need it). Leave the OAuth client
+fields empty.
 
 ## 7 · Data handling
 
@@ -105,7 +108,8 @@ OAuth client fields empty.
 | Sponsored content | No. |
 
 If a reviewer asks where the data comes from: Myro's own crawler reads job
-listings from employers' public careers pages. The connector returns facts
+listings from employers' public careers pages (every live listing on
+2026-12-24; none from a job board, none added by a user). The connector returns facts
 about a listing (title, company, city, work mode, first-seen day) and
 aggregates (skill counts, sector totals, ghost-ad rates). It never returns a
 job description's text or the employer's link; every link points to
@@ -113,7 +117,10 @@ job description's text or the employer's link; every link points to
 
 ## 8 · Test & launch
 
-Tick "ran every tool" only after §0.3. No credentials go in the portal (there
+Tick "ran every tool", through MCP Inspector: Claude ran all six on production
+on 2026-12-24 (Inspector 2.20.0, CLI), each with real rows and no error. To see
+it yourself, add Myro as a custom connector (steps on `/ai`) and send the six
+prompts in §4. No credentials go in the portal (there
 are none). For a Verified review, a reviewer may email for test access: none
 is needed, the URL is public.
 
@@ -131,7 +138,8 @@ is needed, the URL is public.
 
 ## 10 · After submit
 
-Listed as **Community** by default after an automated scan. Anthropic may
+Scanned automatically and approved as **Community** by default. An approved
+listing goes live when someone selects **Publish** in the portal. Anthropic may
 escalate it to **Verified** (a reviewer runs each tool). No fixed review time;
 track it in the portal. Questions: `mcp-review@anthropic.com`. Any later change
 to tools, tool descriptions or data practices is a "material change" to report
@@ -139,7 +147,11 @@ to tools, tool descriptions or data practices is a "material change" to report
 
 ---
 
-## Policy audit (Software Directory Policy, read 2026-11-24)
+## Policy audit (Software Directory Policy dated 2026-10-27; re-read with the review criteria 2026-12-24)
+
+No page says whether crawled listings are acceptable. The nearest rules are 3F
+and the "call your own API" criterion, so the listing text says plainly where the
+data comes from.
 
 | Rule | How Myro meets it |
 |---|---|
