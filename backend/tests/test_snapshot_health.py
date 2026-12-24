@@ -74,12 +74,13 @@ def _ago(hours: float) -> str:
 def test_the_belts_are_the_tables_tasks() -> None:
     """A task the table holds but the declarations do not name would open as
     `dead_man:unknown` — loud, but nameless. Keep the two lists one list."""
+    pattern = re.compile(r"add\s+constraint\s+snapshot_refresh_state_task_check", re.I)
     latest = sorted(
         path
         for path in MIGRATIONS.glob("*.sql")
-        if "add constraint snapshot_refresh_state_task_check" in path.read_text()
+        if pattern.search(path.read_text())
     )[-1]
-    sql = latest.read_text().split("add constraint snapshot_refresh_state_task_check")[1]
+    sql = pattern.split(latest.read_text())[-1]
     tasks = set(re.findall(r"'([a-z_]+)'", sql.split(";")[0]))
     assert tasks == set(SNAPSHOT_TASKS)
 

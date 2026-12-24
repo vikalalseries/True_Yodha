@@ -38,13 +38,14 @@ _FLOOR_PAGE_SIZE = 100  # job_ids are short; 100 keeps the by-id `.in_()` URL sm
 # Rows per job_skills upsert at most: the body is JSON in a POST, so this
 # bounds the request size, not a URL.
 _UPSERT_CHUNK = 1000
-# Jobs per job_skills upsert at most. A statement costs what its jobs cost: a
-# job's first floor rewrites its `jobs` row (role_family, has_skill_floor), and
-# that update reads cold index leaves, ~25-60 ms a job on Micro. 100 jobs took
-# 1.9-3.8 s quiet and crossed the 8 s statement_timeout under ingest load
-# (57014, 52 times to 2026-11-30); 25 took 0.65-1.6 s (2026-12-07, prod,
-# rolled back). Stage A caps a job at 36 skills, so 25 jobs fit in one request.
-_JOBS_PER_WRITE = 25
+# Jobs per job_skills upsert at most. A statement costs what its jobs cost:
+# `trg_refresh_job_role_family_*` computes `role_family` + `main_skills` and
+# updates both `skill_floor_queue` and `jobs` (17+ indexes) inside the same
+# statement. 100 jobs crossed 8 s (57014, 52x to 2026-11-30); 25 still crossed
+# 8 s 6x on 2026-12-24 under 2-replica drain contention during the #82 R3
+# re-floor wave. 10 keeps each statement comfortably sub-second on Micro while
+# remaining 10x fewer round trips than one-at-a-time.
+_JOBS_PER_WRITE = 10
 
 
 def _resolve_skills(db: Client, taxonomy_keys: list[str]) -> dict[str, dict[str, Any]]:

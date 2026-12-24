@@ -199,7 +199,7 @@ def in_progress_section(
         step = int(room.get("current_step") or 1)
         out.append(Entry(
             key=f"prep:{job_id}", kind="prep_step", title=f"Prep step {step} of {_STEPS}",
-            body=_role(jobs.get(job_id)), action_url=f"/preparations/{job_id}?step={step}",
+            body=_role(jobs.get(job_id) or room), action_url=f"/preparations/{job_id}?step={step}",
             at="",
         ))
     return out[:IN_PROGRESS_CAP]
@@ -233,21 +233,45 @@ def unread(store: BellStore, user_id: str) -> int:
 
 
 def read(store: BellStore, user_id: str, *, now: datetime | None = None) -> dict[str, Any]:
-    prefs = store.prefs(user_id)
-    new = _new(store, user_id, prefs)
-    pending = store.pending_clicks(user_id) if prefs.submit_reminders else []
-    tailored = store.tailored(user_id)
-    rooms = store.rooms(user_id)
+    from app.services.concurrent_reads import run_concurrently
+
+    def _read_header() -> tuple[Prefs, list[dict[str, Any]]]:
+        return store.prefs(user_id), store.recent_rows(user_id)
+
+    def _read_activity() -> tuple[list[dict[str, Any]], list[dict[str, Any]], set[str]]:
+        tailored_rows = store.tailored(user_id)
+        pending_rows = store.pending_clicks(user_id)
+        applied_ids = store.applied_job_ids(user_id) if tailored_rows else set()
+        return tailored_rows, pending_rows, applied_ids
+
+    wave = run_concurrently(
+        {
+            "header": _read_header,
+            "activity": _read_activity,
+            "rooms": lambda: store.rooms(user_id),
+        },
+        label="bell.read",
+    )
+    prefs, rows = wave["header"]
+    tailored, raw_pending, applied = wave["activity"]
+    rooms = wave["rooms"]
+
+    gone_ids = sorted({
+        str(r["job_id"]) for r in rows if r.get("kind") == GONE_KIND and r.get("job_id")
+    })
+    acted = store.acted_job_ids(user_id, gone_ids) if gone_ids else set()
+    new = new_section(rows, acted, prefs)
+    pending = raw_pending if prefs.submit_reminders else []
     job_ids = sorted(
         {str(c["job_id"]) for c in pending}
         | {str(t["job_id"]) for t in tailored if t.get("job_id")}
-        | {str(r["job_id"]) for r in rooms}
+        | {str(r["job_id"]) for r in rooms if r.get("job_id") and not r.get("job_title")}
     )
     progress = in_progress_section(
         pending=pending,
         tailored=tailored,
         rooms=rooms,
-        applied=store.applied_job_ids(user_id) if tailored else set(),
+        applied=applied,
         jobs=store.jobs(job_ids) if job_ids else {},
         prefs=prefs,
         now=now or datetime.now(timezone.utc),

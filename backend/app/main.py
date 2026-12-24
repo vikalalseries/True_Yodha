@@ -275,32 +275,39 @@ async def robots() -> str:
 
 
 @app.get("/health")
-async def health_check() -> dict:
+def health_check() -> dict:
     # Dead-men for the active background belts. Throttled internally, so probe
-    # frequency doesn't drive DB load, and they never flip `status`.
+    # frequency doesn't drive DB load, and they never flip `status`. Sync def
+    # keeps Supabase calls off the asyncio event loop; the 4 probes share a
+    # 3-section `run_concurrently` wave (READ_CONTRACT_MAX_SECTIONS = 3).
     from app.services import (
         ingestion_health,
         listing_upkeep_health,
         notice_closer_health,
         snapshot_health,
     )
+    from app.services.concurrent_reads import run_concurrently
     from app.services.probe import CLOSER, INGESTION, LISTING_UPKEEP, open_notice, snapshot_belt
 
-    # Corpus health: ingestion replaces listings, and ran dead for nine days in
-    # September before this probe existed.
-    intake = ingestion_health.check_ingestion()
+    checks = run_concurrently(
+        {
+            "intake": ingestion_health.check_ingestion,
+            "upkeep": listing_upkeep_health.check_upkeep,
+            "closer_and_snapshots": lambda: (
+                notice_closer_health.check_closer(),
+                snapshot_health.check_snapshots(),
+            ),
+        },
+        label="health.probes",
+    )
+    intake = checks["intake"]
+    upkeep = checks["upkeep"]
+    closer, snapshots = checks["closer_and_snapshots"]
+
     open_notice(INGESTION, intake.state)
-    # Whether what landed is still being confirmed, company by company.
-    upkeep = listing_upkeep_health.check_upkeep()
     for belt, state in upkeep.states.items():
         open_notice(LISTING_UPKEEP[belt], state)
-    # A quiet digest is the normal case. The closer's heartbeat is how /health
-    # tells a day that sent nothing from a closer that never started.
-    closer = notice_closer_health.check_closer()
     open_notice(CLOSER, closer.state)
-    # The Tier-0 snapshots. Three failed every refresh from 2026-09-07 to 10-04,
-    # each failure recorded where nobody looked. One Notice per task.
-    snapshots = snapshot_health.check_snapshots()
     for task in snapshots.stalled:
         open_notice(snapshot_belt(task), "stalled")
     return {

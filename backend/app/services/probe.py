@@ -38,6 +38,7 @@ SNAPSHOT_TASKS = (
     "analytics",
     "company_directory",
     "company_pulse",
+    "company_skill_demand",
     "ghost_index",
     "job_search",
     "public_provenance",

@@ -71,6 +71,22 @@ def run_round(*, limit: int = ROUND_SIZE) -> dict[str, Any]:
         _running.release()
 
 
+def run_round_safely(*, limit: int = ROUND_SIZE) -> dict[str, Any]:
+    """BackgroundTasks entry point for `POST /internal/listings/check`.
+
+    Starlette runs background tasks after `202 Accepted` has started; an
+    unhandled exception there (such as a transient DB statement timeout on
+    `claim_listings_to_check`) becomes `RuntimeError: Caught handled exception,
+    but response already started` and pages as an unhandled 500. Log and return
+    cleanly so the next ten-minute cron tick retries.
+    """
+    try:
+        return run_round(limit=limit)
+    except Exception as exc:  # noqa: BLE001 — after-response background task boundary
+        log.exception("metric listing_rounds.failed exc=%s", type(exc).__name__)
+        return {"error": type(exc).__name__}
+
+
 def _target(row: dict[str, Any]) -> VerificationTarget:
     return VerificationTarget(
         job_id=str(row["job_id"]),

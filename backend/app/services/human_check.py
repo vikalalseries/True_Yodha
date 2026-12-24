@@ -70,6 +70,7 @@ class CheckInputInvalid(ValueError):
 
 class HumanCheckStore(Protocol):
     def by_id(self, check_id: str) -> dict[str, Any] | None: ...
+    def user_file_by_id(self, check_id: str) -> dict[str, Any] | None: ...
     def by_payment(self, billing_payment_id: str) -> dict[str, Any] | None: ...
     def by_pack(self, pack_payment_id: str, pack_slot: int) -> dict[str, Any] | None: ...
     def for_payment(self, payment_id: str) -> list[dict[str, Any]]:
@@ -92,6 +93,18 @@ def _parse(value: Any) -> datetime:
     return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
 
 
+# Exact columns granted to `authenticated` (20261122140000, 20261220150000,
+# 20261224230000). `contact_whatsapp` and `draft` stay revoked, so a token-client
+# read must never run `select("*")`.
+USER_READ_COLUMNS = (
+    "id,user_id,billing_payment_id,kind,job_id,status,slot_starts_at,due_at,"
+    "reviewer_name,note,reviewed_cv_version_id,linkedin_url,blocks,pasted_at,"
+    "call_closed_at,delivered_at,created_at,target_role,brief,delivered_file_name,"
+    "support_until,landed_at,revision_count,has_contact,has_delivered_file"
+)
+USER_FILE_COLUMNS = "id,user_id,delivered_file_path,delivered_file_name"
+
+
 class SupabaseHumanCheckStore:
     def __init__(self, admin: Any | None = None) -> None:
         self._admin = admin or get_supabase_admin()
@@ -101,6 +114,10 @@ class SupabaseHumanCheckStore:
 
     def by_id(self, check_id: str) -> dict[str, Any] | None:
         res = self._t().select("*").eq("id", check_id).maybe_single().execute()
+        return (res.data if res else None) or None
+
+    def user_file_by_id(self, check_id: str) -> dict[str, Any] | None:
+        res = self._t().select(USER_FILE_COLUMNS).eq("id", check_id).maybe_single().execute()
         return (res.data if res else None) or None
 
     def by_payment(self, billing_payment_id: str) -> dict[str, Any] | None:
@@ -143,7 +160,14 @@ class SupabaseHumanCheckStore:
         return [_parse(r["due_at"]) for r in (res.data or []) if r.get("due_at")]
 
     def for_user(self, user_id: str) -> list[dict[str, Any]]:
-        res = self._t().select("*").eq("user_id", user_id).order("created_at", desc=True).limit(20).execute()
+        res = (
+            self._t()
+            .select(USER_READ_COLUMNS)
+            .eq("user_id", user_id)
+            .order("created_at", desc=True)
+            .limit(20)
+            .execute()
+        )
         return list(res.data or [])
 
     def open_queue(self) -> list[dict[str, Any]]:

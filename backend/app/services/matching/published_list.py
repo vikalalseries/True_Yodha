@@ -192,7 +192,12 @@ def assemble(repo: Any, user_id: str) -> tuple[list[dict[str, Any]], dict[str, A
     from app.services.matching import judgment_meter, pile, targeting, verdict_currency
 
     def _read_profile() -> tuple[dict[str, Any], set[str]]:
-        prof = targeting.for_ranking(repo, user_id).ranking_profile()
+        brief = (
+            targeting.for_currency(repo, user_id)
+            if hasattr(repo, "get_list_columns")
+            else targeting.for_ranking(repo, user_id)
+        )
+        prof = brief.ranking_profile()
         latest = (
             repo.get_latest_baseline_id(user_id)
             if hasattr(repo, "get_latest_baseline_id") else None
@@ -205,9 +210,15 @@ def assemble(repo: Any, user_id: str) -> tuple[list[dict[str, Any]], dict[str, A
         )
         return prof, skill_keys
 
-    def _read_pile_and_passed() -> tuple[Any, list[str]]:
+    def _read_pile_and_passed() -> tuple[Any, list[str] | None]:
         cached = repo.get_cached_pile(user_id) if hasattr(repo, "get_cached_pile") else None
-        passed = repo.passed_on_directions(user_id) if hasattr(repo, "passed_on_directions") else []
+        # `get_list_columns` carries `passed_on_directions` on the same PK read;
+        # only issue a separate query for test fakes that omit `get_list_columns`.
+        passed = (
+            None
+            if hasattr(repo, "get_list_columns")
+            else (repo.passed_on_directions(user_id) if hasattr(repo, "passed_on_directions") else [])
+        )
         return cached, passed
 
     # Three-section fan-out (<= READ_CONTRACT_MAX_SECTIONS) collapses targeting,
@@ -221,14 +232,24 @@ def assemble(repo: Any, user_id: str) -> tuple[list[dict[str, Any]], dict[str, A
         label="jobs.feed.assemble",
     )
     profile, profile_skill_keys = reads["profile"]
-    cached_row, passed_names = reads["pile_and_passed"]
+    cached_row, fallback_passed = reads["pile_and_passed"]
+    if fallback_passed is not None:
+        passed_names = fallback_passed
+    elif "passed_on_directions" in profile:
+        passed_names = [str(f) for f in (profile.get("passed_on_directions") or [])]
+    elif hasattr(repo, "passed_on_directions"):
+        passed_names = repo.passed_on_directions(user_id)
+    else:
+        passed_names = []
     currency = verdict_currency.for_profile(profile)
     aim = direction.of(profile)
     pile_ready = True
+    followed_loaded = False
     if hasattr(repo, "get_cached_pile"):
         # HTTP read path reads ONLY the cached Pile (one PK lookup, zero scans).
         if cached_row:
             the_pile: Any = pile.CachedPile.from_row(cached_row)
+            followed_loaded = bool(the_pile.companies)
         else:
             pile_ready = not aim.is_set
             followed_names = (
@@ -236,6 +257,7 @@ def assemble(repo: Any, user_id: str) -> tuple[list[dict[str, Any]], dict[str, A
                 if hasattr(repo, "get_followed_company_names")
                 else frozenset()
             )
+            followed_loaded = True
             the_pile = pile.Pile(followed=[], rest=[], companies=followed_names)
     else:
         the_pile = pile.Pile(followed=[], rest=[], companies=frozenset())
@@ -315,8 +337,9 @@ def assemble(repo: Any, user_id: str) -> tuple[list[dict[str, Any]], dict[str, A
     )
     floor = deal_breakers.read(profile).pay_floor_lpa
     followed_companies = the_pile.companies
-    if not followed_companies and hasattr(repo, "get_followed_company_names"):
+    if not followed_loaded and not followed_companies and hasattr(repo, "get_followed_company_names"):
         followed_companies = frozenset(repo.get_followed_company_names(user_id))
+        followed_loaded = True
     vetted_cards = [
         _card(
             row,
@@ -347,6 +370,8 @@ def assemble(repo: Any, user_id: str) -> tuple[list[dict[str, Any]], dict[str, A
             the_pile,
             exclude_job_ids=all_stack_ids | {str(c.get("job_id")) for c in vetted_cards},
             include_non_followed=(ranked_count == 0),
+            user_skills=profile_skill_keys,
+            followed_names_loaded=followed_loaded,
         )
         discovery_cards = [_card(row, floor, followed=followed_companies) for row in discovery_rows]
 
