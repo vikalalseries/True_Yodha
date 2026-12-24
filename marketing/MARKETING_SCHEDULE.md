@@ -40,11 +40,13 @@ because the old brand guide named weekend mornings as the student segment's best
 X is off the schedule (Shivam, 2026-11-02): 1 post, 0 followers, and every thread
 is posted by hand. Revisit once LinkedIn and Instagram hold for a month.
 
-## The next four weeks (proposed 2026-12-23, waiting on Shivam)
+## The next four weeks (proposed 2026-12-23, approved by Shivam 2026-12-25)
 
 What the reference accounts do is in [COMPETITORS.md](COMPETITORS.md), section 4. This runs
 over the week above: about five Instagram posts a week, three reels and two carousels.
 Targets are what we aim for, set from our two reels at 258 and 436 views. None is a forecast.
+Each reel, Short and Owl episode is made by [VIDEO_CRAFT.md](VIDEO_CRAFT.md); its best of nine
+is how a format earns its place.
 
 | Week | Goes out | Aim by its end |
 |---|---|---|
