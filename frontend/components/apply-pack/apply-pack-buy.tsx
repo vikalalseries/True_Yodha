@@ -74,7 +74,7 @@ export function ApplyPackBuy({
 
   return (
     <div className="ap-buy">
-      <Button onClick={buy} loading={busy}>
+      <Button variant={surface === "room" ? "outline" : undefined} onClick={buy} loading={busy}>
         {busy ? "Paying…" : `${label} · ${rupees(pack.price_paise)}`}
       </Button>
       {offer?.checks_full ? (

@@ -110,6 +110,7 @@ export function LevelRows({
   requestedPractice = null,
   inlineCourses = [],
   onOpenProgram,
+  onPractisingChange,
 }: {
   rows: LevelRow[]
   token: string
@@ -119,16 +120,24 @@ export function LevelRows({
    *  Start focused — one press from practising, never started by the link
    *  itself (a set is a write). */
   focusKey?: string | null
-  /** Explicit click from the Upskill Next hero card or a Step 1 skill button:
+  /** Explicit click from the room main button or a Step 1 skill button:
    *  starts the inline quiz immediately without requiring a second click. */
   requestedPractice?: PracticeRequest | null
   /** Matched Finlatics courses to surface inline under the skills. */
   inlineCourses?: readonly ShelfRow[]
   onOpenProgram?: (programId: string) => void
+  /** Notifies parent room whether an inline drill is currently active. */
+  onPractisingChange?: (active: boolean) => void
 }) {
   const [practising, setPractising] = React.useState<{ key: string; level: number } | null>(null)
   const practiceRef = React.useRef<HTMLDivElement>(null)
   const lastNonce = React.useRef<number>(0)
+  React.useEffect(() => {
+    onPractisingChange?.(practising !== null)
+  }, [practising, onPractisingChange])
+  React.useEffect(() => {
+    return () => onPractisingChange?.(false)
+  }, [onPractisingChange])
   React.useEffect(() => {
     if (!requestedPractice || requestedPractice.nonce === lastNonce.current) return
     lastNonce.current = requestedPractice.nonce

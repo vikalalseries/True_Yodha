@@ -165,6 +165,7 @@ def to_application(
         last_stage_changed_at=row.get("last_stage_changed_at"),
         match_score=match_score,
         pending_apply=pending_apply,
+        interview_on=row.get("interview_on"),
         cv_badge=cv_badge,
         skills=skills,
         matched_skills=matched,

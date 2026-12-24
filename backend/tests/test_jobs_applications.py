@@ -81,6 +81,16 @@ class _FakeJobsRepository:
         row.update(updates)
         self.application_rows_by_job[job_id] = row
 
+    def update_application_interview_date(
+        self, user_id: str, job_id: str, interview_on: Any
+    ) -> bool:
+        assert user_id == "user-123"
+        row = self.application_rows_by_job.get(job_id)
+        if not row:
+            return False
+        row["interview_on"] = interview_on.isoformat() if hasattr(interview_on, "isoformat") else interview_on
+        return True
+
 
 class _FakeCVRepository:
     def __init__(self, latest: dict[str, dict[str, Any]] | None = None) -> None:
@@ -438,3 +448,65 @@ def test_get_applications_short_circuits_enrichment_when_empty() -> None:
     assert response.json() == []
     assert called == []
     assert cv_repo.batch_calls == []
+
+
+def test_update_interview_date_404_when_no_application() -> None:
+    repo = _FakeJobsRepository()
+    app.dependency_overrides[get_current_user] = lambda: CurrentUser(id="user-123", email=None, token="token-123")
+    app.dependency_overrides[get_token_jobs_repository] = lambda: repo
+    try:
+        with TestClient(app) as client:
+            resp = client.put(
+                "/jobs/applications/nonexistent-job/interview",
+                json={"interview_on": "2026-12-28"},
+            )
+            assert resp.status_code == 404
+            assert resp.json()["detail"] == "Application not found."
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_update_interview_date_422_when_in_past() -> None:
+    repo = _FakeJobsRepository()
+    repo.application_rows_by_job["job-1"] = _make_application_row(app_id=1, job_id="job-1", company="Acme")
+    app.dependency_overrides[get_current_user] = lambda: CurrentUser(id="user-123", email=None, token="token-123")
+    app.dependency_overrides[get_token_jobs_repository] = lambda: repo
+    try:
+        with TestClient(app) as client:
+            resp = client.put(
+                "/jobs/applications/job-1/interview",
+                json={"interview_on": "2020-01-01"},
+            )
+            assert resp.status_code == 422
+            assert resp.json()["detail"] == "Interview date cannot be in the past."
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_update_interview_date_sets_and_clears() -> None:
+    repo = _FakeJobsRepository()
+    repo.application_rows_by_job["job-1"] = _make_application_row(app_id=1, job_id="job-1", company="Acme")
+    app.dependency_overrides[get_current_user] = lambda: CurrentUser(id="user-123", email=None, token="token-123")
+    app.dependency_overrides[get_token_jobs_repository] = lambda: repo
+    try:
+        with TestClient(app) as client:
+            # Set interview date to a future date
+            resp = client.put(
+                "/jobs/applications/job-1/interview",
+                json={"interview_on": "2026-12-30"},
+            )
+            assert resp.status_code == 200
+            data = resp.json()
+            assert data["interview_on"] == "2026-12-30"
+
+            # Clear interview date with null
+            resp_clear = client.put(
+                "/jobs/applications/job-1/interview",
+                json={"interview_on": None},
+            )
+            assert resp_clear.status_code == 200
+            data_clear = resp_clear.json()
+            assert data_clear["interview_on"] is None
+    finally:
+        app.dependency_overrides.clear()
+

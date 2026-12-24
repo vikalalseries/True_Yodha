@@ -221,7 +221,7 @@ so at the top of the PR. Core applies it before merging; you never run it. Each
 piece needs a backend test, and an empty state that shows nothing rather than a
 zero.
 
-**W1 · Interview date.** "Interview in 5 days". Goes with slice A.
+**W1 · Interview date.** "Interview in 5 days". Goes with slice A. *(Shipped 2026-12-24: migration `20261224150000_job_applications_interview_on.sql`, `PUT /jobs/applications/{job_id}/interview`, `interviewDaysLine` sorting & editing).*
 
 - Migration: `job_applications.interview_on date`, null allowed, no default.
 - `PUT /jobs/applications/{job_id}/interview`, body

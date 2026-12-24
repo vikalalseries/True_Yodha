@@ -1,10 +1,10 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import {
-  jobApplyGuidance,
   pickRoleApplyJobs,
   pickUpskillFocus,
   roleSkillAction,
+  roomMove,
 } from "../components/preparations/prep-actions-model"
 import type { ShelfRow } from "../components/preparations/training-shelf"
 import type { ApplicationResponse, JobFeedItem, LevelRow } from "../lib/api"
@@ -165,27 +165,168 @@ test("roleSkillAction practises what a quiz can test and sends the rest to the C
   assert.equal(roleSkillAction(card({ state: "on_cv" })), null)
 })
 
-test("jobApplyGuidance surfaces direct Apply for saved rooms and next prep step once applied", () => {
-  const saved = jobApplyGuidance(
-    appRow({ status: "saved", company: "Deloitte" }),
-    { job_id: "j-1", steps: [2, 1, 0, 0], pct: 38, current_step: 2, levels: [] },
-    true,
-  )
-  assert.equal(saved.phase, "apply")
-  assert.equal(saved.canApplyNow, true)
-  assert.match(saved.headline, /Deloitte/)
-  assert.match(saved.subline, /tailored CV/i)
-
-  const applied = jobApplyGuidance(
-    appRow({ status: "applied", company: "Deloitte" }),
-    { job_id: "j-1", steps: [2, 2, 0, 0], pct: 50, current_step: 3, levels: [] },
-    true,
-  )
-  assert.equal(applied.phase, "prep_applied")
-  assert.equal(applied.canApplyNow, false)
-  assert.equal(applied.nextPrepStep, 3)
-
-  const closed = jobApplyGuidance(appRow({ status: "rejected" }), undefined, false)
-  assert.equal(closed.phase, "closed")
-  assert.equal(closed.canApplyNow, false)
+test("roomMove: Row 1 — Saved, no CV for it -> Tailor CV", () => {
+  const move = roomMove({
+    surface: "job",
+    app: appRow({ job_id: "j-1", status: "saved" }),
+    hasCv: false,
+  })
+  assert.deepEqual(move, {
+    kind: "tailor",
+    label: "Tailor CV",
+    href: "/cv?jobId=j-1",
+  })
 })
+
+test("roomMove: Row 2 — Saved, CV ready -> Apply at {company} (or Apply here if hosted)", () => {
+  const move = roomMove({
+    surface: "job",
+    app: appRow({ job_id: "j-1", status: "saved", company: "Google", source_url: "https://careers.google.com/1" }),
+    hasCv: true,
+  })
+  assert.deepEqual(move, {
+    kind: "apply",
+    label: "Apply at Google",
+    url: "https://careers.google.com/1",
+    company: "Google",
+    isHosted: false,
+  })
+
+  // Hosted listing
+  const hostedMove = roomMove({
+    surface: "job",
+    app: appRow({ job_id: "j-2", status: "saved", company: "Myro Partner", listing_venue: "myro", source_url: null }),
+    hasCv: true,
+  })
+  assert.equal(hostedMove.kind, "apply")
+  if (hostedMove.kind === "apply") {
+    assert.equal(hostedMove.label, "Apply here")
+    assert.equal(hostedMove.isHosted, true)
+    assert.equal(hostedMove.url, "/internships/j-2/apply")
+  }
+})
+
+test("roomMove: Saved with CV but no apply link skips to next open step", () => {
+  const move = roomMove({
+    surface: "job",
+    app: appRow({ job_id: "j-1", status: "saved", source_url: null, listing_venue: "career_page" }),
+    room: { job_id: "j-1", steps: [0, 0, 0, 0], pct: 0, current_step: 1, levels: [] },
+    hasCv: true,
+  })
+  assert.deepEqual(move, {
+    kind: "step",
+    label: "Add evidence",
+    stepNumber: 1,
+  })
+})
+
+test("roomMove: Row 3 — Applied or interviewing, step 1 open -> Add evidence", () => {
+  const move = roomMove({
+    surface: "job",
+    app: appRow({ job_id: "j-1", status: "applied" }),
+    room: { job_id: "j-1", steps: [0, 0, 0, 0], pct: 0, current_step: 1, levels: [] },
+    hasCv: true,
+  })
+  assert.deepEqual(move, {
+    kind: "step",
+    label: "Add evidence",
+    stepNumber: 1,
+  })
+})
+
+test("roomMove: Row 4 — Applied or interviewing, step 2 open -> Practice {skill} L{n}", () => {
+  const move = roomMove({
+    surface: "job",
+    app: appRow({ job_id: "j-1", status: "interviewing" }),
+    room: { job_id: "j-1", steps: [2, 0, 0, 0], pct: 25, current_step: 2, levels: [] },
+    hasCv: true,
+    topDrill: { key: "sql", name: "SQL", held: 1, required: 3, nextLevel: 2, demandText: null },
+  })
+  assert.deepEqual(move, {
+    kind: "drill",
+    label: "Practice SQL L2",
+    skillKey: "sql",
+    level: 2,
+  })
+})
+
+test("roomMove: Row 5 — Applied or interviewing, step 3 open -> Rehearse", () => {
+  const move = roomMove({
+    surface: "job",
+    app: appRow({ job_id: "j-1", status: "interviewing" }),
+    room: { job_id: "j-1", steps: [2, 2, 0, 0], pct: 50, current_step: 3, levels: [] },
+    hasCv: true,
+  })
+  assert.deepEqual(move, {
+    kind: "step",
+    label: "Rehearse",
+    stepNumber: 3,
+  })
+})
+
+test("roomMove: Row 6 — Applied or interviewing, step 4 open -> Get brief", () => {
+  const move = roomMove({
+    surface: "job",
+    app: appRow({ job_id: "j-1", status: "applied" }),
+    room: { job_id: "j-1", steps: [2, 2, 2, 0], pct: 75, current_step: 4, levels: [] },
+    hasCv: true,
+  })
+  assert.deepEqual(move, {
+    kind: "step",
+    label: "Get brief",
+    stepNumber: 4,
+  })
+})
+
+test("roomMove: Row 7 — All four clear, or closed -> Find next job (/market)", () => {
+  // All four clear
+  const allClear = roomMove({
+    surface: "job",
+    app: appRow({ job_id: "j-1", status: "applied" }),
+    room: { job_id: "j-1", steps: [2, 2, 2, 2], pct: 100, current_step: 4, levels: [] },
+    hasCv: true,
+  })
+  assert.deepEqual(allClear, {
+    kind: "market",
+    label: "Find next job",
+    href: "/market",
+  })
+
+  // Closed application (rejected / ghosted / offer)
+  const closed = roomMove({
+    surface: "job",
+    app: appRow({ job_id: "j-1", status: "rejected" }),
+    hasCv: true,
+  })
+  assert.deepEqual(closed, {
+    kind: "market",
+    label: "Find next job",
+    href: "/market",
+  })
+})
+
+test("roomMove: Row 8 — Target-role room: Practice {top skill} L{n} or Find jobs (/market)", () => {
+  // Drill available
+  const withDrill = roomMove({
+    surface: "role",
+    topDrill: { key: "python", name: "Python", held: 0, required: 2, nextLevel: 1, demandText: null },
+  })
+  assert.deepEqual(withDrill, {
+    kind: "drill",
+    label: "Practice Python L1",
+    skillKey: "python",
+    level: 1,
+  })
+
+  // None left
+  const noneLeft = roomMove({
+    surface: "role",
+    topDrill: null,
+  })
+  assert.deepEqual(noneLeft, {
+    kind: "market",
+    label: "Find jobs",
+    href: "/market",
+  })
+})
+

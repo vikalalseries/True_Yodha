@@ -6,19 +6,21 @@
  *   ring + "Step 1 clear — you're on step 2 of 4"
  *   1 Evidence · 2 Skill level · 3 Rehearsal · 4 Day-of brief
  *
- * The same four steps the rail shows as pips, from the same read. The panels
- * that used to be free-standing sections are now the bodies of their steps —
- * the work did not change, its order became legible.
- *
- * Deviation from 2b, deliberate: the ledger the design does not draw — the raw
- * JD, Reach, the CV of record and notes — stays below the ladder. 2b is a
- * drawing of the ladder, not an instruction to delete the room's floor.
+ * One main button top right follows the job (spec #80 Slice A):
+ *   Saved, no CV -> Tailor CV
+ *   Saved, CV ready -> Apply at {company} -> "Did you submit?"
+ *   Applied/interviewing:
+ *     step 1 open -> Add evidence
+ *     step 2 open -> Practice {skill} L{n}
+ *     step 3 open -> Rehearse
+ *     step 4 open -> Get brief
+ *     all clear / closed -> Find next job
  */
 
 import * as React from "react"
 import Link from "next/link"
 import { useQuery } from "@tanstack/react-query"
-import { ChevronDown } from "lucide-react"
+import { Calendar, ChevronDown } from "lucide-react"
 import {
   cv as cvApi,
   type ApplicationResponse,
@@ -37,7 +39,18 @@ import { NotesEditor } from "@/components/cv/pipeline/NotesEditor"
 import { useTrackerBoard } from "@/components/cv/pipeline/useTrackerBoard"
 import { ReachSection } from "@/components/dashboard/reach-section"
 import { Button } from "@/components/ui/button"
-import { daysInStage, roomStage, needsStageCheck, followUpLine, STEP_LABELS } from "./prep-model"
+import { ApplyCapturePrompt } from "@/components/jobs/apply-capture-prompt"
+import { useApplyCapture } from "@/components/jobs/use-apply-capture"
+import { useMentorStore } from "@/store/mentorStore"
+import {
+  daysInStage,
+  roomStage,
+  needsStageCheck,
+  followUpLine,
+  interviewDaysLine,
+  localIsoDate,
+  STEP_LABELS,
+} from "./prep-model"
 import { CoveragePanel } from "./coverage-panel"
 import { RehearsePanel } from "./rehearse-panel"
 import { BriefCard } from "./brief-card"
@@ -47,8 +60,8 @@ import { PackOffer } from "@/components/apply-pack/pack-offer"
 import { useHumanChecks } from "@/components/apply-pack/use-human-checks"
 import { LevelRows, nextLevel, type PracticeRequest } from "./level-rows"
 import { StepCard, CLEAR } from "./step-card"
-import { pickUpskillFocus } from "./prep-actions-model"
-import { JobApplyBottomDock, JobApplyLaneCard, UpskillLaneCard } from "./prep-action-deck"
+import { pickUpskillFocus, roomMove } from "./prep-actions-model"
+import { MainButton } from "./prep-main-button"
 import type { ShelfRow } from "./training-shelf"
 
 const RING_CIRCUMFERENCE = 195
@@ -69,11 +82,7 @@ export function ReadinessRing({ pct, size = 76 }: { pct: number; size?: number }
   )
 }
 
-/** 2b's four subs, stated with this room's own numbers where it has them.
- *  The drawing writes "All 9 requirements answered · 4 came free from your
- *  bank"; the second clause is not built — nothing counts which answers
- *  pre-dated this room — and a sub that guesses it would be the room claiming
- *  something its data cannot show. The counted half ships, the guess does not. */
+/** 2b's four subs, stated with this room's own numbers where it has them. */
 function stepSubs(room: LadderRoom | undefined): string[] {
   const evidence = room?.evidence
   const rehearsal = room?.rehearsal
@@ -107,53 +116,50 @@ export function PrepRoom({
   app: ApplicationResponse
   room: LadderRoom | undefined
   totals: LadderTotals | undefined
-  /** The room the cross-room footer sends people to. */
   behind: LadderRoom | null
   training?: readonly ShelfRow[]
-  /** Open another room in place — same screen, same read, no route change.
-   *  The href names the room and step; the shell reads both back off the URL. */
   onOpenRoom: (href: string) => void
   onOpenProgram?: (programId: string) => void
-  /** `?step=N` — the step a cross-room link asked to open. */
   initialStep?: number | null
-  /** `&skill=KEY` — the step-2 row a rail asks link opened on (ONE_PREP P4). */
   focusSkill?: string | null
 }) {
-  const { updateStatus, updateNotes } = useTrackerBoard("prep")
+  const { updateStatus, updateNotes, updateInterviewDate } = useTrackerBoard("prep")
+  const mentorOpen = useMentorStore((s) => s.open)
   const checksQ = useHumanChecks(token)
   const checkForJob = (checksQ.data ?? []).some((c) => c.kind === "cv_job" && c.job_id === app.job_id)
   const [pickerOpen, setPickerOpen] = React.useState(false)
-  // 2b draws two cards open at once — step 1 showing what is banked, step 2
-  // showing the levels. One-at-a-time made reading the evidence cost the level
-  // rows, so each card owns its own disclosure. `null` = the room has not been
-  // touched yet and still shows its default.
+  const [showInterviewPrompt, setShowInterviewPrompt] = React.useState(false)
+  const [interviewDateInput, setInterviewDateInput] = React.useState(app.interview_on ?? "")
+
+  React.useEffect(() => {
+    setInterviewDateInput(app.interview_on ?? "")
+  }, [app.interview_on])
+
   const [opened, setOpened] = React.useState<ReadonlySet<number> | null>(null)
   const [practiceReq, setPracticeReq] = React.useState<PracticeRequest | null>(null)
+  const [drillActive, setDrillActive] = React.useState(false)
   const nonceRef = React.useRef(0)
-  // A `?step=` link is a request, not a permanent mode: once the reader opens a
-  // different card themselves, their choice wins.
-  // The room no longer remounts between jobs, so anything the reader opened in
-  // the last one has to be closed here or it leaks into the next.
-  // A new step or skill asked for by a link is a new request, so it reopens
-  // the default too.
+
   React.useEffect(() => {
     setOpened(null)
     setPickerOpen(false)
     setPracticeReq(null)
+    setDrillActive(false)
+    setShowInterviewPrompt(false)
   }, [app.job_id, initialStep, focusSkill])
-  const now = new Date()
 
+  const now = new Date()
   const stage = roomStage(app.status)
   const stageMeta = STAGE_META[app.status]
   const steps = room?.steps ?? [0, 0, 0, 0]
   const current = room?.current_step ?? 1
-  // Until the user opens one themselves, the room opens the step it is on —
-  // the answer to "what do I do next" should not need a click.
+
   const fallback = React.useMemo(
     () => new Set([initialStep ? initialStep - 1 : current - 1]),
     [initialStep, current],
   )
   const open = opened ?? fallback
+
   function toggleStep(index: number) {
     setOpened((prev) => {
       const next = new Set(prev ?? fallback)
@@ -162,6 +168,7 @@ export function PrepRoom({
       return next
     })
   }
+
   function openStep(stepNumber: number) {
     const idx = stepNumber - 1
     setOpened((prev) => {
@@ -170,9 +177,8 @@ export function PrepRoom({
       return next
     })
   }
+
   function startDrillNow(skillKey: string, levelNumber: number) {
-    // Focus Step 2 alone so the inline quiz opens right below the deck without
-    // an open Step 1 Evidence list pushing it below the fold.
     setOpened(new Set([1]))
     nonceRef.current += 1
     setPracticeReq({ key: skillKey, level: levelNumber, nonce: nonceRef.current })
@@ -188,21 +194,52 @@ export function PrepRoom({
 
   function pickStage(status: ApplicationStatus) {
     setPickerOpen(false)
-    if (status !== app.status) updateStatus.mutate({ jobId: app.job_id, status })
+    if (status !== app.status) {
+      if (status === "interviewing" && !app.interview_on) {
+        setShowInterviewPrompt(true)
+      }
+      updateStatus.mutate({ jobId: app.job_id, status })
+    }
   }
 
   const upskillFocus = React.useMemo(
     () => pickUpskillFocus(room?.levels ?? [], training),
     [room?.levels, training],
   )
+
+  const capture = useApplyCapture({
+    token,
+    job: {
+      job_id: app.job_id,
+      source_url: app.source_url,
+      company: app.company,
+      listing_venue: app.listing_venue,
+    },
+    surface: "other",
+    intentSurface: "other",
+  })
+
+  const move = React.useMemo(
+    () =>
+      roomMove({
+        surface: "job",
+        app,
+        room,
+        hasCv: Boolean(cvVersion),
+        topDrill: upskillFocus.topDrill,
+      }),
+    [app, room, cvVersion, upskillFocus.topDrill],
+  )
+
+  const hideMobileBar = drillActive || mentorOpen
+  const interviewLine = stage === "interviewing" ? interviewDaysLine(app.interview_on, now) : null
+
   const followUp = stage === "applied" ? followUpLine(app, now) : null
   const stageCheck = stage === "applied" && needsStageCheck(app, now)
   const days = daysInStage(app, now)
   const subs = stepSubs(room)
   const startAt = nextLevel(room?.levels ?? [])
   const ctas = [undefined, startAt ? `Practice L${startAt}` : undefined, undefined, undefined]
-  // Only steps 1 and 3 count anything. Step 2's state is the level rows and
-  // step 4's is one artefact, so neither gets a tally it would have to invent.
   const counts = [room?.evidence, undefined, room?.rehearsal, undefined]
   const bodies = [
     <CoveragePanel key="c" token={token} jobId={app.job_id} />,
@@ -215,6 +252,7 @@ export function PrepRoom({
       requestedPractice={practiceReq}
       inlineCourses={upskillFocus.inlineCourses}
       onOpenProgram={onOpenProgram}
+      onPractisingChange={setDrillActive}
     />,
     <RehearsePanel key="r" token={token} jobId={app.job_id} />,
     <BriefCard key="b" token={token} jobId={app.job_id} />,
@@ -237,17 +275,23 @@ export function PrepRoom({
                 </Link>
               </>
             ) : null}
+            {stage === "interviewing" ? (
+              <>
+                {" · "}
+                <Button
+                  variant="inline"
+                  onClick={() => {
+                    updateInterviewDate.reset()
+                    setShowInterviewPrompt((v) => !v)
+                  }}
+                >
+                  {interviewLine ?? "Set interview date"}
+                </Button>
+              </>
+            ) : null}
           </p>
         </div>
         <div className="prp-room-stage">
-          <Button
-            variant="neutral"
-            size="sm"
-            nativeButton={false}
-            render={<Link href={`/cv?jobId=${encodeURIComponent(app.job_id)}`} />}
-          >
-            {cvVersion ? `CV v${cvVersion.user_version_number}` : "Tailor CV"}
-          </Button>
           <Button
             variant="neutral"
             size="sm"
@@ -262,8 +306,94 @@ export function PrepRoom({
           {pickerOpen && (
             <StatusPicker current={app.status} onPick={pickStage} onClose={() => setPickerOpen(false)} />
           )}
+          {!drillActive ? (
+            <MainButton
+              move={move}
+              capture={capture}
+              onOpenStep={openStep}
+              onStartDrill={startDrillNow}
+              className="prp-header-main-btn"
+            />
+          ) : null}
         </div>
       </div>
+
+      <ApplyCapturePrompt
+        capture={capture}
+        copyJob={{ jobId: app.job_id, jobTitle: app.title, company: app.company }}
+      />
+
+      {showInterviewPrompt && stage === "interviewing" ? (
+        <div className="prp-interview-prompt" role="region" aria-label="Set interview date">
+          <div className="prp-interview-prompt-row">
+            <Calendar size={15} aria-hidden strokeWidth={1.5} />
+            <span className="prp-interview-prompt-title">When is your interview?</span>
+            <input
+              type="date"
+              className="prp-interview-date-input"
+              aria-label="Interview date"
+              value={interviewDateInput}
+              min={localIsoDate(now)}
+              onChange={(e) => setInterviewDateInput(e.target.value)}
+            />
+            <Button
+              variant="outline"
+              size="sm"
+              loading={updateInterviewDate.isPending}
+              onClick={() => {
+                updateInterviewDate.mutate(
+                  {
+                    jobId: app.job_id,
+                    interviewOn: interviewDateInput || null,
+                  },
+                  {
+                    onSuccess: () => setShowInterviewPrompt(false),
+                  },
+                )
+              }}
+            >
+              {updateInterviewDate.isPending ? "Saving…" : "Save"}
+            </Button>
+            {app.interview_on ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                loading={updateInterviewDate.isPending}
+                onClick={() => {
+                  updateInterviewDate.mutate(
+                    { jobId: app.job_id, interviewOn: null },
+                    {
+                      onSuccess: () => {
+                        setInterviewDateInput("")
+                        setShowInterviewPrompt(false)
+                      },
+                    },
+                  )
+                }}
+              >
+                Clear
+              </Button>
+            ) : null}
+            <Button
+              variant="neutral"
+              size="sm"
+              onClick={() => {
+                updateInterviewDate.reset()
+                setShowInterviewPrompt(false)
+              }}
+            >
+              Skip
+            </Button>
+          </div>
+          {updateInterviewDate.isError ? (
+            <p className="prp-interview-error" role="alert">
+              {updateInterviewDate.error instanceof Error
+                ? updateInterviewDate.error.message
+                : "Could not save interview date."}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       {stageCheck && (
         <div className="prp-stagecheck">
@@ -280,25 +410,8 @@ export function PrepRoom({
         </section>
       ) : (
         <>
-          {/* Above-the-fold Two-Lane Action Workstation (Upskill Next | Ready to Apply). */}
-          <div className="prp-deck">
-            <UpskillLaneCard
-              focus={upskillFocus}
-              onStartDrill={startDrillNow}
-              onOpenProgram={onOpenProgram}
-              onOpenStep={openStep}
-            />
-            <JobApplyLaneCard
-              token={token}
-              app={app}
-              room={room}
-              cvVersionNumber={cvVersion?.user_version_number ?? null}
-              ring={<ReadinessRing pct={room?.pct ?? 0} size={58} />}
-              onOpenStep={openStep}
-            />
-          </div>
-
           <div className="prp-band prp-band-compact">
+            <ReadinessRing pct={room?.pct ?? 0} size={58} />
             <div className="prp-band-copy">
               <div className="prp-band-kicker">
                 Preparation checklist · {stage === "interviewing" ? "interview" : "application"}
@@ -341,14 +454,6 @@ export function PrepRoom({
               </StepCard>
             ))}
           </div>
-
-          {/* Bottom Apply progression dock for saved rooms (Option A). */}
-          <JobApplyBottomDock
-            token={token}
-            app={app}
-            room={room}
-            cvVersionNumber={cvVersion?.user_version_number ?? null}
-          />
 
           {/* ONE_PREP P3: the offer under the steps, about this job. */}
           <PackOffer token={token} surface="room" jobId={app.job_id} />
@@ -408,8 +513,6 @@ export function PrepRoom({
         <div className="prp-sec-head"><span className="prp-sec-label">On record</span></div>
         <div className="prp-record">
           {app.applied_at ? <span>Applied {formatDate(app.applied_at, "short")}</span> : null}
-          {/* Only a check running for this job has a state to state; the
-              offer card under the steps does the selling (ONE_PREP P3). */}
           {stage !== "closed" && checkForJob ? (
             <>
               {app.applied_at ? <span className="sep">·</span> : null}
@@ -430,6 +533,18 @@ export function PrepRoom({
           />
         </div>
       </section>
+
+      {!hideMobileBar ? (
+        <div className="prp-mobile-main-bar">
+          <MainButton
+            move={move}
+            capture={capture}
+            onOpenStep={openStep}
+            onStartDrill={startDrillNow}
+            className="prp-mobile-main-button"
+          />
+        </div>
+      ) : null}
     </div>
   )
 }

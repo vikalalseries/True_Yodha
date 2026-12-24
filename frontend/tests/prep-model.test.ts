@@ -6,6 +6,7 @@ import {
   daysInStage,
   followUpLine,
   groupForList,
+  interviewDaysLine,
   ladderOrder,
   roomApps,
   liveRoomCount,
@@ -110,3 +111,27 @@ test("roomApps: a saved job is a room only when the ladder has one for it (ONE_P
   // The headline counts what is listed.
   assert.equal(liveRoomCount(rooms), 2)
 })
+
+test("interviewDaysLine: formatting for today, tomorrow, and future days; null when past or unset", () => {
+  const base = new Date(2026, 11, 24, 10, 0, 0)
+  assert.equal(interviewDaysLine(null, base), null)
+  assert.equal(interviewDaysLine(undefined, base), null)
+  assert.equal(interviewDaysLine("2026-12-23", base), null) // past
+  assert.equal(interviewDaysLine("2026-12-24", base), "Interview today")
+  assert.equal(interviewDaysLine("2026-12-25", base), "Interview tomorrow")
+  assert.equal(interviewDaysLine("2026-12-29", base), "Interview in 5 days")
+})
+
+test("groupForList: interviewing rooms sort upcoming interview date nearest first, ignoring past dates", () => {
+  const base = new Date(2026, 11, 24, 10, 0, 0)
+  const int1 = app("interviewing", 2, { interview_on: "2026-12-29" })
+  const int2 = app("interviewing", 5, { interview_on: "2026-12-26" })
+  const intPast = app("interviewing", 4, { interview_on: "2026-12-20" })
+  const intNone = app("interviewing", 1, { interview_on: null })
+  const groups = groupForList([int1, intPast, intNone, int2], base)
+  assert.deepEqual(
+    groups.interviewing.map((a) => a.job_id),
+    [int2.job_id, int1.job_id, intNone.job_id, intPast.job_id],
+  )
+})
+

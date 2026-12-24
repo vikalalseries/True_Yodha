@@ -3562,6 +3562,7 @@ export interface ApplicationResponse {
   match_score?: number | null
   /** They clicked Apply here and have not said whether they submitted. */
   pending_apply?: boolean
+  interview_on?: string | null
   is_first_offer?: boolean
   cv_badge?: CVBadge | null
   coins_earned?: number | null
@@ -4692,6 +4693,16 @@ export const jobs = {
       method: "PUT",
       headers: { Authorization: `Bearer ${token}` },
       body: JSON.stringify(data),
+    }),
+  updateInterviewDate: (
+    token: string,
+    jobId: string,
+    interviewOn: string | null,
+  ) =>
+    request<ApplicationResponse>(`/jobs/applications/${encodeURIComponent(jobId)}/interview`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ interview_on: interviewOn }),
     }),
   removeTrackerJob: (token: string, jobId: string) =>
     request<void>(`/jobs/tracker/${encodeURIComponent(jobId)}`, {

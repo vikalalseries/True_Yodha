@@ -36,6 +36,11 @@ export interface UpdateNotesInput {
   status: ApplicationStatus
 }
 
+export interface UpdateInterviewDateInput {
+  jobId: string
+  interviewOn: string | null
+}
+
 export function useTrackerBoard(surface: AppliedSurface) {
   const { token } = useAuth()
   const queryClient = useQueryClient()
@@ -71,7 +76,26 @@ export function useTrackerBoard(surface: AppliedSurface) {
     },
   })
 
-  return { updateStatus, updateNotes }
+  const updateInterviewDate = useMutation({
+    mutationFn: ({ jobId, interviewOn }: UpdateInterviewDateInput) =>
+      jobs.updateInterviewDate(token!, jobId, interviewOn),
+    onMutate: async ({ jobId, interviewOn }: UpdateInterviewDateInput) => {
+      await queryClient.cancelQueries({ queryKey: dataKeys.applications() })
+      const prev = queryClient.getQueryData<ApplicationResponse[]>(dataKeys.applications())
+      queryClient.setQueryData<ApplicationResponse[] | undefined>(dataKeys.applications(), (old) =>
+        (old ?? []).map((a) => (a.job_id === jobId ? { ...a, interview_on: interviewOn } : a)),
+      )
+      return { prev }
+    },
+    onError: (_e, _vars, ctx) => {
+      if (ctx?.prev) queryClient.setQueryData(dataKeys.applications(), ctx.prev)
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: dataKeys.applications() })
+    },
+  })
+
+  return { updateStatus, updateNotes, updateInterviewDate }
 }
 
 export function partitionVerdicts(apps: ApplicationResponse[]): ApplicationResponse[] {

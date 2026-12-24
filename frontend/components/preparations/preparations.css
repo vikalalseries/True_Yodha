@@ -19,23 +19,80 @@
   align-items: center;
   gap: 12px;
   margin-bottom: 6px;
+  min-width: 0;
 }
-.prp-room-title { flex: 1; min-width: 0; }
+.prp-room-title { flex: 1; min-width: 0; overflow: hidden; }
 .prp-room-stage,
 .prp-room-head-actions {
   position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
+  flex-shrink: 0;
+  flex-wrap: nowrap;
 }
-.prp-room-role { font-size: var(--tm-fs-heading); font-weight: 600; color: var(--tm-text); margin: 0; text-wrap: balance; }
+.prp-room-role {
+  font-size: var(--tm-fs-heading);
+  font-weight: 600;
+  color: var(--tm-text);
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .prp-room-company {
   font-size: var(--tm-fs-body);
   color: var(--tm-text-muted);
   margin: 2px 0 0;
   line-height: 1.45;
 }
+.prp-header-main-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* quiet inline interview date prompt (ONE_MAIN_BUTTON W1) */
+.prp-interview-prompt {
+  margin: 10px 0 14px;
+  padding: 10px 14px;
+  background: var(--tm-surface);
+  border: 1px solid var(--tm-border-soft);
+  border-radius: var(--tm-radius-card);
+}
+.prp-interview-prompt-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.prp-interview-prompt-title {
+  font-size: var(--tm-fs-body);
+  font-weight: 500;
+  color: var(--tm-text);
+}
+.prp-interview-date-input {
+  font: inherit;
+  font-size: var(--tm-fs-body);
+  color: var(--tm-text);
+  background: var(--tm-bg);
+  border: 1px solid var(--tm-border);
+  border-radius: var(--tm-button-radius);
+  padding: 4px 8px;
+  height: 32px;
+}
+.prp-interview-date-input:focus {
+  outline: none;
+  border-color: var(--tm-interactive);
+}
+.prp-interview-error {
+  margin: 6px 0 0;
+  font-size: var(--tm-fs-caption);
+  color: var(--tm-danger);
+}
+.prp-mobile-main-bar {
+  display: none;
+}
+
 /* The stage trigger is the canonical neutral Button; this is its status dot. */
 .prp-stage-dot {
   width: 8px;
@@ -413,6 +470,27 @@
   .prp-step-panel { padding-left: var(--tm-card-pad); padding-right: var(--tm-card-pad); }
   .prp-level { gap: 10px; }
   .prp-level-cta { min-height: 32px; }
+  .prp-room {
+    padding-bottom: 64px;
+  }
+  .prp-header-main-btn {
+    display: none;
+  }
+  .prp-mobile-main-bar {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(var(--tm-mobile-bottomnav-h, 64px) + 12px + env(safe-area-inset-bottom, 0px));
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+  }
+  .prp-mobile-main-bar .prp-mobile-main-button {
+    width: 100%;
+    height: 44px;
+    justify-content: center;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22);
+  }
 }
 
 /* ══ Unified Prep v2 (artboard 2b) ══════════════════════════════════════════
@@ -711,14 +789,7 @@
   background: var(--tm-hover);
   color: var(--tm-interactive);
 }
-.prp-step.is-current .prp-step-cta,
-.prp-step.is-open .prp-step-cta,
-.prp-step-head[aria-expanded="true"] .prp-step-cta {
-  border-color: var(--tm-interactive);
-  background: var(--tm-interactive);
-  color: var(--tm-interactive-fg);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 0 rgba(0, 0, 0, 0.08);
-}
+
 .prp-step-panel {
   padding: 0 var(--tm-card-pad) var(--tm-card-pad);
   border-top: 1px solid var(--tm-border-soft);
@@ -888,17 +959,7 @@
 }
 .prp-across b { color: var(--tm-text); font-weight: 600; }
 
-/* ══ Two-Lane Action Workstation (Upskill Next | Ready to Apply) ════════════
-   Above-the-fold decision deck: left lane starts the highest-impact skill
-   drill or matched course in 1 click; right lane puts direct Apply / Tailor
-   or live matching roles right beside it. All tokens via --tm-*. ─────────── */
-
-.prp-deck {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--tm-space-sm);
-  margin-top: var(--tm-space-md);
-}
+/* ══ Target-Role live openings card (under the four steps, quiet buttons) ════ */
 
 .prp-deck-card {
   display: flex;
@@ -910,6 +971,9 @@
   border: 1px solid var(--tm-border);
   background: var(--tm-surface);
   box-shadow: var(--tm-shadow-1);
+}
+.prp-role-apply-card {
+  margin-top: var(--tm-space-md);
 }
 
 .prp-deck-kicker-row {
@@ -938,9 +1002,7 @@
   flex-shrink: 0;
   background: var(--tm-interactive);
 }
-.prp-deck-dot[data-tone="warn"] { background: var(--tm-warning); }
 .prp-deck-dot[data-tone="ok"] { background: var(--tm-success); }
-.prp-deck-dot[data-tone="accent"] { background: var(--tm-interactive); }
 
 .prp-deck-meta {
   font-family: var(--tm-font-mono);
@@ -963,8 +1025,6 @@
   text-wrap: balance;
 }
 
-.prp-deck-ok-icon { color: var(--tm-success); flex-shrink: 0; }
-
 .prp-deck-sub {
   margin: 0;
   font-size: var(--tm-fs-caption);
@@ -972,44 +1032,6 @@
   color: var(--tm-text-muted);
   text-wrap: pretty;
 }
-
-/* 5-segment horizontal L1–L5 progress bar */
-.prp-seg-bar {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 6px;
-  margin-top: 2px;
-}
-.prp-seg-col {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-.prp-seg-track {
-  width: 100%;
-  height: 7px;
-  border-radius: var(--tm-radius-pill);
-  border: 1px solid var(--tm-border);
-  background: var(--tm-surface-2);
-}
-.prp-seg-col[data-state="held"] .prp-seg-track {
-  border-color: var(--tm-interactive);
-  background: var(--tm-interactive);
-}
-.prp-seg-col[data-state="target"] .prp-seg-track {
-  border-color: var(--tm-warning);
-  background: var(--tm-warning-wash);
-}
-.prp-seg-label {
-  font-family: var(--tm-font-mono);
-  font-size: var(--tm-fs-caption);
-  font-variant-numeric: tabular-nums;
-  color: var(--tm-text-faint);
-}
-.prp-seg-col[data-state="held"] .prp-seg-label { color: var(--tm-interactive-text); font-weight: 600; }
-.prp-seg-col[data-state="target"] .prp-seg-label { color: var(--tm-warning); font-weight: 600; }
 
 .prp-deck-actions {
   display: flex;
@@ -1019,29 +1041,7 @@
   margin-top: 2px;
 }
 
-.prp-deck-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding-top: 8px;
-  border-top: 1px solid var(--tm-border-soft);
-}
-.prp-deck-pill {
-  max-width: 100%;
-}
-.prp-deck-pill-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 150px;
-}
-.prp-deck-pill-tag {
-  font-family: var(--tm-font-mono);
-  font-size: var(--tm-fs-caption);
-  color: var(--tm-text-muted);
-}
-
-/* Right lane — RoleRoom live matching jobs list */
+/* RoleRoom live matching jobs list */
 .prp-apply-list {
   display: flex;
   flex-direction: column;
@@ -1126,33 +1126,7 @@ a.prp-apply-row-title:hover {
   align-self: flex-start;
 }
 
-.prp-deck-foot-note {
-  margin: 0;
-  font-size: var(--tm-fs-caption);
-  color: var(--tm-text-faint);
-}
-
-/* Right lane — JobRoom readiness + apply */
-.prp-job-apply-head {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.prp-job-apply-copy {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.prp-deck-capture {
-  margin: 4px calc(var(--tm-card-pad) * -1) calc(var(--tm-card-pad) * -1);
-}
-.prp-deck-capture:empty {
-  display: none;
-}
-
-/* Compact checklist readiness strip under the Two-Lane Deck */
+/* Compact checklist readiness strip with ring */
 .prp-band-compact {
   margin-top: var(--tm-space-sm);
   padding: 12px var(--tm-card-pad);
@@ -1166,50 +1140,6 @@ a.prp-apply-row-title:hover {
 }
 .prp-band-compact .prp-band-sub {
   margin-top: 2px;
-}
-
-/* Bottom Apply progression dock (Option A, for saved JobRooms) */
-.prp-apply-dock {
-  margin-top: var(--tm-space-md);
-  border-radius: var(--tm-radius-card);
-  border: 1px solid var(--tm-int-border);
-  border-top: 2px solid var(--tm-success);
-  background: var(--tm-surface);
-  overflow: hidden;
-  box-shadow: var(--tm-shadow-1);
-}
-.prp-apply-dock-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px var(--tm-card-pad);
-  flex-wrap: wrap;
-}
-.prp-apply-dock-icon {
-  color: var(--tm-success);
-  flex-shrink: 0;
-}
-.prp-apply-dock-copy {
-  flex: 1;
-  min-width: 200px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.prp-apply-dock-title {
-  font-size: var(--tm-fs-body);
-  font-weight: 600;
-  color: var(--tm-text);
-}
-.prp-apply-dock-sub {
-  font-size: var(--tm-fs-caption);
-  color: var(--tm-text-muted);
-}
-.prp-apply-dock-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 
 /* Step 2 inline courses strip (Option C pairing) & unserved row actions */
@@ -1285,12 +1215,6 @@ a.prp-apply-row-title:hover {
   gap: 8px;
 }
 
-@media (max-width: 860px) {
-  .prp-deck {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 @media (max-width: 640px) {
   .prp-deck-actions {
     flex-direction: column;
@@ -1309,12 +1233,5 @@ a.prp-apply-row-title:hover {
   .prp-apply-row-cta > * {
     width: 100%;
     min-height: 40px;
-  }
-  .prp-apply-dock-actions {
-    width: 100%;
-  }
-  .prp-apply-dock-actions > * {
-    flex: 1;
-    min-height: 44px;
   }
 }

@@ -13,6 +13,7 @@ from app.security import redact_sensitive_text
 from app.schemas import (
     APPLICATION_STATUSES,
     ApplyIntentRequest,
+    ApplicationInterviewUpdateRequest,
     ApplicationResponse,
     ApplicationStatusUpdate,
     JobFileExtractResponse,
@@ -431,6 +432,39 @@ def update_application(
     response = to_application(data)
     response.is_first_offer = is_first_offer
     return response
+
+
+@router.put("/applications/{job_id}/interview", response_model=ApplicationResponse)
+def update_application_interview(
+    job_id: str,
+    body: ApplicationInterviewUpdateRequest | None = None,
+    principal: Principal = Depends(get_principal),
+    repo: JobsRepository = Depends(get_token_jobs_repository),
+) -> ApplicationResponse:
+    """W1 · Interview date on application.
+
+    404 if the user has no such application; 422 if the interview date is in the past.
+    Pass {"interview_on": "YYYY-MM-DD"} or {"interview_on": null} to set or clear.
+    """
+    user_id = principal.id
+    interview_on = body.interview_on if body else None
+    if interview_on is not None:
+        today = datetime.now(timezone.utc).date()
+        if interview_on < today:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Interview date cannot be in the past.",
+            )
+
+    data = repo.get_application_with_job(user_id, job_id)
+    if not data:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Application not found.")
+
+    repo.update_application_interview_date(user_id, job_id, interview_on)
+    updated = repo.get_application_with_job(user_id, job_id)
+    if not updated:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Application not found.")
+    return to_application(updated)
 
 
 @router.post("/save/{job_id}", response_model=ApplicationResponse, status_code=status.HTTP_201_CREATED)

@@ -116,6 +116,42 @@ export function followUpLine(app: ApplicationResponse, now: Date): string | null
     : `Applied ${days} days ago — a follow-up lands well this week.`
 }
 
+/** Format a Date as local YYYY-MM-DD (never UTC-shifted). */
+export function localIsoDate(d: Date): string {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, "0")
+  const day = String(d.getDate()).padStart(2, "0")
+  return `${y}-${m}-${day}`
+}
+
+/** Parse a YYYY-MM-DD string as a local midnight Date without UTC timezone drift. */
+function parseIsoDay(iso: string | null | undefined): Date | null {
+  if (!iso) return null
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim())
+  if (m) {
+    const y = Number(m[1])
+    const mo = Number(m[2])
+    const d = Number(m[3])
+    const dt = new Date(y, mo - 1, d)
+    if (dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d) return dt
+    return null
+  }
+  const parsed = new Date(iso)
+  if (Number.isNaN(parsed.getTime())) return null
+  return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate())
+}
+
+export function interviewDaysLine(interviewOn: string | null | undefined, now: Date): string | null {
+  const targetDay = parseIsoDay(interviewOn)
+  if (!targetDay) return null
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const diffDays = Math.round((targetDay.getTime() - today.getTime()) / 86_400_000)
+  if (diffDays < 0) return null
+  if (diffDays === 0) return "Interview today"
+  if (diffDays === 1) return "Interview tomorrow"
+  return `Interview in ${diffDays} days`
+}
+
 export interface PrepGroups {
   interviewing: ApplicationResponse[]
   applied: ApplicationResponse[]
@@ -123,15 +159,36 @@ export interface PrepGroups {
   closed: ApplicationResponse[]
 }
 
-/** Stage-grouped list. Interviewing first (hottest), newest stage-change first
- *  within a group. */
-export function groupForList(apps: ApplicationResponse[]): PrepGroups {
+/** Stage-grouped list. Interviewing first (hottest, nearest upcoming interview first per W1),
+ *  newest stage-change first within a group. */
+export function groupForList(apps: ApplicationResponse[], now: Date = new Date()): PrepGroups {
+  const todayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  const upcomingInterviewMs = (a: ApplicationResponse): number | null => {
+    const d = parseIsoDay(a.interview_on)
+    if (!d) return null
+    const ms = d.getTime()
+    return ms >= todayMs ? ms : null
+  }
   const recency = (a: ApplicationResponse) =>
     new Date(a.last_stage_changed_at ?? a.applied_at ?? a.created_at).getTime() || 0
-  const pick = (stage: RoomStage) =>
-    apps
-      .filter((a) => roomStage(a.status) === stage)
-      .sort((a, b) => recency(b) - recency(a))
+  const pick = (stage: RoomStage) => {
+    const list = apps.filter((a) => roomStage(a.status) === stage)
+    if (stage === "interviewing") {
+      return list.sort((a, b) => {
+        const aMs = upcomingInterviewMs(a)
+        const bMs = upcomingInterviewMs(b)
+        if (aMs !== null && bMs !== null) {
+          if (aMs !== bMs) return aMs - bMs
+        } else if (aMs !== null) {
+          return -1
+        } else if (bMs !== null) {
+          return 1
+        }
+        return recency(b) - recency(a)
+      })
+    }
+    return list.sort((a, b) => recency(b) - recency(a))
+  }
   return {
     interviewing: pick("interviewing"),
     applied: pick("applied"),

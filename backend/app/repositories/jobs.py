@@ -3722,6 +3722,19 @@ class JobsRepository:
             on_conflict="user_id,job_id",
         ).execute()
 
+    def update_application_interview_date(
+        self, user_id: str, job_id: str, interview_on: date | None
+    ) -> bool:
+        """Update interview_on for a user's application (W1). Returns True if row was updated."""
+        res = (
+            self._db.table("job_applications")
+            .update({"interview_on": interview_on.isoformat() if interview_on else None})
+            .eq("user_id", user_id)
+            .eq("job_id", job_id)
+            .execute()
+        )
+        return bool(res.data)
+
     def get_application_with_job(
         self, user_id: str, job_id: str
     ) -> dict[str, Any] | None:

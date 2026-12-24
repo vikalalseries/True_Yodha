@@ -487,6 +487,7 @@ class ApplicationResponse(BaseModel):
     #: The Next chip asks first; Collections holds the question on the row.
     pending_apply: bool = False
     is_first_offer: bool = False                    # Q6 — set true on the first-ever offer per user (transient)
+    interview_on: date | None = None
     cv_badge: CVBadge | None = None                 # CV3/CV4 — Company CV Thread head for this row's company
     # First-class card data: a tracked job (incl. extension-added) renders the
     # SAME FeedCard as a Myro match. These project the joined `jobs` row + the
@@ -520,6 +521,10 @@ class ApplicationResponse(BaseModel):
     stipend_high_inr: int | None = None
     duration_months: int | None = None
     ppo: bool | None = None
+
+
+class ApplicationInterviewUpdateRequest(BaseModel):
+    interview_on: date | None = None
 
 
 class JobPathTargetInput(BaseModel):

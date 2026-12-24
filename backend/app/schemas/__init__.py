@@ -39,6 +39,7 @@ from app.schemas.jobs import (
     PageEntryResponse,
     PageLookupRequest,
     ApplicationResponse,
+    ApplicationInterviewUpdateRequest as ApplicationInterviewUpdateRequest,
     ApplyIntentRequest,
     JobLivenessResponse,
     ApplicationReviewRequest,

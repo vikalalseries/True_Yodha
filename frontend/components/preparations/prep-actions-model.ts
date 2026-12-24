@@ -1,16 +1,15 @@
 /**
- * Prep action deck view-model — pure selectors turning a room's existing
- * skill levels, Finlatics matches, saved jobs, and live feed into the two
- * above-the-fold decisions every user needs on `/preparations`:
- *
- *   1. Upskill Next  — top drillable gap + quick-click skill pills + matched course
- *   2. Ready to Apply — live matching openings (RoleRoom) or direct apply state (JobRoom)
+ * Prep actions view-model — pure selectors turning a room's existing skill levels,
+ * Finlatics matches, saved jobs, and live feed into the room's single main button
+ * (`roomMove`), inline course matches, and Target-Role matching job list.
  *
  * Zero network calls, zero fabricated metrics. Both desktop and 375px views read
  * this one model so copy and priorities never drift.
  */
 import type { ApplicationResponse, JobFeedItem, LadderRoom, LevelRow } from "@/lib/api"
 import type { SkillPathCard } from "@/lib/career-skill-path"
+import { hostedApplyPath } from "@/lib/jobs/apply-transport"
+import { STAGE_MOVE, tailorHref } from "@/lib/jobs/stage-move"
 import { roomStage } from "./prep-model"
 import type { ShelfRow } from "./training-shelf"
 
@@ -57,18 +56,6 @@ export interface RoleApplyJob {
 export type RoleSkillMove =
   | { kind: "practice"; label: string; level: number }
   | { kind: "add_cv"; label: string }
-
-export type JobApplyPhase = "apply" | "prep_applied" | "prep_interviewing" | "closed"
-
-export interface JobApplyState {
-  phase: JobApplyPhase
-  kicker: string
-  headline: string
-  subline: string
-  canApplyNow: boolean
-  /** 1-based next incomplete step (1..4) when already applied or interviewing. */
-  nextPrepStep: number
-}
 
 function normKey(value: string): string {
   return value.trim().toLowerCase()
@@ -198,68 +185,102 @@ export function roleSkillAction(card: SkillPathCard): RoleSkillMove | null {
   return { kind: "add_cv", label: "Add to CV" }
 }
 
-/** Right-lane apply & progression guidance for a Job Room. */
-export function jobApplyGuidance(
-  app: ApplicationResponse,
-  room: LadderRoom | undefined,
-  hasCvVersion: boolean,
-): JobApplyState {
-  const stage = roomStage(app.status)
-  const company = app.company?.trim() || "this company"
-  const nextPrepStep = room?.current_step ?? 1
+export type RoomMoveAction =
+  | { kind: "tailor"; label: string; href: string }
+  | { kind: "apply"; label: string; url: string; company: string; isHosted: boolean }
+  | { kind: "step"; label: string; stepNumber: number }
+  | { kind: "drill"; label: string; skillKey: string; level: number }
+  | { kind: "market"; label: string; href: string }
 
-  if (stage === "closed") {
-    return {
-      phase: "closed",
-      kicker: "CLOSED",
-      headline: "Application closed",
-      subline: "Your stories and skill levels stay banked for your next role.",
-      canApplyNow: false,
-      nextPrepStep: 4,
+export interface JobRoomMoveOptions {
+  surface: "job"
+  app: ApplicationResponse
+  room?: LadderRoom | undefined
+  hasCv: boolean
+  topDrill?: UpskillDrill | null
+}
+
+export interface RoleRoomMoveOptions {
+  surface: "role"
+  topDrill?: UpskillDrill | null
+}
+
+export type RoomMoveOptions = JobRoomMoveOptions | RoleRoomMoveOptions
+
+/**
+ * One main button per screen, always at top right (ARCHITECTURE_ONE_MAIN_BUTTON.md §3).
+ *
+ * | Where the job is                       | Main button            | It does                       |
+ * |----------------------------------------|------------------------|-------------------------------|
+ * | Saved, no CV for it                    | Tailor CV              | tailorHref(jobId)             |
+ * | Saved, CV ready                        | Apply at {company}     | apply link, then capture      |
+ * | Applied or interviewing, step 1 open   | Add evidence           | opens step 1                  |
+ * | … step 2 open                          | Practice {skill} L{n}  | starts drill in place         |
+ * | … step 3 open                          | Rehearse               | opens step 3                  |
+ * | … step 4 open                          | Get brief              | opens step 4                  |
+ * | All four clear, or closed              | Find next job          | /market                       |
+ * | Target-role room                       | Practice {top} L{n}    | drill (or "Find jobs" if none)|
+ */
+export function roomMove(options: RoomMoveOptions): RoomMoveAction {
+  if (options.surface === "role") {
+    if (options.topDrill) {
+      return {
+        kind: "drill",
+        label: `Practice ${options.topDrill.name} L${options.topDrill.nextLevel}`,
+        skillKey: options.topDrill.key,
+        level: options.topDrill.nextLevel,
+      }
     }
+    return { kind: "market", label: "Find jobs", href: "/market" }
   }
+
+  const stage = roomStage(options.app.status)
+  if (stage === "closed") {
+    return { kind: "market", label: "Find next job", href: "/market" }
+  }
+
+  const company = options.app.company?.trim() || "company"
 
   if (stage === "saved") {
-    const cleared = (room?.steps ?? []).filter((s) => s === 2).length
-    const headline = cleared >= 2 || hasCvVersion
-      ? `Ready to apply at ${company}`
-      : `Apply at ${company}`
-    const subline = hasCvVersion
-      ? "Tailored CV ready. Submit on the company portal and track your status here."
-      : "Tailor your CV in one click or apply directly on the company portal."
-    return {
-      phase: "apply",
-      kicker: "READY TO APPLY",
-      headline,
-      subline,
-      canApplyNow: true,
-      nextPrepStep,
+    const savedMove = STAGE_MOVE[options.hasCv ? "tailored" : "saved"]
+    if (savedMove === "tailor") {
+      return { kind: "tailor", label: "Tailor CV", href: tailorHref(options.app.job_id) }
     }
+    const isHosted = options.app.listing_venue === "myro"
+    const url = options.app.source_url
+    if (url || isHosted) {
+      return {
+        kind: "apply",
+        label: isHosted ? "Apply here" : `Apply at ${company}`,
+        url: isHosted ? hostedApplyPath(options.app.job_id) : url!,
+        company,
+        isHosted,
+      }
+    }
+    // If a saved job has a CV but no apply link, skip to its next open step.
   }
 
-  if (stage === "interviewing") {
-    return {
-      phase: "prep_interviewing",
-      kicker: "INTERVIEWING",
-      headline: `Prepare for ${company}`,
-      subline: nextPrepStep === 3
-        ? "Rehearse your banked answers before the call."
-        : nextPrepStep === 4
-          ? "Generate your one-page day-of interview brief."
-          : `Continue step ${nextPrepStep} of 4 before your interview.`,
-      canApplyNow: false,
-      nextPrepStep,
+  const steps = options.room?.steps ?? [0, 0, 0, 0]
+  if ((steps[0] ?? 0) !== 2) {
+    return { kind: "step", label: "Add evidence", stepNumber: 1 }
+  }
+  if ((steps[1] ?? 0) !== 2) {
+    if (options.topDrill) {
+      return {
+        kind: "drill",
+        label: `Practice ${options.topDrill.name} L${options.topDrill.nextLevel}`,
+        skillKey: options.topDrill.key,
+        level: options.topDrill.nextLevel,
+      }
     }
+    return { kind: "step", label: "Practice", stepNumber: 2 }
+  }
+  if ((steps[2] ?? 0) !== 2) {
+    return { kind: "step", label: "Rehearse", stepNumber: 3 }
+  }
+  if ((steps[3] ?? 0) !== 2) {
+    return { kind: "step", label: "Get brief", stepNumber: 4 }
   }
 
-  return {
-    phase: "prep_applied",
-    kicker: "APPLIED",
-    headline: `Applied to ${company}`,
-    subline: nextPrepStep >= 3
-      ? "Stay sharp while waiting. Rehearse likely interview questions now."
-      : `Keep building readiness on step ${nextPrepStep} of 4 while waiting for a callback.`,
-    canApplyNow: false,
-    nextPrepStep,
-  }
+  return { kind: "market", label: "Find next job", href: "/market" }
 }

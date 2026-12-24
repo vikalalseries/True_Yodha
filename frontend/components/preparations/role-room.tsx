@@ -31,8 +31,10 @@ import { ReadinessRing } from "./prep-room"
 import { LevelRows, nextLevel, type PracticeRequest } from "./level-rows"
 import { StepCard } from "./step-card"
 import { bandLine, topMove, type RoleRoom as RoleRoomData } from "./role-room-model"
-import { pickUpskillFocus, roleSkillAction } from "./prep-actions-model"
-import { RoleApplyLaneCard, UpskillLaneCard } from "./prep-action-deck"
+import { pickUpskillFocus, roleSkillAction, roomMove } from "./prep-actions-model"
+import { RoleApplyLaneCard } from "./prep-action-deck"
+import { MainButton } from "./prep-main-button"
+import { useMentorStore } from "@/store/mentorStore"
 import type { ShelfRow } from "./training-shelf"
 
 const EVIDENCE: Record<SkillPathCard["state"], { glyph: string; cls: string; label: string }> = {
@@ -205,6 +207,7 @@ export function RoleRoom({
   )
   const [opened, setOpened] = React.useState<ReadonlySet<number> | null>(null)
   const [practiceReq, setPracticeReq] = React.useState<PracticeRequest | null>(null)
+  const [drillActive, setDrillActive] = React.useState(false)
   const nonceRef = React.useRef(0)
   // A link asking for a step or a skill is a new request: back to its default.
   React.useEffect(() => {
@@ -219,16 +222,8 @@ export function RoleRoom({
       return next
     })
   }
-  function openStep(stepNumber: number) {
-    const idx = stepNumber - 1
-    setOpened((prev) => {
-      const next = new Set(prev ?? fallback)
-      next.add(idx)
-      return next
-    })
-  }
   function startDrillNow(skillKey: string, levelNumber: number) {
-    // Focus Step 2 alone so the inline quiz opens right below the deck without
+    // Focus Step 2 alone so the inline quiz opens right below the header without
     // an open Step 1 Evidence list pushing it below the fold.
     setOpened(new Set([1]))
     nonceRef.current += 1
@@ -239,6 +234,17 @@ export function RoleRoom({
     () => pickUpskillFocus(room.levels, training, room.cards),
     [room.levels, training, room.cards],
   )
+  const move = React.useMemo(
+    () =>
+      roomMove({
+        surface: "role",
+        topDrill: upskillFocus.topDrill,
+      }),
+    [upskillFocus.topDrill],
+  )
+  const mentorOpen = useMentorStore((s) => s.open)
+  const hideMobileBar = drillActive || mentorOpen
+
   const topSaved = apps.find((a) => a.status === "saved" || a.status === "applied" || a.status === "interviewing") ?? null
   const startAt = nextLevel(room.levels)
   const subs = [
@@ -263,6 +269,7 @@ export function RoleRoom({
       requestedPractice={practiceReq}
       inlineCourses={upskillFocus.inlineCourses}
       onOpenProgram={onOpenProgram}
+      onPractisingChange={setDrillActive}
     />,
     <NeedsAJob
       key="r"
@@ -296,25 +303,14 @@ export function RoleRoom({
           <Button variant="neutral" size="sm" nativeButton={false} render={<Link href="/onboarding" />}>
             Switch target role
           </Button>
+          {!drillActive ? (
+            <MainButton
+              move={move}
+              onStartDrill={startDrillNow}
+              className="prp-header-main-btn"
+            />
+          ) : null}
         </div>
-      </div>
-
-      {/* Above-the-fold Two-Lane Action Workstation (Option B + Option C courses pairing). */}
-      <div className="prp-deck">
-        <UpskillLaneCard
-          focus={upskillFocus}
-          onStartDrill={startDrillNow}
-          onOpenProgram={onOpenProgram}
-          onOpenStep={openStep}
-        />
-        <RoleApplyLaneCard
-          token={token}
-          roleTitle={room.title}
-          jobCount={room.jobCount}
-          apps={apps}
-          locations={locations}
-          onOpenRoom={onOpenRoom}
-        />
       </div>
 
       <div className="prp-band prp-band-compact">
@@ -355,8 +351,28 @@ export function RoleRoom({
         ))}
       </div>
 
+      {/* Live jobs in the target-role room under the four steps, with quiet buttons. */}
+      <RoleApplyLaneCard
+        token={token}
+        roleTitle={room.title}
+        jobCount={room.jobCount}
+        apps={apps}
+        locations={locations}
+        onOpenRoom={onOpenRoom}
+      />
+
       {/* ONE_PREP P3: the offer under the steps, as on the CV page. */}
       <PackOffer token={token} surface="room" />
+
+      {!hideMobileBar ? (
+        <div className="prp-mobile-main-bar">
+          <MainButton
+            move={move}
+            onStartDrill={startDrillNow}
+            className="prp-mobile-main-button"
+          />
+        </div>
+      ) : null}
     </div>
   )
 }
