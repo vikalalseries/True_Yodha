@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { jobs, type JobFeedItem, type JobPulse } from "@/lib/api"
 import { ApiError } from "@/lib/api-error"
+import { usePulses } from "@/lib/hooks/use-pulses"
 import { useLoopStepOnce } from "@/lib/hooks/use-loop-step-once"
 import { jobCardQuery } from "@/lib/jobs/job-card-query"
 import { DetailDrawer } from "@/components/jobs/detail-drawer"
@@ -42,6 +43,10 @@ export function JobDetailDrawer({
   const another = chosenId !== job.job_id
   const chosen = useQuery({ ...jobCardQuery(token, chosenId), enabled: !!token && another })
   const opening = another ? chosen.data : job
+  // The list loads the live signal for its own cards. A city picked here, or a job
+  // opened by link, is not one of them, and "not loaded" is not "may be closed".
+  const listed = another ? undefined : pulse
+  const loaded = usePulses(token, listed ? [] : [chosenId])
 
   // Opening this panel is a core-loop step no other table records.
   useLoopStepOnce(token, "panel_opened", chosenId, "market")
@@ -74,7 +79,7 @@ export function JobDetailDrawer({
         <JobDetailFooter
           key={opening.job_id}
           job={opening}
-          pulse={another ? undefined : pulse}
+          pulse={listed ?? loaded.get(opening.job_id)}
           token={token}
           onSave={onSave}
         />

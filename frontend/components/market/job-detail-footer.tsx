@@ -29,7 +29,7 @@ export function JobDetailFooter({ job, pulse, token, onSave }: {
   const router = useRouter()
   const [saved, setSaved] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
-  const confidence = pulse?.listing_confidence ?? (job.is_stale ? "uncertain" : "active")
+  const confidence = pulse?.listing_confidence ?? "active"
   const capture = useApplyCapture({
     token,
     job: { job_id: job.job_id, source_url: job.source_url, company: job.company_name, listing_venue: job.listing_venue, listing_confidence: confidence },
@@ -38,8 +38,9 @@ export function JobDetailFooter({ job, pulse, token, onSave }: {
     // The feed is already fit-ranked, so closing back to it IS "similar roles".
   })
 
-  // Confidence drives the trust band (D1). Fall back to the feed's binary
-  // is_stale only when no pulse has hydrated yet (pre-backend / cold cards).
+  // Confidence drives the trust band (D1), once the pulse has loaded. Before that
+  // the band says nothing: `is_stale` is true for a job nobody has checked on its
+  // own page yet, which is most of them, and read as "may be closed".
   const concerning = confidence === "uncertain" || confidence === "likely_closed" || confidence === "closed"
   const verifiedDays = daysAgo(pulse?.last_verified_at ?? job.last_seen_at)
   const reportedGone = pulse?.quality_report_count != null && pulse.quality_report_count > 0
