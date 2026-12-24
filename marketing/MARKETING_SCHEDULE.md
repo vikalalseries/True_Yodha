@@ -116,6 +116,10 @@ allows more. Add slots only once these hold for a month.
   post), the OG image or the video. The company page is
   posted from `linkedin.com/company/118214305/admin/` (the `himyro` slug
   redirected to an unavailable page when checked on 2026-06-02).
+- **Old posts stay up** (Shivam, 2026-12-24): a better version goes out as a new post and
+  nothing is deleted, while we post this little and have this few followers.
+- **A carousel opens on the owl, moving, with our own track:** the first slide is a video, the
+  rest are pictures. Realistic AI scenes carry Instagram's AI label.
 - **Instagram stories** go out from Shivam's phone: instagram.com has no story option
   (checked 2026-12-23). Open the post, paper plane, Add to story.
 - **Instagram:** a carousel is posted from the laptop in Chrome
