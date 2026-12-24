@@ -45,6 +45,7 @@ class Model(Protocol):
         *,
         tools: list[dict[str, Any]] | None = None,
         as_json: bool = False,
+        must_call: str | None = None,
     ) -> Reply: ...
 
 
@@ -108,6 +109,7 @@ class LadderModel:
         *,
         tools: list[dict[str, Any]] | None = None,
         as_json: bool = False,
+        must_call: str | None = None,
     ) -> Reply:
         safe = [
             {**m, "content": without_identifiers(m["content"])} if isinstance(m.get("content"), str) else m
@@ -124,6 +126,8 @@ class LadderModel:
             }
             if tools:
                 body["tools"] = tools
+            if must_call:
+                body["tool_choice"] = {"type": "function", "function": {"name": must_call}}
             if as_json:
                 body["response_format"] = {"type": "json_object"}
             try:

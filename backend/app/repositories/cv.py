@@ -327,6 +327,11 @@ class CVVersionsRepository:
     ) -> dict[str, dict[str, Any]]:
         """{job_id: latest tailored cv_versions row} — JOB-level, not company.
 
+        Tailored means the CV says something the Main CV it came from does not.
+        A row alone is not that: until 2026-11-17 opening the tailor page wrote
+        one, and on 2026-12-25 47 of real people's 64 job CVs were still exact
+        copies of their Main CV. Each showed "Tailored" and hid the Tailor button.
+
         The Collection Record's `tailored` stage asks "is there a CV for THIS
         job". `latest_for_thread_batch` answers a different question — "is there
         a CV for this COMPANY" (the Company CV Thread) — and the tracker was
@@ -354,7 +359,31 @@ class CVVersionsRepository:
             if not job_id or job_id in latest:
                 continue
             latest[job_id] = self._normalized(row)
-        return latest
+        copies = self._untouched_copies(user_id, list(latest.values()))
+        return {job_id: row for job_id, row in latest.items() if row["id"] not in copies}
+
+    def _untouched_copies(self, user_id: str, rows: list[dict[str, Any]]) -> set[Any]:
+        """Ids of job CVs that are still the Main CV they were copied from, word
+        for word and with nothing hidden, edited or moved. A row whose Main CV
+        cannot be read is not called a copy."""
+        plain = [
+            row for row in rows
+            if row.get("baseline_version_id")
+            and row.get("cv_structured")
+            and not any(row.get(key) for key in ("hidden_items", "edited_items", "polished_text", "section_order"))
+        ]
+        if not plain:
+            return set()
+        mains = (
+            self._db.table("cv_versions")
+            .select("id, cv_structured")
+            .eq("user_id", user_id)
+            .in_("id", sorted({row["baseline_version_id"] for row in plain}))
+            .execute()
+        ).data or []
+        # Both sides tidied the same way, or two equal CVs read as different.
+        said = {main["id"]: self._normalized(main).get("cv_structured") for main in mains}
+        return {row["id"] for row in plain if said.get(row["baseline_version_id"]) == row["cv_structured"]}
 
     def _company_name_for_job(self, job_id: str) -> str | None:
         target = (

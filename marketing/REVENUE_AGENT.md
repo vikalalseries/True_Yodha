@@ -1,7 +1,7 @@
 # Revenue & Backlog Operator Specification
 ### Canonical Spec · v2.0 · 2026-12-24 · Read right after [CLAUDE.md](../CLAUDE.md)
 
-Myro holds a live, verified India hiring intelligence asset (**67,677 live verified MNC jobs across 283 employers** as of 23 Dec 2026, `/ghost-index`, `/hiring`, `/partners`, `/mcp/open`, `GET /partner/v1/roles`, and a **public 30-PDF Free Research Library**). Verified external revenue today is **₹0** (test rows excluded per [BACKLOG.md](../BACKLOG.md)).
+Myro holds a live, verified India hiring intelligence asset (**67,677 live verified MNC jobs across 283 employers** as of 23 Dec 2026, `/hiring`, `/partners`, `/mcp/open`, `GET /partner/v1/roles`, and a **public 30-PDF Free Research Library**). Verified external revenue today is **₹0** (test rows excluded per [BACKLOG.md](../BACKLOG.md)).
 
 **Mandate:** Convert the existing asset into real external revenue without engineering sprawl or speculative consumer features.
 
@@ -64,6 +64,6 @@ All state lives in the two shared Google Workspace trackers specified in [OUTREA
 ## 4. Consumer Checkout & Free Distribution (`G3`)
 
 1. **Prove 1 live ₹199 checkout** on `himyro.com/apply-pack` (verify Razorpay live webhooks `payment.captured` / `payment.failed` → `https://api.himyro.com/api/razorpay/webhook` + reviewer fulfilment).
-2. **Submit `/mcp/open`** using [MCP_DIRECTORY_SUBMISSION.md](MCP_DIRECTORY_SUBMISSION.md).
+2. **`/mcp/open` is in review at the Claude directory** (submitted 2026-12-24, [MCP_DIRECTORY_SUBMISSION.md](MCP_DIRECTORY_SUBMISSION.md)). Answer reviewers at `hello@himyro.com`; press Publish on approval.
 3. **LinkedIn Services CV requests:** Reply strictly with `https://www.himyro.com/apply-pack?utm_source=linkedin_services` ([OFFERING.md](../OFFERING.md)).
 4. **Weekly Scorecard (Monday):** Track `Emails Drafted/Sent · Replies · Discovery Calls Held · B2B ₹ Collected · Live Consumer ₹ Collected · Real Signups (30d)` in `Myro Revenue & Outreach Pipeline`.

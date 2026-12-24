@@ -148,7 +148,7 @@ def get_applications(
     companies = [(row.get("jobs") or {}).get("company_name") for row in rows]
     job_ids = [str(row.get("job_id") or "") for row in rows]
     now = datetime.now(timezone.utc)
-    # Four independent enrichment reads fan out in one wave instead of four
+    # Five independent enrichment reads fan out in one wave instead of five
     # serial round trips (also speeds up GET /home/bootstrap, R1).
     enriched = run_concurrently(
         {
@@ -156,6 +156,7 @@ def get_applications(
                 principal.id,
                 [c for c in companies if c],
             ),
+            "tailored": lambda: cv_repo.latest_for_jobs(principal.id, job_ids=job_ids),
             "match_evals": lambda: repo.get_cached_match_evals(principal.id, job_ids),
             "skill_keys": lambda: repo.user_skill_keys(principal.id),
             "pending": lambda: repo.get_pending_apply_intent_job_ids(
@@ -167,6 +168,7 @@ def get_applications(
         label="jobs.applications.enrich",
     )
     latest_by_company = enriched["latest_by_company"]
+    tailored = enriched["tailored"]
     match_evals = enriched["match_evals"]
     skill_keys = enriched["skill_keys"]
     pending = enriched["pending"]
@@ -174,6 +176,7 @@ def get_applications(
     for row in rows:
         company = (row.get("jobs") or {}).get("company_name")
         match_row = match_evals.get(str(row.get("job_id") or ""))
+        own_cv = tailored.get(str(row.get("job_id") or ""))
         out.append(
             to_application(
                 row,
@@ -184,6 +187,7 @@ def get_applications(
                     str(row.get("job_id") or "") in pending
                     and str(row.get("status") or "saved") == "saved"
                 ),
+                tailored_version=int(own_cv.get("user_version_number") or 0) if own_cv else None,
             )
         )
     return out

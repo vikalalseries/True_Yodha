@@ -60,7 +60,7 @@ def test_pile_build_persists_followed_first_then_fused_rest() -> None:
             "user_piles": [],
         },
         rpcs={
-            "title_scan": [
+            "title_scan_rows": [
                 {
                     "job_id": "j-follow",
                     "company_name": "Acme",
@@ -91,21 +91,6 @@ def test_pile_build_persists_followed_first_then_fused_rest() -> None:
             ]
         },
     )
-    # Followed scan returns only Acme's role; full scan returns all 3.
-    orig_scan = pile.scan_titles
-
-    def _mock_scan(
-        _db: Any,
-        _tf: TitleFilter,
-        *,
-        companies: list[str] | None = None,
-        **_kw: Any,
-    ) -> list[pile.TitleScanHit]:
-        hits = orig_scan(_db, _tf, companies=companies)
-        if companies:
-            return [h for h in hits if h.company_name in companies]
-        return hits
-
     profile = {
         "target_role_titles": ["Partner Manager"],
         "target_seniority": "senior",
@@ -113,14 +98,7 @@ def test_pile_build_persists_followed_first_then_fused_rest() -> None:
     }
     adapter = _FakeAdapter({"j-balanced": 1, "j-title-only": 50})
 
-    orig = pile.scan_titles
-    pile.scan_titles = _mock_scan  # type: ignore[assignment]
-    try:
-        built = asyncio.run(
-            pile.build(db, "u1", profile, followed_companies=["Acme"], adapter=adapter)
-        )
-    finally:
-        pile.scan_titles = orig  # type: ignore[assignment]
+    built = asyncio.run(pile.build(db, "u1", profile, followed_companies=["Acme"], adapter=adapter))
 
     assert built.followed == ["j-follow"]
     # j-balanced (title_rank 2, meaning_rank 1) beats j-title-only (title_rank 1, meaning_rank 50).
@@ -315,7 +293,7 @@ def test_pile_build_filters_out_of_city_jobs_and_keys_on_locations() -> None:
             "user_piles": [],
         },
         rpcs={
-            "title_scan": [
+            "title_scan_rows": [
                 {
                     "job_id": "j-mum",
                     "company_name": "P&G",

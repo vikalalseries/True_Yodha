@@ -504,7 +504,7 @@ class SupabaseStore:
 
     def new_worth(self, user_id: str, since: datetime) -> list[dict[str, Any]]:
         from app.schemas.jobs import MatchEval
-        from app.services.matching import admission, published_list, targeting, verdict_currency
+        from app.services.matching import published_list, targeting, verdict_currency
 
         profile = targeting.for_ranking(self._jobs, user_id).ranking_profile()
         profile["baseline_version_id"] = self._jobs.get_latest_baseline_id(user_id)
@@ -513,12 +513,11 @@ class SupabaseStore:
         rows = [
             row for row in self._jobs.get_user_match_stack(user_id)
             if currency.of(row) != "foreign"
-            and published_list.worth_showing(row.get("overall_score"), row.get("recommendation"))
             and str(row.get("job_id")) not in collected
             and (_parse(row.get("computed_at")) or since) > since
         ]
         out = []
-        for row in published_list.order_by_score(admission.admitted(profile, rows)):
+        for row in published_list.kept(profile, rows):
             job = row.get("jobs") or {}
             out.append({
                 "job_id": str(row["job_id"]),

@@ -123,10 +123,11 @@ export function AgentPicksBand({
 
       {openJob ? (
         <JobDetailDrawer
+          key={openJob.job_id}
           job={openJob}
           token={token}
           onClose={() => setOpenJob(null)}
-          onSave={() => { triage.save(openJob); setOpenJob(null) }}
+          onSave={(job) => { triage.save(job); setOpenJob(null) }}
         />
       ) : null}
 
@@ -136,6 +137,7 @@ export function AgentPicksBand({
           jobId={triage.pending.jobId}
           token={token}
           onUndo={triage.undo}
+          openings={triage.pending.openings}
           surface="market"
         />
       ) : null}

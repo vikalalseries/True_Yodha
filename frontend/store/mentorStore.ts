@@ -1,5 +1,6 @@
 import { create } from "zustand"
 
+import { emitLoopStep } from "@/lib/api"
 import { ApiError } from "@/lib/api-error"
 import { dataKeys } from "@/lib/domain-data"
 import { formatDate } from "@/lib/format"
@@ -39,6 +40,8 @@ interface MentorState {
   entries: MentorEntry[]
   /** What Mentor is doing now, in words. Null when it is your turn. */
   doing: string | null
+  /** Today's question is on its way. Nothing waits for it: you can type meanwhile. */
+  finding: boolean
   answering: MentorQuestion | null
   /** What is typed and not sent. */
   draft: string
@@ -52,7 +55,7 @@ interface MentorState {
   nextQuestion: (token: string, another: boolean, jobId?: string | null) => Promise<void>
 }
 
-const EMPTY = { entries: [], doing: null, answering: null, draft: "" } satisfies Partial<MentorState>
+const EMPTY = { entries: [], doing: null, finding: false, answering: null, draft: "" } satisfies Partial<MentorState>
 const KEEP = 12
 const PERSIST_MAX = 30
 const STORAGE_PREFIX = "myro:mentor:v1:"
@@ -61,6 +64,8 @@ let nextId = 1
 /** Whose conversation this is, and the job its last question came from. */
 let owner = ""
 let askedFor: string | null = null
+/** The day today's question was last brought, so it comes once a day and not on every open. */
+let broughtOn = ""
 
 function storageKey(person: string): string {
   return `${STORAGE_PREFIX}${person}`
@@ -86,13 +91,8 @@ export function savePersistedEntries(person: string, entries: MentorEntry[]): vo
   if (!person) return
   try {
     if (typeof window === "undefined" || !window.sessionStorage) return
-    const clean = entries.slice(-PERSIST_MAX).map((e) => {
-      if (e.kind === "said" && e.retry) {
-        const { retry: _omit, ...rest } = e
-        return rest
-      }
-      return e
-    })
+    // A failure's "Try again" cannot be saved, and without it the line is a dead end.
+    const clean = entries.filter((e) => !(e.kind === "said" && e.failed)).slice(-PERSIST_MAX)
     window.sessionStorage.setItem(storageKey(person), JSON.stringify(clean))
   } catch {
     // Quota or private-browsing restriction — stay in memory.
@@ -131,12 +131,61 @@ export const useMentorStore = create<MentorState>((set, get) => {
     if (person !== owner) {
       owner = person
       askedFor = null
+      broughtOn = ""
       const restored = loadPersistedEntries(person)
       const maxId = restored.reduce((m, e) => Math.max(m, e.id), 0)
       if (maxId >= nextId) nextId = maxId + 1
       set({ ...EMPTY, entries: restored })
     }
   }
+
+  const locked = (err: unknown) => err instanceof ApiError && err.status === 403
+  const saidByMe = () => get().entries.filter((e) => e.kind === "said" && e.who === "me").length
+
+  /**
+   * Today's question, brought without being asked: it is the reason to come back, so it
+   * is the first thing in the panel. It never holds up the box, and if you start talking
+   * before it lands it stays out of the way.
+   */
+  async function bringToday(token: string, jobId: string | null) {
+    if (get().finding || get().answering) return
+    const mine = owner
+    const before = saidByMe()
+    askedFor = jobId
+    broughtOn = new Date().toDateString()
+    set({ finding: true })
+    try {
+      const today = await mentor.today(token, jobId, false)
+      if (mine !== owner || saidByMe() !== before) return
+      const { question } = today
+      const shown = get().entries.some((e) => e.kind === "question" && e.question.id === question?.id)
+      if (question && !shown) say({ kind: "question", question, lastFix: today.last_time?.fix ?? null })
+      if (today.needs === "role") sayPickRole()
+    } catch (err) {
+      // They did not ask for this, so a failure is not theirs to read. A lock is: it says how to open it.
+      broughtOn = ""
+      if (mine === owner && locked(err)) sayLocked(err)
+    } finally {
+      if (mine === owner) set({ finding: false })
+    }
+  }
+
+  const sayPickRole = () =>
+    say({
+      kind: "said",
+      who: "mentor",
+      text: "Pick the role you want and I can ask you real interview questions for it.",
+      cards: [{ kind: "open", title: "Pick a role", href: "/onboarding", primary: true }],
+    })
+
+  const sayLocked = (err: unknown) =>
+    say({
+      kind: "said",
+      who: "mentor",
+      text: err instanceof Error ? err.message : "",
+      failed: true,
+      cards: [{ kind: "open", title: "See the packs", href: "/apply-pack" }],
+    })
 
   /** One thing at a time. A failure is said in the conversation, with a way to try again. */
   async function work(doing: string, run: () => Promise<void>, said = "") {
@@ -147,18 +196,16 @@ export const useMentorStore = create<MentorState>((set, get) => {
       await run()
     } catch (err) {
       if (mine !== owner) return
-      const status = err instanceof ApiError ? err.status : null
-      const locked = status === 403
+      if (locked(err)) return sayLocked(err)
       // Too short to mark: the same words again would fail again, so they go back in the box.
-      const theirs = status === 422
+      const theirs = err instanceof ApiError && err.status === 422
       if (theirs) set({ draft: said })
       say({
         kind: "said",
         who: "mentor",
         text: err instanceof Error ? err.message : "That did not go through. Try again.",
         failed: true,
-        cards: locked ? [{ kind: "open", title: "See the packs", href: "/apply-pack" }] : undefined,
-        retry: locked || theirs ? undefined : () => void work(doing, run, said),
+        retry: theirs ? undefined : () => void work(doing, run, said),
       })
     } finally {
       if (mine === owner) set({ doing: null })
@@ -178,15 +225,16 @@ export const useMentorStore = create<MentorState>((set, get) => {
         const hello = firstName ? `Hi ${firstName}.` : "Hi."
         say({ kind: "said", who: "mentor", text: `${hello} Ask me about your jobs, your CV or an interview.` })
       }
-      // Only auto-load a job-specific interview question when opened directly on a job/prep view.
-      // Global opens stay instant (0ms, never locking the composer behind a background quiz fetch).
       const onScreen = typeof window !== "undefined" ? jobInView(window.location) : null
-      if (onScreen && onScreen !== askedFor && !get().answering) void get().nextQuestion(token, false)
+      emitLoopStep(token, "mentor_opened", onScreen ?? "none", "panel")
+      const newJob = onScreen !== null && onScreen !== askedFor
+      if (newJob || broughtOn !== new Date().toDateString()) void bringToday(token, onScreen)
     },
 
     openWithPrompt: async (token, firstName, prompt) => {
       ensureOwner(token)
       set({ open: true, answering: null })
+      emitLoopStep(token, "mentor_opened", "none", "search")
       if (get().entries.length === 0) {
         const hello = firstName ? `Hi ${firstName}.` : "Hi."
         say({ kind: "said", who: "mentor", text: `${hello} Ask me about your jobs, your CV or an interview.` })
@@ -210,12 +258,7 @@ export const useMentorStore = create<MentorState>((set, get) => {
         if (today.question) {
           say({ kind: "question", question: today.question, lastFix: today.last_time?.fix ?? null })
         } else if (today.needs === "role") {
-          say({
-            kind: "said",
-            who: "mentor",
-            text: "Pick the role you want and I can ask you real interview questions for it.",
-            cards: [{ kind: "open", title: "Pick a role", href: "/onboarding", primary: true }],
-          })
+          sayPickRole()
         } else if (today.next_due) {
           say({
             kind: "said",
@@ -282,7 +325,7 @@ export function refreshKeysFor(kind: MentorCard["kind"]): readonly (readonly str
       dataKeys.profile(),
     ]
   }
-  return [dataKeys.prepLadder(), dataKeys.applications(), ["jd-coverage"], ["prep-rehearsal"]]
+  return [dataKeys.prepLadder(), dataKeys.applications(), dataKeys.collection(), ["jd-coverage"], ["prep-rehearsal"]]
 }
 
 /** What a change made here has to be read again elsewhere. */

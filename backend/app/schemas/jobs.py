@@ -417,11 +417,13 @@ class CompanyJobCardItem(BaseModel):
     location_country: str | None = None
     location_mode: str | None = None
     primary_skills: list[str] = []
+    openings: int = 1
 
 
 class CompanyJobsResponse(BaseModel):
     company_name: str
     total: int
+    role_total: int | None = None
     jobs: list[CompanyJobCardItem]
     page: int
     page_size: int
@@ -489,6 +491,8 @@ class ApplicationResponse(BaseModel):
     is_first_offer: bool = False                    # Q6 — set true on the first-ever offer per user (transient)
     interview_on: date | None = None
     cv_badge: CVBadge | None = None                 # CV3/CV4 — Company CV Thread head for this row's company
+    #: Version of the CV tailored for THIS job, or None. `cv_badge` answers for the company.
+    tailored_version: int | None = None
     # First-class card data: a tracked job (incl. extension-added) renders the
     # SAME FeedCard as a Myro match. These project the joined `jobs` row + the
     # CV-vs-job skill split so the dashboard card shows chips/location/meta
@@ -754,6 +758,9 @@ class JobFeedItem(BaseModel):
     last_seen_at: str | None  # ISO day of a real open-confirmation, or None
     is_stale: bool  # not confirmed open — warn before Apply 404
     is_active: bool = True
+    #: How many openings this role has at this company, in every city (#82).
+    #: Counted when the search index is rebuilt; None for a job newer than that.
+    openings: int | None = None
     skills: list[str] = []  # top main_skills display names, capped
     matched_skills: list[str] = []  # which of the requesting user's CV skills this job needs (T3-1)
     matched_skill_count: int = 0  # overlap with the requesting user's CV skills (0 if anon)

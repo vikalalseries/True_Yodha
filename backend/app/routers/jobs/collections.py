@@ -21,6 +21,7 @@ from app.services.collections import (
 )
 from app.services import jobs_workflow
 from app.services.matching import admission, match_freshness, verdict_currency
+from app.services.matching.role_card import RoleSet, job_of
 from app.services.concurrent_reads import run_concurrently
 
 from app.services.job_projection import last_monday
@@ -37,7 +38,7 @@ def get_collection(
     """One entry per job, one stage each, plus the counts and the landing stage.
 
     All six independent reads run in ONE concurrent wave — `get_user_match_stack`
-    filters dismissed rows in Python rather than SQL, so passing `dismissed=set()`
+    filters dismissed rows in Python rather than SQL, so passing an empty `passed`
     lets the heaviest query and `verdict_currency.list_profile` start at t=0ms
     instead of waiting behind a separate first wave (R1).
     """
@@ -46,7 +47,7 @@ def get_collection(
     reads = run_concurrently(
         {
             "applications": lambda: repo.get_user_applications(uid),
-            "dismissed": lambda: set(repo.get_dismissed_job_card_ids(uid)),
+            "passed": lambda: repo.get_passed(uid),
             "tailored": lambda: cv_repo.latest_for_jobs(uid),
             "pending": lambda: (
                 repo.get_pending_apply_intent_job_ids(
@@ -56,20 +57,22 @@ def get_collection(
                 ),
                 match_freshness.state(repo.match_freshness_inputs(uid)),
             ),
-            "match_rows": lambda: repo.get_user_match_stack(uid, dismissed=set()),
+            "match_rows": lambda: repo.get_user_match_stack(uid, passed=RoleSet()),
             "profile": lambda: verdict_currency.list_profile(repo, uid),
         },
         label="jobs.collections",
     )
-    dismissed: set[str] = reads["dismissed"] or set()
+    passed: RoleSet = reads["passed"] or RoleSet()
+    applications = reads["applications"] or []
+    saved = {str(row.get("job_id")) for row in applications}
+    # A pass covers the role in every city, except an opening they saved.
     match_rows = [
         row for row in (reads["match_rows"] or [])
-        if str(row.get("job_id") or "") not in dismissed
+        if str(row.get("job_id") or "") not in passed.job_ids
+        and (str(row.get("job_id")) in saved or not passed.covers(job_of(row)))
     ]
     profile = reads["profile"]
     currency = verdict_currency.for_profile(profile)
-    applications = reads["applications"] or []
-    saved = {str(row.get("job_id")) for row in applications}
     pending, freshness = reads["pending"] or (set(), "not_asked")
     return resolve_collection(
         applications=applications,
@@ -82,7 +85,7 @@ def get_collection(
             if str(row.get("job_id")) in saved
             or (currency.of(row) != "foreign" and admission.admit(profile, row.get("jobs") or {}, row).admitted)
         ],
-        dismissed_job_ids=dismissed,
+        dismissed_job_ids=set(passed.job_ids),
         tailored_by_job=reads["tailored"] or {},
         pending_intent_job_ids=pending or set(),
         batch_week=last_monday(),

@@ -5,6 +5,8 @@ from __future__ import annotations
 from typing import Any
 
 from app.services.matching import fit_bar, recommendations
+from app.services.matching import role_card
+from app.services.matching.role_card import RoleSet
 
 
 def _row(
@@ -324,11 +326,13 @@ class _LiveRepo:
     def get_latest_baseline_id(self, _user_id: str) -> int:
         return 7
 
-    def get_user_match_stack(self, _user_id: str, *, dismissed: set[str] | None = None) -> list[dict[str, Any]]:
+    def get_user_match_stack(self, _user_id: str, *, passed: RoleSet | None = None) -> list[dict[str, Any]]:
         return self._stack
 
-    def get_dismissed_job_card_ids(self, _user_id: str) -> list[str]:
-        return list(self._dismissed)
+    def get_passed(self, _user_id: str) -> RoleSet:
+        return RoleSet.of(
+            role_card.job_of(row) for row in self._stack if row["job_id"] in self._dismissed
+        )
 
     def get_saved_job_ids(self, _user_id: str) -> list[str]:
         return list(self._saved)
@@ -364,32 +368,20 @@ def test_live_agent_picks_derives_from_matches_blanks_agent_comment_and_drops_go
 # ── One card per role (#82) ──────────────────────────────────────────────────
 
 
-def _ids(rows: list[dict[str, Any]]) -> list[str]:
-    return [row["job_id"] for row in rows]
+def test_a_role_saved_or_passed_on_in_one_city_is_not_a_pick_in_another() -> None:
+    def pick(job_id: str, role_key: str) -> dict[str, Any]:
+        return _judged_for(_row(
+            job_id, score=4.6, company=f"{role_key} co", role_key=role_key,
+            pick_reason="Your analytics work fits this team.",
+        ))
 
-
-def test_one_role_in_one_city_is_one_card_and_the_best_copy_wins() -> None:
-    rows = [
-        _row("best", score=4.6, company="Axis", title="Branch:Teller_Pune", role_key="branch teller", city="Pune"),
-        _row("copy", score=4.2, company="Axis", title="Branch: Teller 48213", role_key="branch teller", city="Pune"),
+    stack = [
+        pick("saved-pune", "teller"), pick("teller-mumbai", "teller"),
+        pick("passed-pune", "analyst"), pick("analyst-mumbai", "analyst"),
+        pick("fresh", "planner"),
     ]
-    assert _ids(recommendations.dedupe_roles(rows)) == ["best"]
+    repo = _LiveRepo(stack, dismissed=["passed-pune"], saved=["saved-pune"])
 
+    cards, _ = recommendations.live_agent_picks(repo, "u1")
 
-def test_one_title_with_two_skills_is_two_cards() -> None:
-    rows = [
-        _row("java", score=4.6, company="Accenture", title="Custom Software Engineer",
-             role_key="custom software engineer | java · 5"),
-        _row("sap", score=4.2, company="Accenture", title="Custom Software Engineer",
-             role_key="custom software engineer | sap abap · 5"),
-    ]
-    assert _ids(recommendations.dedupe_roles(rows)) == ["java", "sap"]
-
-
-def test_the_same_role_in_another_city_or_company_is_its_own_card() -> None:
-    rows = [
-        _row("pune", score=4.6, company="Axis", role_key="teller", city="Pune"),
-        _row("thane", score=4.5, company="Axis", role_key="teller", city="Thane"),
-        _row("kotak", score=4.4, company="Kotak", role_key="teller", city="Pune"),
-    ]
-    assert _ids(recommendations.dedupe_roles(rows)) == ["pune", "thane", "kotak"]
+    assert [c["job_id"] for c in cards] == ["fresh"]

@@ -61,7 +61,7 @@ _PER_COMPANY = 2
 _CACHE_TTL_SECONDS = 1800
 _CACHE_STALE_SECONDS = 1800
 #: Bump when the cached payload's shape or a role's phrases change.
-_CACHE_VERSION = 2
+_CACHE_VERSION = 3
 
 # A partner names its programme in its own words ("Product Management using
 # AI", "Business Analyst with Excel"). Read it by the words that decide the
@@ -109,7 +109,7 @@ def spread_companies(rows: list[dict[str, Any]], *, per_company: int = _PER_COMP
     return [row for _, _, row in sorted(tiered, key=lambda item: (item[0], item[1]))]
 
 
-def _card(row: dict[str, Any]) -> dict[str, Any]:
+def _card(row: dict[str, Any], link: str | None) -> dict[str, Any]:
     return {
         "job_id": str(row.get("job_id") or ""),
         "title": row.get("job_title") or "",
@@ -118,6 +118,7 @@ def _card(row: dict[str, Any]) -> dict[str, Any]:
         "location_country": row.get("location_country"),
         "location_mode": row.get("location_mode"),
         "first_seen": row.get("first_seen"),
+        "source_url": link,
     }
 
 
@@ -139,10 +140,15 @@ def _read(repo: JobsRepository, rows: list[dict[str, Any]], *, window: int) -> d
     # Only the head can reach the screen, so only the head is checked.
     head = spread_companies(live)[: PAGE * 3]
     described = repo.ids_with_description([str(row["job_id"]) for row in head])
+    return _page(repo, live, described_first(head, described)[:PAGE], window=window)
+
+
+def _page(repo: JobsRepository, live: list[dict[str, Any]], shown: list[dict[str, Any]], *, window: int) -> dict[str, Any]:
+    links = repo.apply_links([str(row["job_id"]) for row in shown])
     return {
         "total": len(live),
         "capped": len(live) >= window,
-        "jobs": [_card(row) for row in described_first(head, described)[:PAGE]],
+        "jobs": [_card(row, links.get(str(row["job_id"]))) for row in shown],
     }
 
 
@@ -163,3 +169,16 @@ def search_jobs(repo: JobsRepository, query: str) -> dict[str, Any]:
     if not rows:
         rows = repo.live_job_search(query, any_word=True, limit=_SEARCH_WINDOW)
     return _read(repo, rows, window=_SEARCH_WINDOW)
+
+
+def company_jobs(repo: JobsRepository, company: str, query: str) -> dict[str, Any]:
+    """The live jobs at a company someone named, best match for `query` first.
+    When nothing there matches the words, its newest jobs: the company was named,
+    so another company's job is never the answer."""
+    names = repo.search_companies(company, 1)
+    if not names:
+        return _page(repo, [], [], window=_SEARCH_WINDOW)
+    rows = repo.live_at_company(names[0], query, limit=_SEARCH_WINDOW)
+    if not rows and query:
+        rows = repo.live_at_company(names[0], limit=_SEARCH_WINDOW)
+    return _page(repo, rows, rows[:PAGE], window=_SEARCH_WINDOW)

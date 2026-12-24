@@ -75,7 +75,7 @@ class _CountingFeedRepo:
         _profile: dict[str, Any],
         _the_pile: Any,
         *,
-        exclude_job_ids: set[str],
+        exclude: Any,
         include_non_followed: bool = True,
         user_skills: set[str] | None = None,
         followed_names_loaded: bool = False,

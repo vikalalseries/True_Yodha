@@ -22,7 +22,7 @@ export function LegitimacyBadge({ tier, reason }: { tier?: string | null; reason
         fontVariantNumeric: "tabular-nums", fontSize: "var(--tm-fs-caption)", fontWeight: 600,
       }}
     >
-      ⚠ {suspicious ? "Possible ghost job" : "Check details"}
+      ⚠ {suspicious ? "Verify before applying" : "Check details"}
     </span>
   )
 }

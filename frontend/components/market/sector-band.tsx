@@ -13,8 +13,8 @@
  * only from a footer the authed shell does not render. This is the connection
  * it never had.
  *
- * Compact on purpose: the heatmap is the main event here. Four figures per
- * sector and a door to the full panel.
+ * Compact on purpose: the heatmap is the main event here. Live roles, 30-day
+ * inflow per sector and a door to the full panel.
  */
 
 import Link from "next/link"
@@ -63,9 +63,6 @@ export function SectorBand() {
               </span>
               <span className="sb-fig">
                 <b>{pct(s.new_share)}</b> new in 30d
-              </span>
-              <span className="sb-fig" title="Closed roles the employer left advertised">
-                <b>{pct(s.still_advertised_rate)}</b> still up after closing
               </span>
             </span>
           </li>

@@ -14,13 +14,13 @@ def _for_job(db, user_id, job_id):
     return similar_open.for_job(db, user_id, job_id, own=db)
 
 def _job(job_id: str, *, family: str | None = "Business Intelligence", domain: str = "Data & Analytics",
-         live: bool = True, verified: str = "2026-12-20T00:00:00+00:00") -> dict[str, Any]:
+         live: bool = True, verified: str = "2026-12-20T00:00:00+00:00", **extra: Any) -> dict[str, Any]:
     return {
         "job_id": job_id, "job_title": f"Analyst {job_id}", "company_name": f"Co {job_id}",
-        "location": "Pune, India", "location_city": "Pune",
+        "role_key": f"analyst {job_id}", "location": "Pune, India", "location_city": "Pune",
         "role_family": family, "role_domain": domain,
         "is_active": live, "listing_confidence": "active" if live else "closed",
-        "last_verified_live_at": verified,
+        "last_verified_live_at": verified, **extra,
     }
 
 
@@ -68,6 +68,20 @@ def test_never_the_gone_role_a_dismissed_card_or_one_already_applied_to() -> Non
 
     assert out is not None
     assert [r["job_id"] for r in out["roles"]] == ["ok"]
+
+
+def test_the_three_are_three_roles_and_none_they_passed_on() -> None:
+    teller = {"company_name": "Axis", "role_key": "teller"}
+    passed = {"company_name": "Axis", "role_key": "analyst"}
+    jobs = [_job("gone"), _job("teller-pune", **teller), _job("teller-thane", **teller),
+            _job("passed-pune", **passed), _job("passed-thane", **passed), _job("ok")]
+    db = _db(jobs, pile=["teller-pune", "teller-thane", "passed-thane", "ok"])
+    db.tables["user_dismissed_job_cards"] = [{"user_id": USER, "job_id": "passed-pune", **passed}]
+
+    out = _for_job(db, USER, "gone")
+
+    assert out is not None
+    assert [r["job_id"] for r in out["roles"]] == ["teller-pune", "ok"]
 
 
 def test_a_role_with_no_family_is_matched_on_its_domain() -> None:

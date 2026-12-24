@@ -1,8 +1,8 @@
 """GET /partner/v1/market/* — what the market asks for, with no person in it.
 
-Scope `market.read`. The first holder is Myro's own open MCP door
-(ARCHITECTURE_MCP.md §3A), whose callers arrive through Anthropic's and
-OpenAI's servers and so cannot be told apart by IP: the per-key Redis limiter
+Scope `market.read`. Its holder is Myro's own open MCP door
+(ARCHITECTURE_MCP.md §3A), whose callers all arrive through our own web
+server and so cannot be told apart by IP: the per-key Redis limiter
 in `partner_auth` is the ceiling that holds. Not metered — the paid feed is
 `/partner/v1/roles` under `roles.read`.
 """

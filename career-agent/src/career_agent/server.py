@@ -1,7 +1,7 @@
 """The agent over HTTP. Every route takes the person's own Myro login as a bearer token.
 
     GET  /today       the question worth answering now (free, no model)
-    GET  /due         whether a previously practised question is due today (free, local journal only)
+    GET  /due         whether today's question is still waiting (free, local journal only)
     POST /practice    mark an answer
     POST /ask         a question to the agent, streamed: doing..., then reply + cards
     POST /tap         the person pressed a Card
@@ -69,6 +69,7 @@ class Tap(BaseModel):
 
     kind: Literal[
         "save_job",
+        "set_stage",
         "follow_company",
         "remember",
         "save_story",
@@ -80,6 +81,9 @@ class Tap(BaseModel):
     summary: str | None = Field(default=None, max_length=220)
     payload: dict[str, Any] | None = None
     job_id: str | None = Field(default=None, max_length=200)
+    stage: Literal["applied", "interviewing", "rejected", "offer", "ghosted"] | None = None
+    #: The day of the interview, with stage "interviewing".
+    on: date | None = None
     company: str | None = Field(default=None, max_length=200)
     fact: str | None = Field(default=None, max_length=300)
     requirement: str | None = Field(default=None, max_length=400)
@@ -195,7 +199,9 @@ def create_app(
 
         async def lines() -> AsyncIterator[str]:
             try:
-                async for event in agent.answer(me.myro, app.state.model, messages, job_id=body.job_id):
+                async for event in agent.answer(
+                    me.myro, app.state.model, messages, job_id=body.job_id, today=_day()
+                ):
                     yield json.dumps(event, ensure_ascii=False) + "\n"
             except ModelDown:
                 yield json.dumps({"error": _BUSY}) + "\n"
@@ -211,6 +217,9 @@ def create_app(
             case Tap(kind="save_job", job_id=str(job_id)):
                 await me.myro.save_job(job_id)
                 return {"done": "Saved"}
+            case Tap(kind="set_stage", job_id=str(job_id), stage=str(stage)):
+                await me.myro.set_stage(job_id, stage, body.on.isoformat() if body.on else None)
+                return {"done": "Recorded"}
             case Tap(kind="follow_company", company=str(company)):
                 await me.myro.follow(company)
                 return {"done": "Following"}

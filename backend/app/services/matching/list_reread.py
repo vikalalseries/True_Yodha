@@ -37,7 +37,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from app.services import background
-from app.services.matching import fit_bar, published_list
+from app.services.matching import published_list
 # A Main CV younger than this may still have its own run landing (an upload
 # enqueues one) or its skills re-tagged (an edit). The match waits for both.
 from app.services.matching.match_freshness import RUN_GRACE_SECONDS
@@ -100,11 +100,7 @@ def check(repo: Any, user_id: str, *, now: datetime | None = None) -> str:
 
     profile["baseline_version_id"] = baseline_id
     currency = verdict_currency.for_profile(profile)
-    stale = [
-        row for row in repo.get_shown_verdict_keys(user_id, floor=fit_bar.stored(fit_bar.QUALIFIED))
-        if currency.of(row) == "stale"
-        and published_list.worth_showing(row.get("overall_score"), row.get("recommendation"))
-    ]
+    stale = published_list.due_a_reread(repo, user_id, profile)
     owed = [
         row for row in (
             repo.get_verdicts_read_without_text(user_id)

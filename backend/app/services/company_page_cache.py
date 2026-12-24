@@ -44,7 +44,7 @@ def _identity(company_name: str) -> str:
 
 
 def _roles_key(company_name: str, page_size: int) -> str:
-    return f"company_page:roles:{_identity(company_name)}:{page_size}"
+    return f"company_page:roles:v2:{_identity(company_name)}:{page_size}"
 
 
 def _summary_key(company_name: str) -> str:

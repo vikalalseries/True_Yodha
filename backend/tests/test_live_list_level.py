@@ -33,7 +33,7 @@ def test_a_year_span_becomes_the_top_and_the_centre() -> None:
 
     assert [h.job_id for h in hits] == ["j1"]
     [(name, params)] = db.calls
-    assert name == "title_scan"
+    assert name == "title_scan_rows"
     assert (params["p_year_hi"], params["p_centre"]) == (1.0, 0.0)
 
 

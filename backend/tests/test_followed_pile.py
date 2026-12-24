@@ -16,59 +16,94 @@ from app.services.matching.title_filter import TitleFilter
 from tests.supabase_fake import InMemorySupabase
 
 
-def test_followed_jobs_lead_the_scan_and_leave_the_rest() -> None:
-    tf = TitleFilter(positive=("account executive",), negative=("intern",))
-    calls: list[dict[str, Any]] = []
+def _hit(job_id: str, company: str, *, role: str | None = None, score: float = 2.5, jd: bool = True) -> dict[str, Any]:
+    return {"job_id": job_id, "company_name": company, "role_key": role or job_id, "title_score": score,
+            "hit_count": 1, "boosted": False, "has_jd": jd}
 
-    class _Db:
-        def rpc(self, name: str, params: dict[str, Any]) -> Any:
-            assert name == "title_scan"
-            calls.append(dict(params))
-            if params.get("p_companies"):
-                rows = [
-                    {"job_id": "acme-1", "company_name": "Acme", "title_score": 2.5, "hit_count": 1, "boosted": False, "has_jd": True},
-                    {"job_id": "beta-1", "company_name": "Beta", "title_score": 2.5, "hit_count": 1, "boosted": False, "has_jd": True},
-                ]
-            else:
-                rows = [
-                    {"job_id": "fresh-1", "company_name": "Gamma", "title_score": 2.5, "hit_count": 1, "boosted": False, "has_jd": True},
-                    {"job_id": "acme-1", "company_name": "Acme", "title_score": 2.5, "hit_count": 1, "boosted": False, "has_jd": True},
-                    {"job_id": "fresh-2", "company_name": "Delta", "title_score": 2.5, "hit_count": 1, "boosted": False, "has_jd": True},
-                ]
-            return type("C", (), {"execute": lambda _s: type("R", (), {"data": rows})()})()
 
-    followed, rest = pile.scan_for_profile(
-        _Db(), tf, {"target_location_countries": ["India"]}, followed_companies=["Beta", "Acme"]
+def _build(hits: list[dict[str, Any]], *, follows: list[str] = [], **tables: Any) -> tuple[pile.CachedPile, InMemorySupabase]:
+    db = InMemorySupabase(tables={"user_piles": [], **tables}, rpcs={"title_scan_rows": hits})
+    profile = {
+        "target_role_titles": ["Account Executive"], "target_location_countries": ["India"],
+        "target_locations": ["Pune", "Mumbai"],
+    }
+    built = asyncio.run(pile.build(
+        db, "me", profile, followed_companies=follows, tf=TitleFilter(positive=("account executive",)),
+    ))
+    return built, db
+
+
+def test_followed_jobs_lead_the_pile_and_leave_the_rest_from_one_scan() -> None:
+    built, db = _build(
+        [_hit("fresh-1", "Gamma"), _hit("acme-1", "Acme"), _hit("beta-1", "Beta"), _hit("fresh-2", "Delta")],
+        follows=["Beta", "Acme"],
     )
-    assert [h.job_id for h in followed] == ["acme-1", "beta-1"]
-    assert [h.job_id for h in rest] == ["fresh-1", "fresh-2"]
-    assert calls[0]["p_companies"] == ["Acme", "Beta"]
-    assert calls[0]["p_per_company"] == pile.FOLLOWED_PER_COMPANY
-    assert "p_companies" not in calls[1]
+    assert built.followed == ["acme-1", "beta-1"]
+    assert sorted(built.rest) == ["fresh-1", "fresh-2"]
+    assert [name for name, _ in db.rpc_calls].count("title_scan_rows") == 1
 
 
-def test_a_person_who_follows_no_one_costs_one_scan() -> None:
-    tf = TitleFilter(positive=("account executive",))
-    db = InMemorySupabase(rpcs={"title_scan": [{"job_id": "fresh-1", "company_name": "Gamma", "title_score": 2.5, "hit_count": 1, "boosted": False, "has_jd": True}]})
-    followed, rest = pile.scan_for_profile(db, tf, {}, followed_companies=[])
-
-    assert followed == []
-    assert [h.job_id for h in rest] == ["fresh-1"]
-    assert len(db.rpc_calls) == 1
-    assert "p_companies" not in db.rpc_calls[0][1]
-
-
-def test_the_sql_is_asked_for_the_companies_and_the_cap() -> None:
-    db = InMemorySupabase(
-        rpcs={"title_scan": [{"job_id": "acme-1", "company_name": "Acme", "title_score": 2.5, "hit_count": 1, "boosted": False, "has_jd": True}]}
+def test_a_followed_company_leads_with_its_best_few() -> None:
+    built, _ = _build(
+        [_hit(f"acme-{n:02d}", "Acme", score=3.5 - n / 100) for n in range(pile.FOLLOWED_PER_COMPANY + 2)],
+        follows=["Acme"],
     )
-    tf = TitleFilter(positive=("account executive",))
-    out = pile.scan_titles(db, tf, countries=["India"], companies=[" Acme ", "Acme"], per_company=10)
-    assert [h.job_id for h in out] == ["acme-1"]
-    rpc_name, params = db.rpc_calls[0]
-    assert rpc_name == "title_scan"
-    assert params["p_companies"] == ["Acme"]
-    assert params["p_per_company"] == 10
+    assert built.followed == [f"acme-{n:02d}" for n in range(pile.FOLLOWED_PER_COMPANY)]
+    assert built.rest == ["acme-10", "acme-11"]
+
+
+def test_the_pile_keeps_its_best_after_the_cities_not_before() -> None:
+    """The API returned 1,000 rows of the scan, so a job in the person's own city
+    ranked past that was never considered, nor one at a company they follow."""
+    delhi = [_hit(f"delhi-{n}", "Gamma", score=3.5) for n in range(pile.PILE_LIMIT)]
+    hits = [*delhi, _hit("in-pune", "Delta", score=1.0), _hit("followed", "Acme", score=1.0)]
+    jobs = [*(_in(h["job_id"], "Delhi") for h in delhi), _in("in-pune", "Pune"), _in("followed", "Mumbai")]
+    built, _ = _build(hits, follows=["Acme"], jobs=jobs)
+    assert (built.followed, built.rest) == (["followed"], ["in-pune"])
+
+    many = [_hit(f"pune-{n}", "Gamma") for n in range(pile.PILE_LIMIT + 5)]
+    assert len(_build(many)[0].rest) == pile.PILE_LIMIT
+
+
+# ── One opening per role (#82) ─────────────────────────────────────────────
+
+
+def _in(job_id: str, city: str) -> dict[str, Any]:
+    return {"job_id": job_id, "location_city": city, "location_country": "India", "is_active": True}
+
+
+def test_a_role_open_in_two_of_their_cities_is_read_once() -> None:
+    hits = [_hit("pune", "Axis", role="teller", jd=False), _hit("mumbai", "Axis", role="teller"),
+            _hit("kotak", "Kotak", role="teller")]
+    jobs = [_in("pune", "Pune"), _in("mumbai", "Mumbai"), _in("kotak", "Pune")]
+    assert sorted(_build(hits, jobs=jobs)[0].ids) == ["kotak", "mumbai"]
+
+    # The one already judged for them stands for the role, or it is judged twice.
+    judged = [{"id": 1, "user_id": "me", "job_id": "pune"}]
+    assert sorted(_build(hits, jobs=jobs, user_job_matches=judged)[0].ids) == ["kotak", "pune"]
+
+
+def test_the_opening_in_their_city_stands_for_the_role() -> None:
+    hits = [_hit("delhi", "Axis", role="teller"), _hit("pune", "Axis", role="teller", jd=False)]
+    assert _build(hits, jobs=[_in("delhi", "Delhi"), _in("pune", "Pune")])[0].ids == ["pune"]
+
+
+def test_a_followed_companys_places_go_to_different_roles() -> None:
+    same = [_hit(f"teller-{n}", "Axis", role="teller", score=3.5) for n in range(pile.FOLLOWED_PER_COMPANY)]
+    built, _ = _build([*same, _hit("analyst", "Axis")], follows=["Axis"])
+    assert len(built.followed) == 2 and "analyst" in built.followed
+
+
+def test_a_role_they_passed_on_is_not_read_in_another_city() -> None:
+    hits = [_hit("pune", "Axis", role="teller"), _hit("mumbai", "Axis", role="teller"),
+            _hit("lead", "Axis"), _hit("lead-2", "Axis", role="lead")]
+    passed = [
+        {"user_id": "me", "job_id": "pune", "company_name": "Axis", "role_key": "teller"},
+        # One dead link: the role's other opening stays.
+        {"user_id": "me", "job_id": "lead", "company_name": None, "role_key": None},
+        {"user_id": "someone-else", "job_id": "x", "company_name": "Axis", "role_key": "lead"},
+    ]
+    assert _build(hits, user_dismissed_job_cards=passed)[0].ids == ["lead-2"]
 
 
 # ── The drain ──────────────────────────────────────────────────────────────

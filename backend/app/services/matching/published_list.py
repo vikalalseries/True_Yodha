@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.services.job_projection import to_feed_card as _card
-from app.services.matching import fit_bar, recommendations
+from app.services.matching import fit_bar, recommendations, role_card
 
 WORTH = recommendations.WORTH
 # A full list: what the drain reads until (List Reading, ADR-0027) and what
@@ -45,8 +45,38 @@ def kept(
 ) -> list[dict[str, Any]]:
     """The rows this list shows: worth showing by the verdict, admitted for
     this person's live targeting (`Admission`), ranked in unified aspirational
-    order (`recommendations`), and deduplicated per role."""
+    order (`recommendations`), one per role in any city."""
     return recommendations.kept(profile, rows, vocabulary=vocabulary, passed_on=passed_on)
+
+
+def current_and_stale(
+    profile: dict[str, Any],
+    rows: list[dict[str, Any]],
+    currency: Any,
+    *,
+    vocabulary: frozenset[str] = frozenset(),
+    passed_on: tuple[frozenset[str], ...] = (),
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The cards this list shows from current verdicts, then the ones it shows
+    while they are re-read. A role with a current card has no stale one: another
+    city's old verdict is not a second card, and is not worth reading again."""
+    def of(standing: str) -> list[dict[str, Any]]:
+        return kept(
+            profile, [row for row in rows if currency.of(row) == standing],
+            vocabulary=vocabulary, passed_on=passed_on,
+        )
+
+    current = of("current")
+    return current, role_card.one_per_role(current + of("stale"))[len(current):]
+
+
+def due_a_reread(repo: Any, user_id: str, profile: dict[str, Any]) -> list[dict[str, Any]]:
+    """The stale cards on this person's list right now, best first: what the
+    Return door looks for and the drain reads first."""
+    from app.services.matching import verdict_currency
+
+    rows = repo.get_shown_verdict_keys(user_id, floor=fit_bar.stored(fit_bar.QUALIFIED))
+    return current_and_stale(profile, rows, verdict_currency.for_profile(profile))[1]
 
 
 def cleared_current(repo: Any, user_id: str, profile: dict[str, Any]) -> int:
@@ -272,11 +302,11 @@ def assemble(repo: Any, user_id: str) -> tuple[list[dict[str, Any]], dict[str, A
 
     current = [row for row in stack if currency.of(row) == "current"]
     stale = [row for row in stack if currency.of(row) == "stale"]
-    current_kept = kept(profile, current, vocabulary=vocabulary, passed_on=passed_vocabs)
-    rereading = kept(profile, stale, vocabulary=vocabulary, passed_on=passed_vocabs)
+    current_kept, rereading = current_and_stale(
+        profile, stack, currency, vocabulary=vocabulary, passed_on=passed_vocabs
+    )
 
     judged = {str(row.get("job_id")) for row in current}
-    all_stack_ids = {str(row.get("job_id")) for row in stack if row.get("job_id")}
     read = sum(1 for job_id in pool if job_id in judged)
     pending = max(0, len(pool) - read)
     followed_unread = sum(1 for job_id in the_pile.followed if job_id not in judged)
@@ -368,7 +398,8 @@ def assemble(repo: Any, user_id: str) -> tuple[list[dict[str, Any]], dict[str, A
             user_id,
             profile,
             the_pile,
-            exclude_job_ids=all_stack_ids | {str(c.get("job_id")) for c in vetted_cards},
+            # A role already judged for them, whatever the verdict, is not new.
+            exclude=role_card.RoleSet.of(role_card.job_of(row) for row in stack),
             include_non_followed=(ranked_count == 0),
             user_skills=profile_skill_keys,
             followed_names_loaded=followed_loaded,

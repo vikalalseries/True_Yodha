@@ -40,8 +40,11 @@ Two jobs, one panel:
     - Saved, tailored CV ready -> Apply (`apply_job`, primary) + Open tailored CV + top Skill Quiz / Prep room
     - Applied / Interviewing -> Step 1 `Add evidence` (`/preparations/{id}?step=1`), Step 2 `Quiz: {skill} L{n}` (`/preparations/{id}?step=2&skill={key}`), Step 3 `Practise a question` (job-scoped `practise`), Step 4 `Get brief` (`/preparations/{id}?step=4`), or All clear -> `Find next job` + `run_search`
   - `Desk.buttons()` guarantees 2–3 relevant options (up to `MAX_CARDS = 3`, one `primary: true` lead button) even when the live model skips `suggest`, and prevents direct-apply or skill-quiz asks from falling back to a lone `Practise a question` button.
-- **`agent.py`** — bounded read loop (at most 4 model calls, 8 lookups), prompt aligned to the core loop and non-blocking apply behavior.
-- **`coach.py` + `journal.py`** — spaced-repetition daily interview question coach (SQLite journal on `/data` storing marks/due dates only — never answer text).
+- **`intent.py`** — what the person just said, read by rule ([ADR 0005](../career-agent/docs/adr/0005-what-they-say-decides-the-button.md)): applied, interviewing and the day, rejected, offer, a new search, their CV. `Desk.hear()` settles the job meant and its button before the model writes: `set_stage` -> `PUT /jobs/applications/{id}` (door `mentor`) + `PUT …/interview`.
+- **Which job:** their words, then the job on screen, then the answer, then earlier turns. Two at one company that cannot be told apart get a button each. A named company Myro has no saved job for is searched on its own (`/jobs/door?company=`, `search_company_jobs`), never answered with another company's job.
+- **CV ready** means *this job's* CV was changed for it (`tailored_version` on `/jobs/applications`). A copy nobody touched is not a tailored CV (47 of 64 were, 2026-12-24).
+- **`agent.py`** — bounded read loop (at most 4 model calls, 8 lookups, plus one forced call for a search change or a catch-up line), prompt aligned to the core loop and non-blocking apply behavior. **Catch-up** asks one question at a time and turns each answer into an `edit_master_cv` button.
+- **`coach.py` + `journal.py`** — spaced-repetition daily interview question coach (SQLite journal on `/data` storing marks/due dates only — never answer text). `GET /due` is true until today's question is answered, first-timers included.
 - **`server.py`** — `GET /due`, `GET /today`, `POST /practice`, `POST /ask`, `POST /tap`, `GET /scoreboard`, `GET /health`. Open to everyone signed in (`AGENT_OPEN_TO=everyone`; switchable to `paid`), daily limit 30 uses (`AGENT_DAILY_USES`), 0 coins per chat message.
 
 ### 2.2 `True_Yodha` Backend (`POST /mentor/commit`)
@@ -54,8 +57,8 @@ Two jobs, one panel:
 - Navigation, apply, and skill-quiz actions never cross `/mentor/commit`; they run directly in the browser via canonical frontend seams.
 
 ### 2.3 `True_Yodha` Frontend (`MentorPanel` + `useMentorStore`)
-- **`frontend/lib/mentor.ts`** — typed `MentorCard` discriminated union (`apply_job`, `open`, `practise`, `run_search`, `save_job`, `follow_company`, `remember`, `save_story`, `update_targets`, `manage_track`, `edit_master_cv`) + `jobInView()`.
-- **`frontend/store/mentorStore.ts`** — app-wide thread persisted per user in `sessionStorage` (no server transcript), 0ms non-blocking global opens, job-scoped `nextQuestion(token, another, jobId?)`, and React Query cache invalidation (`refreshKeysFor`).
+- **`frontend/lib/mentor.ts`** — typed `MentorCard` discriminated union (`apply_job`, `open`, `practise`, `run_search`, `save_job`, `set_stage`, `follow_company`, `remember`, `save_story`, `update_targets`, `manage_track`, `edit_master_cv`) + `jobInView()`.
+- **`frontend/store/mentorStore.ts`** — app-wide thread persisted per user in `sessionStorage` (no server transcript); the panel opens at once and brings today's question first without locking the box (`bringToday`); every open is counted (`mentor_opened`, surface `panel` or `search`); job-scoped `nextQuestion(token, another, jobId?)`, and React Query cache invalidation (`refreshKeysFor`).
 - **`frontend/components/myro/mentor-panel.tsx`** — desktop floating panel (top-bar door in `AuthedTopStrip`) and mobile full-height sheet (`MobileBottomNav` tab):
   - Renders `primary` card with Cast & Stamped `<Button variant="solid">` and secondary options with `variant="neutral"`.
   - Renders `apply_job` through the canonical **`useApplyCapture` + `ApplyCapturePrompt` + `applyLinkAttrs`** seam (liveness guard, `POST /jobs/{id}/apply-intents`, hosted vs external link, and "Did you submit?" capture updating `job_applications` and Preparation rooms).

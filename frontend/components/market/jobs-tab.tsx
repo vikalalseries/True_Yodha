@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
+import { useQuery } from "@tanstack/react-query"
 import { emitLoopStep, jobs, type JobFeedItem } from "@/lib/api"
 import { announceBackgroundWorkCheck } from "@/components/shell/background-work-strip"
 import { useJobFeed } from "./use-job-feed"
@@ -22,6 +23,7 @@ import { interleaveStories } from "./feed-rows"
 import { DEFAULT_FILTERS, applyViewFilters, followKey, localFilters, type FeedFilters } from "./feed-types"
 import { type MarketJobsTabProps } from "./market-jobs-tab-props"
 import { useCollection } from "@/lib/collections/use-collection"
+import { jobCardQuery } from "@/lib/jobs/job-card-query"
 import "./market.css"
 import "./market-intel.css"
 import { prepHref } from "@/lib/prep-href"
@@ -36,7 +38,7 @@ export function MarketJobsTab(props: MarketJobsTabProps) {
     exploredCareerBands, onExploredCareerBandsChange,
     analyticsEnabled = true, demandEnabled = true, hostedEnabled = true,
     onFeedSettled, onDemandSettled, onAnalyticsSettled,
-    header, you, ribbon, body,
+    header, you, ribbon, body, linkedJobId, onLinkedJobClosed,
   } = props
   const router = useRouter()
   const collection = useCollection(token)
@@ -50,6 +52,15 @@ export function MarketJobsTab(props: MarketJobsTabProps) {
   const [local, setLocal] = useState<FeedFilters>(() => localFilters(initialFilters))
   const [openJob, setOpenJob] = useState<JobFeedItem | null>(null)
   const [filtersOpen, setFiltersOpen] = useState(false)
+
+  // `/market?jobId=` for a job on none of their lists (a similar role that is
+  // still open): open it here. Until 2026-12-24 that link opened the list alone.
+  const linked = useQuery({ ...jobCardQuery(token, linkedJobId ?? ""), enabled: !!token && !!linkedJobId })
+  useEffect(() => { if (linked.data) setOpenJob(linked.data) }, [linked.data])
+  const closeJob = useCallback(() => {
+    setOpenJob(null)
+    if (linkedJobId) onLinkedJobClosed?.()
+  }, [linkedJobId, onLinkedJobClosed])
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -281,8 +292,8 @@ export function MarketJobsTab(props: MarketJobsTabProps) {
           openJob={openJob}
           pulses={pulses}
           token={token}
-          onCloseJob={() => setOpenJob(null)}
-          onSaveOpenJob={() => { if (openJob) { onSave(openJob); setOpenJob(null) } }}
+          onCloseJob={closeJob}
+          onSaveOpenJob={(job) => { onSave(job); closeJob() }}
           filtersOpen={filtersOpen}
           filters={filters}
           onChangeFilters={onChangeFilters}

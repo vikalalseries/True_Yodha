@@ -17,6 +17,7 @@ needs a tool built.
 | Newsletter issues, which one is next, the report they chapter | [NEWSLETTER_STANDARD.md](NEWSLETTER_STANDARD.md) · [NEWSLETTER_QUEUE.md](NEWSLETTER_QUEUE.md) · [INDIA_JOBS_REPORT.md](INDIA_JOBS_REPORT.md) |
 | Carousels, the Instagram and LinkedIn profiles | [INSTAGRAM_PROFILE.md](INSTAGRAM_PROFILE.md) |
 | Launch videos | [LAUNCH_VIDEOS.md](LAUNCH_VIDEOS.md) |
+| How every video, reel and story is found, written, shot, cut and grown (Myro and Mostly Neutral) | [VIDEO_CRAFT.md](VIDEO_CRAFT.md) |
 | Who we reach, invites, seeding, partner briefs (Myro's voice) | [OUTREACH.md](OUTREACH.md) |
 | Everything sent as Shivam: his profile posts, one-to-one notes, referral asks | [SHIVAM_VOICE.md](SHIVAM_VOICE.md) · [REFERRAL_ASKS.md](REFERRAL_ASKS.md) |
 | Every post and message as a tracker row | `/admin/growth` (`growth_*`) |

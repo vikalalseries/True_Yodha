@@ -39,6 +39,7 @@ page or Myro's website ── person's own login ──> server.py
 |---|---|
 | Which question comes next, when it returns, when ₹199 is offered | `coach.py` |
 | What the agent can look up, core-loop next steps, or action buttons | `desk.py` |
+| What counts as "I got rejected", "interview on Friday", "sales roles instead" | `intent.py` |
 | What it says about Myro's features and prices | `about_myro.md` (pack prices are read live) |
 | How it sounds | `voice.py` |
 | How Myro's data is read or trimmed | `myro.py` |
@@ -66,4 +67,4 @@ PYTHONPATH=src .venv/bin/python -m evals.marking
 - [x] Its own OpenRouter key (`OPEN_ROUTER_BOT_KEY`), with a monthly spending limit.
 - [x] `evals.marking` passing on the live models: 6 of 6, 2026-12-24. The backup model alone still falls
       for an answer that asks for full marks.
-- [ ] A reminder on the day a question is due. Without it, only people who remember come back.
+- [ ] An email on the day a question is waiting. The dot reaches only people already in Myro.

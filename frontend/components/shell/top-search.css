@@ -29,7 +29,8 @@
   }
 }
 
-.tm-search-input { width: 100%; min-height: 44px; font-size: 16px; }
+/* 16px, so a phone does not zoom in when the box is focused. */
+.tm-search-input { width: 100%; min-height: 44px; font-size: var(--tm-fs-prose); }
 .tm-search-results { max-height: 50dvh; overflow-y: auto; }
 .tm-search-group {
   margin: 8px 0 2px;

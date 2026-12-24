@@ -9,12 +9,15 @@ Stores nothing; the caller holds the conversation.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import re
 from collections.abc import AsyncIterator
+from datetime import date
 from typing import Any
 
 from career_agent.desk import LOOKUPS, Desk, describe_journey, describe_room, tools
-from career_agent.model import Model
+from career_agent.model import Model, ToolCall
 from career_agent.myro import Myro, MyroError
 from career_agent.voice import SHAPE, VOICE, slips, tidy
 
@@ -42,7 +45,9 @@ Upload CV -> Set targets & run search -> Save jobs -> Tailor CV -> Apply on the 
   - Discovery: `open(page="jobs")`, `run_search`, `save_job`
   - CV & Apply: `open(page="tailor_cv")`, `apply_job`, `edit_master_cv`
   - Preparation: `open(page="prep_evidence")` (Step 1), `skill_quiz` (Step 2 skill drills — use `next_skill_quiz` when open!), `practise` (Step 3 interview rehearsal here in chat), `open(page="prep_brief")` (Step 4), `open(page="prep_room")`
-- When they want to change what Myro searches for (roles, cities, seniority, work mode, deal-breakers — including when they come from Myro Search saying something is off), read what `them` already has. If they told you the change, use `suggest` with `update_targets` (a button to review and run Myro Search appears beside it). If they have not said what they want instead, state what Myro runs on now and ask one sharp question. For pay targets, Myro has no numeric pay filter yet — suggest `remember` with their words or adjust seniority/roles instead.
+- When they want to change what Myro searches for (roles, cities, seniority, work mode, deal-breakers — including when they come from Myro Search saying something is off) and no button for it is showing yet: state what Myro runs on now and ask one sharp question. For pay targets, Myro has no numeric pay filter yet — suggest `remember` with their words or adjust seniority/roles instead.
+- If they name a job or company that is not in `preparing_for`, call `search_jobs` for it before saying Myro does not have it.
+- When a job's stage changes in a way you were not told a button is showing for (say, no reply for weeks), suggest `set_stage`.
 - When they want to open, rename, or close a second search (track), look up `my_tracks` first, then suggest `manage_track`.
 - When they want to update their master CV (stale dates, new role, rewritten bullet, skills, summary), look up `my_cv` first, draft the edit strictly from facts they gave you, and suggest `edit_master_cv`.
 - When `told_myro` contains a `[Myro setup ...]` note, Myro pre-loaded that user's CV, targets, cities, or matches on their behalf. When they ask about their matches, profile, or what changed, briefly tell them what Myro pushed for them (using only facts in the note and lookups) and offer 1-tap cards (`update_targets`, `follow_company`, `manage_track`, `edit_master_cv`, or `run_search`) if they want to adjust anything.
@@ -50,26 +55,90 @@ Upload CV -> Set targets & run search -> Save jobs -> Tailor CV -> Apply on the 
 - Stay on careers, jobs and Myro. Anything else: one friendly line, then back."""
 
 
+_CATCH_UP = """They are catching their CV up on what they have done since it was written. Their CV is above. \
+Ask exactly ONE short question, about their latest role on it by name: what they shipped, changed or led since. \
+Rough notes are fine. Do not list what is wrong with the CV."""
+
+_ADD_TO_CV = {
+    "type": "function",
+    "function": {
+        "name": "add_to_cv",
+        "description": "One line for their CV, from what they just said. Leave everything out if they said nothing they did.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "company": {"type": "string", "description": "Company of the role it belongs to, as written on the CV"},
+                "role": {"type": "string", "description": "Role it belongs to, as written on the CV"},
+                "line": {
+                    "type": "string",
+                    "description": "The CV line: starts with a verb, one sentence, their facts and only their numbers",
+                },
+                "new_role_dates": {
+                    "type": "string",
+                    "description": "Only for a role that is not on the CV yet, and only the dates they gave: 'May 2026 - Present'",
+                },
+                "story": {"type": "string", "description": "What they told you, in their own words, two sentences at most"},
+            },
+        },
+    },
+}
+
+_SET_TARGETS = {
+    "type": "function",
+    "function": {
+        "name": "set_targets",
+        "description": "What this person now wants Myro to search for. Only what they said; leave the rest out.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "add_roles": {"type": "array", "items": {"type": "string"}, "description": "Job titles, e.g. 'Sales Manager'"},
+                "remove_roles": {"type": "array", "items": {"type": "string"}, "description": "Current roles they no longer want"},
+                "locations": {"type": "array", "items": {"type": "string"}, "description": "Cities"},
+                "seniority": {"type": "string", "enum": ["intern", "entry", "mid", "senior", "lead", "executive"]},
+                "work_mode": {"type": "string", "enum": ["remote", "hybrid", "onsite"]},
+                "deal_breakers": {"type": "array", "items": {"type": "string"}},
+            },
+        },
+    },
+}
+
+
 async def answer(
-    myro: Myro, model: Model, messages: list[dict[str, str]], *, job_id: str | None = None
+    myro: Myro,
+    model: Model,
+    messages: list[dict[str, str]],
+    *,
+    job_id: str | None = None,
+    today: date | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
     turns = messages[-KEEP_MESSAGES:]
     user_turns = [m["content"] for m in turns if m["role"] == "user"]
     latest_user = user_turns[-1] if user_turns else ""
     recent_turns = [m["content"] for m in turns[:-1]]
+    today = today or date.today()
     desk = Desk(
         myro,
         " ".join(user_turns),
         latest_user=latest_user,
         recent_turns=recent_turns,
+        said_before=user_turns[-6:-1],
         on_screen_job_id=job_id,
+        today=today,
     )
     yield {"doing": "Looking at where you are"}
     note, raw_rooms = await _note(myro, job_id)
     desk.set_context(note.get("them"), raw_rooms)
+    note["today"] = today.isoformat()
+    news = desk.hear()
+    if desk.heard.new_search:
+        news = await _new_search(model, desk, note.get("them"), latest_user)
+    elif desk.catching_up:
+        yield {"doing": LOOKUPS["my_cv"].doing}
+        news = await _catch_up(model, desk, turns)
     talk: list[dict[str, Any]] = [
         {"role": "system", "content": f"{VOICE}\n\n{_TASK}"},
         {"role": "system", "content": f"What Myro knows about them right now:\n{desk.note(note)}"},
+        *([{"role": "system", "content": news}] if news else []),
         *turns,
     ]
 
@@ -105,6 +174,102 @@ async def answer(
         ]
         text = desk.true_only(tidy((await model.reply(talk)).text))
     yield {"reply": text, "cards": desk.buttons(text)} if text else {"reply": NOTHING_SOLID, "cards": []}
+
+
+async def _new_search(model: Model, desk: Desk, them: Any, said: str) -> str:
+    """Turn "sales roles in Pune instead" into the button that does it. The live model answers such
+    a message with another question unless it is made to call the tool (2026-12-24)."""
+    now = them if isinstance(them, dict) else {}
+    asked = await model.reply(
+        [
+            {
+                "role": "system",
+                "content": "Read what this person wants Myro to search for now. Fill in only what they said. If they say "
+                "'instead' or 'switch', put the current roles they are leaving in remove_roles. If they did not say what "
+                f"they want, leave everything out. Current roles: {now.get('target_roles') or 'none'}. "
+                f"Current cities: {now.get('target_cities') or 'none'}. Current level: {now.get('level') or 'not set'}.",
+            },
+            {"role": "user", "content": said},
+        ],
+        tools=[_SET_TARGETS],
+        must_call="set_targets",
+    )
+    wanted = asked.calls[0].args if asked.calls else {}
+    card = desk.offer({"kind": "update_targets", "payload": wanted}) if wanted else None
+    if card is None:
+        return (
+            "They want to change what Myro searches for but have not said to what. Say in one line what it searches for "
+            "now, and ask one question: which role, and where."
+        )
+    return (
+        f"A button is showing that changes their search: {card['title']}. Say in one line what it changes, and that they "
+        "press it and then run the search. Do not ask which roles or cities: they told you."
+    )
+
+
+async def _catch_up(model: Model, desk: Desk, turns: list[dict[str, Any]]) -> str:
+    """The CV interview: their answer becomes a button that adds the line, then one more question.
+    Left to itself the live model asked "shall I add this?" and showed no button (2026-12-25)."""
+    cv = await desk.do(ToolCall(id="cv", name="my_cv", args={}))
+    ask = f"Their CV:\n{cv}\n\n{_CATCH_UP}"
+    asked = await model.reply(
+        [
+            {
+                "role": "system",
+                "content": "Turn the last thing this person said they did into one line for their CV. If they did not say "
+                "which role it was, it is their latest one. Never add a number, a result or a detail they did not give. "
+                f"If they have not said anything they did yet, leave everything out.\nTheir CV:\n{cv}",
+            },
+            *turns[-6:],
+        ],
+        tools=[_ADD_TO_CV],
+        must_call="add_to_cv",
+    )
+    got = {k: str(v).strip() for k, v in (asked.calls[0].args if asked.calls else {}).items() if v}
+    company, role, line = got.get("company"), got.get("role"), got.get("line")
+    if not line:
+        return ask
+    payload: dict[str, Any]
+    if on_cv := _role_on_cv(cv, company, role):
+        company, role = on_cv
+        payload = {"bullet_edit": {"company": company, "role": role, "new_text": line}}
+    elif company and role and got.get("new_role_dates"):
+        payload = {"add_role": {"company": company, "role": role, "dates": got["new_role_dates"], "bullets": [line]}}
+    else:
+        return (
+            f"{ask}\nThey told you something real: \"{line}\". The role it belongs to is not on their CV, so ask only for "
+            "what is missing: the company, the job title and the dates. Say you will turn it into a line once you have them."
+        )
+    if story := got.get("story"):
+        payload["story_context"] = {"title": line[:80], "narrative": story}
+    if desk.offer({"kind": "edit_master_cv", "payload": payload}) is None:
+        return ask
+    return (
+        f"{ask}\nA button is showing that adds this line under {' at '.join(x for x in (role, company) if x)}: \"{line}\". "
+        "Show them the line, then ask "
+        "ONE more question: the size of it if they gave no number, otherwise what else they did there. Do not ask whether "
+        "to add it, and do not say it is added."
+    )
+
+
+def _role_on_cv(cv: str, company: str | None, role: str | None) -> tuple[str, str] | None:
+    """The role as the CV writes it, so the edit finds it. None when it is not there."""
+    try:
+        rows = json.loads(cv).get("experience") or []
+    except (ValueError, AttributeError):  # the CV could not be read; that is said elsewhere
+        return None
+    # Compared as one heading: many CVs hold "Core Member, Wayanad House" in one field, the other empty.
+    asked = _words(company, role)
+    headings = [(_words(r.get("company"), r.get("role")), r) for r in rows]
+    scored = [(len(have & asked) / len(have), r) for have, r in headings if have]
+    if not role:  # They named the company, or nothing: the newest role there, which a CV lists first.
+        scored = [(float(asked <= have), r) for have, r in headings if have]
+    share, row = max(scored, key=lambda s: s[0], default=(0.0, {}))
+    return (str(row.get("company") or ""), str(row.get("role") or "")) if share >= 0.7 else None
+
+
+def _words(*parts: Any) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", " ".join(str(p or "") for p in parts).lower()))
 
 
 async def _note(myro: Myro, job_id: str | None) -> tuple[dict[str, Any], list[dict[str, Any]]]:

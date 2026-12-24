@@ -5,6 +5,7 @@ from typing import Any
 
 from app.repositories.jobs import JobsRepository
 from app.services.listing_time import CARD_COLUMNS
+from app.services.matching.role_card import RoleSet
 
 
 class _FakeQuery:
@@ -230,7 +231,7 @@ def test_get_user_match_stack_reads_past_the_thousand_row_cap() -> None:
     ]
     repo = JobsRepository(_FakeDB(rows), _FakeDB())  # type: ignore[arg-type]
 
-    assert len(repo.get_user_match_stack("user-1", dismissed=set())) == 1_382
+    assert len(repo.get_user_match_stack("user-1", passed=RoleSet())) == 1_382
 
 
 def test_get_user_match_stack_selects_job_lifecycle_fields() -> None:
@@ -410,6 +411,15 @@ def test_dismiss_dashboard_job_card_upserts_dismissal() -> None:
     assert user_db.tape["table"] == "user_dismissed_job_cards"
     assert user_db.tape["payload"] == {"user_id": "user-1", "job_id": "job-1"}
     assert user_db.tape["on_conflict"] == "user_id,job_id"
+
+
+def test_a_pass_is_recorded_as_the_person_themselves() -> None:
+    user_db, admin_db = _RpcDB(), _RpcDB()
+
+    JobsRepository(user_db, admin_db).pass_on_role("job-1")  # type: ignore[arg-type]
+
+    assert (user_db.tape["rpc"], user_db.tape["params"]) == ("pass_on_role", {"p_job_id": "job-1"})
+    assert "rpc" not in admin_db.tape
 
 
 def test_dismiss_saved_job_uses_authenticated_atomic_rpc() -> None:

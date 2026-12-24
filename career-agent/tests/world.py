@@ -35,7 +35,7 @@ class World:
         }
         self.venues: dict[str, str | None] = {}
         self.confidences: dict[str, str | None] = {}
-        self.cv_badges: dict[str, dict[str, Any] | None] = {}
+        self.tailored: dict[str, int] = {}
         self.room_steps: dict[str, list[int]] = {}
         self.room_levels: dict[str, list[dict[str, Any]]] = {}
         self.coverage: dict[str, list[dict[str, Any]]] = {
@@ -52,6 +52,9 @@ class World:
         self.dropped = 0  # connections still to be cut before one goes through
         self.sent: list[tuple[str, str, Any]] = []
         self.reads: list[str] = []
+        self.queries: list[str] = []
+        self.experience: list[dict[str, Any]] = []
+        self.found: list[dict[str, Any]] = []
 
     @property
     def transport(self) -> httpx.MockTransport:
@@ -70,6 +73,7 @@ class World:
         body = json.loads(request.content) if request.content else None
         if request.method == "GET":
             self.reads.append(path)
+            self.queries.append(request.url.query.decode())
         elif path != "/cv/jd-coverage":
             self.sent.append((request.method, path, body))
             if path == "/mentor/commit":
@@ -116,7 +120,7 @@ class World:
             case ["cv", "structured"]:
                 return {
                     "contact": {"name": "Asha Rao", "email": "asha@example.com", "phone": "+91 9876543210"},
-                    "summary": "Analyst", "experience": [], "projects": [], "education": [], "skills_line": "SQL",
+                    "summary": "Analyst", "experience": self.experience, "projects": [], "education": [], "skills_line": "SQL",
                 }
             case ["preparations", "ladder"]:
                 return {"rooms": [self._room(j) for j in self.stages]}
@@ -130,7 +134,7 @@ class World:
                         "source_url": self.apply_urls.get(j),
                         "listing_venue": self.venues.get(j),
                         "listing_confidence": self.confidences.get(j),
-                        "cv_badge": self.cv_badges.get(j),
+                        "tailored_version": self.tailored.get(j),
                     }
                     for j, stage in self.stages.items()
                 ]
@@ -152,7 +156,8 @@ class World:
             case ["jobs", "door"]:
                 return {
                     "total": 120, "capped": True,
-                    "jobs": [{"job_id": "J9", "title": "Product_Manager - Cards", "company": "Axis Bank", "location_city": "Mumbai"}],
+                    "jobs": self.found or [{"job_id": "J9", "title": "Product_Manager - Cards", "company": "Axis Bank", "location_city": "Mumbai",
+                              "source_url": "https://careers.axisbank.com/J9"}],
                 }
             case ["jobs", "feed"]:
                 return {
@@ -199,7 +204,7 @@ class Script:
         self.lines = list(lines)
         self.shown: list[list[dict[str, Any]]] = []
 
-    async def reply(self, messages: list[dict[str, Any]], *, tools: Any = None, as_json: bool = False) -> Reply:
+    async def reply(self, messages: list[dict[str, Any]], *, tools: Any = None, as_json: bool = False, must_call: str | None = None) -> Reply:
         self.shown.append(list(messages))
         line = self.lines.pop(0)
         return Reply(line, message={"role": "assistant", "content": line}) if isinstance(line, str) else line

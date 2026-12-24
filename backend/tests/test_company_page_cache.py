@@ -94,7 +94,9 @@ def _role(i: int) -> dict[str, Any]:
         "job_id": f"j{i}",
         "job_title": f"Role {i}",
         "location": "Mumbai",
-        "total_count": 3,
+        "total_count": 36,
+        "role_total": 3,
+        "openings": 12,
         "primary_skills": ["Python (Programming Language)"],
     }
 
@@ -116,8 +118,10 @@ def test_a_crawl_revisit_of_the_first_page_reads_the_database_once(
 
     assert first.status_code == second.status_code == 200
     assert second.json() == first.json()
-    assert second.json()["total"] == 3
-    assert db.reads == ["company_open_roles_page"]
+    assert second.json()["total"] == 36
+    assert second.json()["role_total"] == 3
+    assert second.json()["jobs"][0]["openings"] == 12
+    assert db.reads == ["company_roles_page"]
 
 
 def test_a_crawler_back_later_the_same_day_reads_nothing_and_the_next_day_refreshes(
@@ -141,12 +145,12 @@ def test_a_crawler_back_later_the_same_day_reads_nothing_and_the_next_day_refres
         client.get("/companies/Asian Paints/jobs")
         clock[0] += 5 * 3600
         client.get("/companies/Asian Paints/jobs")
-        assert db.reads == ["company_open_roles_page"]
+        assert db.reads == ["company_roles_page"]
 
         clock[0] += 20 * 3600
         client.get("/companies/Asian Paints/jobs")
 
-    assert db.reads == ["company_open_roles_page", "company_open_roles_page"]
+    assert db.reads == ["company_roles_page", "company_roles_page"]
 
 
 def test_the_same_company_spelled_another_way_is_the_same_page_under_its_own_name(
@@ -159,7 +163,7 @@ def test_the_same_company_spelled_another_way_is_the_same_page_under_its_own_nam
         client.get("/companies/Asian Paints/jobs")
         other = client.get("/companies/asian paints /jobs")
 
-    assert db.reads == ["company_open_roles_page"]
+    assert db.reads == ["company_roles_page"]
     assert other.json()["company_name"] == "asian paints "
 
 
@@ -173,7 +177,7 @@ def test_a_reader_paging_past_the_first_page_reads_live(
         client.get("/companies/Axis Bank/jobs?page=2&page_size=50")
         client.get("/companies/Axis Bank/jobs?page=2&page_size=50")
 
-    assert db.reads == ["company_open_roles_page", "company_open_roles_page"]
+    assert db.reads == ["company_roles_page", "company_roles_page"]
 
 
 def test_a_crawl_revisit_of_the_company_summary_reads_the_database_once(

@@ -1,8 +1,9 @@
 /**
- * UX-19. In a sector card the "Still advertised" figure is the last number in the
- * header, so a bar drawn straight under it reads as that figure's bar. The bar
- * shows the share first seen in the last 30 days, so its caption comes first and the
- * bar follows its own label.
+ * /hiring — the sector hiring panel.
+ *
+ * The 30-day inflow caption sits before its bar, and the withdrawn
+ * `still_advertised_rate` field is never rendered even when present on the API
+ * payload (withdrawn 2026-12-24, marketing/OUTREACH.md §2C).
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -25,17 +26,24 @@ const data: HiringPanelResponse = {
   }],
 }
 
-test("the 30-day caption comes before its bar, and the bar after the still-advertised figure", () => {
+test("the 30-day caption comes before its bar and after the header figures", () => {
   const html = renderToStaticMarkup(<HiringPanel data={data} />)
-  const advertised = html.indexOf("62%")
+  const roleFamilies = html.indexOf("Role families")
   const caption = html.indexOf("30% first seen in the last 30 days")
   const bar = html.indexOf('class="hp-bar"')
-  assert.ok(advertised > -1 && caption > -1 && bar > -1)
-  assert.ok(advertised < caption, "the caption follows the header figures")
+  assert.ok(roleFamilies > -1 && caption > -1 && bar > -1)
+  assert.ok(roleFamilies < caption, "the caption follows the header figures")
   assert.ok(caption < bar, "the bar follows its own caption")
 })
 
 test("the caption still carries the count behind the share", () => {
   const html = renderToStaticMarkup(<HiringPanel data={data} />)
   assert.match(html, /120<!-- --> of <!-- -->400|120 of 400/)
+})
+
+test("withdrawn still-advertised rate and ghost-index links never render on /hiring", () => {
+  const html = renderToStaticMarkup(<HiringPanel data={data} />)
+  assert.doesNotMatch(html, /Still advertised/i)
+  assert.doesNotMatch(html, /62%/)
+  assert.doesNotMatch(html, /\/ghost-index/)
 })

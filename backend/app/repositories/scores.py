@@ -13,6 +13,7 @@ from supabase import Client
 from app.database import get_supabase_admin, server_writer
 from app.deps import get_user_db
 from app.repositories.job_skills_read_model import fetch_all_rows, fetch_job_skill_rows, group_job_skill_rows
+from app.services import shared_cache
 
 logger = logging.getLogger(__name__)
 
@@ -354,16 +355,31 @@ class ScoresRepository:
         measured warm against the snapshot, 69ms and 9ms. `seniority` None reads
         the whole family, a band name reads that band — counts sum either way,
         which is why the snapshot stores counts and not shares.
+
+        Cached in `shared_cache` for 1h fresh / 1h stale (same cadence as
+        `cron:role-families`): for multi-family scopes (`Banking Services`,
+        `General Finance`, `Business Operations`), the uncached SQL join against
+        `skills` measured 1,012 ms on Micro and opened `slow_200:slow_read`
+        Notices on `/skills/role-standing`.
         """
-        if not families:
+        cleaned = sorted({f.strip() for f in families if f and f.strip()})
+        if not cleaned:
             return []
-        return (
-            self._db.rpc(
-                "role_family_demand",
-                {"p_families": families, "p_seniority": seniority},
-            ).execute().data
-            or []
+        band = (seniority or "").strip() or None
+        key = f"role_family_demand:v1:{band or 'all'}:{'|'.join(cleaned)}"
+        rows = shared_cache.get_or_compute(
+            key,
+            lambda: (
+                self._db.rpc(
+                    "role_family_demand",
+                    {"p_families": cleaned, "p_seniority": band},
+                ).execute().data
+                or []
+            ),
+            ttl_seconds=3600,
+            stale_seconds=3600,
         )
+        return list(rows)
 
     def list_market_skill_rows(self) -> list[dict[str, Any]]:
         """Returns job skills from the FK-enforced job_skills join table."""

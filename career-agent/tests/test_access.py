@@ -51,5 +51,5 @@ def test_due_is_free_requires_auth_and_uses_no_model():
         assert http.get("/due", headers=me("stranger")).status_code == 401
         resp = http.get("/due", headers=me("asha"))
         assert resp.status_code == 200
-        assert resp.json() == {"due": False, "due_count": 0, "done_today": 0, "next_due": None}
+        assert resp.json() == {"due": True, "due_count": 0, "done_today": 0, "next_due": None}
         assert model.shown == []

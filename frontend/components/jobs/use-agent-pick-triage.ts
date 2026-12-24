@@ -3,7 +3,7 @@
 import { REASON_PROMPT_MS } from "@/lib/jobs/feedback"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
-import { jobs as jobsApi, type AgentPickItem, type JobFeedItem } from "@/lib/api"
+import { jobs as jobsApi, type JobFeedItem } from "@/lib/api"
 import {
   agentPicksQueryKey,
   dropJobFromAgentPicks,
@@ -31,7 +31,7 @@ export function useAgentPickTriage({
   onSkip?: (job: JobFeedItem) => void
 }) {
   const qc = useQueryClient()
-  const [pending, setPending] = useState<{ kind: "saved" | "skipped"; jobId: string } | null>(null)
+  const [pending, setPending] = useState<{ kind: "saved" | "skipped"; jobId: string; openings?: number | null } | null>(null)
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const clearUndo = useCallback(() => {
@@ -49,7 +49,7 @@ export function useAgentPickTriage({
     void qc.invalidateQueries({ queryKey: ["jobFeed"] })
   }, [qc, token])
 
-  const save = useCallback((pick: AgentPickItem) => {
+  const save = useCallback((pick: JobFeedItem) => {
     hide(pick.job_id)
     if (onSave) {
       onSave(pick)
@@ -62,7 +62,7 @@ export function useAgentPickTriage({
     undoTimer.current = setTimeout(() => setPending(null), UNDO_MS)
   }, [hide, onSave, qc, token, rollback, clearUndo])
 
-  const skip = useCallback((pick: AgentPickItem) => {
+  const skip = useCallback((pick: JobFeedItem) => {
     hide(pick.job_id)
     if (onSkip) {
       onSkip(pick)
@@ -71,7 +71,7 @@ export function useAgentPickTriage({
     dropJobFromJobFeeds(qc, pick.job_id)
     void jobsApi.skipJob(token, pick.job_id).catch(() => rollback())
     clearUndo()
-    setPending({ kind: "skipped", jobId: pick.job_id })
+    setPending({ kind: "skipped", jobId: pick.job_id, openings: pick.openings })
     undoTimer.current = setTimeout(() => setPending(null), SKIP_UNDO_MS)
   }, [hide, onSkip, qc, token, rollback, clearUndo])
 

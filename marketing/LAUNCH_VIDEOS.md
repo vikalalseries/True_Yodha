@@ -4,7 +4,9 @@
 (pinned in [repos/README.md](../repos/README.md)) under the rules below. Where the
 two disagree, this file wins. Output is files only; posting is Shivam's.
 Weekly slots: [MARKETING_SCHEDULE.md](MARKETING_SCHEDULE.md). What is planned and posted:
-the Distribution Tracker at `/admin/growth`.
+the Distribution Tracker at `/admin/growth`. How to write, shoot and cut it (hook, story
+turns, phone settings, best of nine): [VIDEO_CRAFT.md](VIDEO_CRAFT.md). This file says
+what Myro may show; that one says how to make it.
 
 ## What to film — the loop, nearest the north star first
 

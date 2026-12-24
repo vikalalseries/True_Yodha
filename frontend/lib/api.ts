@@ -333,7 +333,7 @@ export interface FollowedCompaniesResponse {
   total: number
 }
 
-/** One live opening on a company's public jobs page. */
+/** One live role on a company's public jobs page (#82 R5). */
 export interface CompanyJobCard {
   job_id: string
   title: string
@@ -342,11 +342,13 @@ export interface CompanyJobCard {
   location_country: string | null
   location_mode: string | null
   primary_skills: string[]
+  openings?: number
 }
 
 export interface CompanyJobsResponse {
   company_name: string
   total: number
+  role_total?: number | null
   jobs: CompanyJobCard[]
   page: number
   page_size: number
@@ -3452,25 +3454,6 @@ export interface CompanyPage {
   reviews: CompanyReviewItem[]
 }
 
-export interface CompanyJobCard {
-  job_id: string
-  title: string
-  location: string | null
-  location_city: string | null
-  location_country: string | null
-  location_mode: string | null
-  primary_skills: string[]
-}
-
-export interface CompanyJobsResponse {
-  company_name: string
-  total: number
-  jobs: CompanyJobCard[]
-  page: number
-  page_size: number
-  has_next: boolean
-}
-
 export interface CompanySkillProfile {
   skill_id: number
   display_name: string
@@ -3716,6 +3699,13 @@ export interface JobSearchResponse {
 
 export type CareerBand = "engineering_data" | "business_product_operations" | "research_people_public_impact" | "design_creative"
 
+/** One place a role is open in (#82): the opening that stands for it there. */
+export interface RoleOpening {
+  job_id: string
+  place: string
+  openings: number
+}
+
 export interface JobFeedItem {
   job_id: string
   job_title: string
@@ -3738,6 +3728,9 @@ export interface JobFeedItem {
   last_seen_at?: string | null  // day a verifier last found it open; null when unconfirmed
   is_stale?: boolean            // not confirmed open — warn before the Apply link 404s
   is_active: boolean
+  /** How many openings this role has at this company, in every city (#82). A
+   *  list shows the role once. Null for a job newer than the last count. */
+  openings?: number | null
   skills: string[]
   matched_skills?: string[]  // which of `skills` the user's CV covers — ✓/✗ chip marking (T3-1)
   matched_skill_count: number
@@ -4260,6 +4253,8 @@ export interface RoleDoorJob {
   location_mode: string | null
   /** ISO day the listing was first seen. */
   first_seen: string | null
+  /** The company's own page for this opening. */
+  source_url: string | null
 }
 
 export interface RoleDoorResponse {
@@ -4662,6 +4657,16 @@ export const jobs = {
    *  stale, so a ghost is caught before the user spends effort on it. */
   liveness: (token: string, jobId: string) =>
     request<JobLiveness>(`/jobs/${encodeURIComponent(jobId)}/liveness`, {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+  /** One job as a list shows it, for a job that is on none of their lists. */
+  card: (token: string, jobId: string) =>
+    request<JobFeedItem>(`/jobs/${encodeURIComponent(jobId)}/card`, {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+  /** Every place this job's role is open in, the person's own cities first. */
+  openings: (token: string, jobId: string) =>
+    request<RoleOpening[]>(`/jobs/${encodeURIComponent(jobId)}/openings`, {
       headers: { Authorization: `Bearer ${token}` },
     }),
   /** Up to three open roles like this one, for when it is gone. */
@@ -6051,56 +6056,6 @@ export const upskilling = {
 
 export const health = () => request<{ status: string }>("/health")
 
-// ── Ghost Job Index ───────────────────────────────────────────────────────────
-//
-// Public aggregate over public listings: when an employer's own ATS has stopped
-// serving a role, is the employer's own feed still advertising it? Every rate
-// arrives beside the count it was taken over — the API withholds a rate below
-// 20 jointly-observed listings rather than shipping a percentage a handful of
-// rows cannot support, so `still_advertised_rate` is null on small cells.
-
-/** One scope row. `scope_key` is the employer or sector name; 'all' on the corpus row. */
-export interface GhostIndexRow {
-  scope_key: string
-  period: string
-  listings_closed: number
-  feed_overlap: number
-  still_advertised: number
-  still_advertised_rate: number | null
-  avg_days_still_advertised: number | null
-  ad_pulled_after_close: number
-  median_days_to_pull: number | null
-  median_observed_days: number | null
-}
-
-/** The corpus row also carries the state of everything we could not judge.
- *  It names no scope: the live payload has no `scope_key` on it (read
- *  2026-11-22), so the type must not promise one. */
-export interface GhostIndexOverall extends Omit<GhostIndexRow, "scope_key"> {
-  listings_conclusive: number | null
-  listings_live: number | null
-  listings_inconclusive: number | null
-}
-
-/** What the index does NOT cover. Withheld rows are absent, so this is the
- *  only way a reader tells a withheld employer from a clean one. */
-export interface GhostIndexCoverage {
-  min_cell: number
-  companies_published: number
-  companies_with_closures: number
-  companies_in_corpus: number | null
-}
-
-export interface GhostIndexResponse {
-  method: string
-  computed_at: string
-  overall: GhostIndexOverall
-  months: GhostIndexRow[]
-  companies: GhostIndexRow[]
-  sectors: GhostIndexRow[]
-  coverage: GhostIndexCoverage
-}
-
 // ── Golden-list digest: one-click unsubscribe (#59) ──────────────────────────
 
 export const emailPrefs = {
@@ -6109,18 +6064,13 @@ export const emailPrefs = {
     request<void>(`/email/unsubscribe?t=${encodeURIComponent(token)}`, { method: "POST" }),
 }
 
-export const ghostIndex = {
-  /** 503 while the snapshot has never been computed — absent, never zeroes. */
-  get: () => request<GhostIndexResponse>("/public/ghost-index"),
-}
-
 
 // ── Sector hiring panel (Wave 2) ─────────────────────────────────────────────
 //
 // What is actually hiring by sector. Public aggregate over public listings.
-// `still_advertised_rate` is cross-referenced from the Ghost Job Index and is
-// null when that index withheld the sector for its own minimum cell — null
-// means withheld, never "clean".
+// `still_advertised_rate` stays optional on the wire type while the backend
+// payload carries it; the public UI and MCP connector do not display it
+// (withdrawn 2026-12-24, marketing/OUTREACH.md §2C).
 
 export interface SectorCount { name: string; roles: number }
 export interface SectorBand { band: string; roles: number }

@@ -1,5 +1,5 @@
 /**
- * The open door's five tools (ARCHITECTURE_MCP.md §3A, O2). No sign-in.
+ * The open door's five tools (ARCHITECTURE_MCP.md §3A). No sign-in.
  *
  * Each tool answers one market question from a read the API already serves,
  * shapes it to what the website shows a visitor, and links back to the Myro

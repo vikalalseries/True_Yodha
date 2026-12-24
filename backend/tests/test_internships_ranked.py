@@ -141,3 +141,22 @@ def test_full_time_hosted_card_keeps_non_intern_seniority() -> None:
     )
     assert card["employment_kind"] == "full_time"
     assert card["seniority_level"] is None
+
+
+def test_one_internship_in_two_cities_is_one_card_but_a_hosted_post_is_its_own() -> None:
+    same = {"role_key": "data intern"}
+    jobs = [
+        _job("pune", 9, "Accounting", **same), _job("mumbai", 3, "Python", **same),
+        _job("other_company", 2, **{**same, "company_name": "Beta"}),
+        _job("hosted_1", 8, listing_venue="myro", **same), _job("hosted_2", 7, listing_venue="myro", **same),
+    ]
+    cards = list_internships(_db("Python", jobs=jobs), user_id="u1")
+    assert _ids(cards) == ["hosted_1", "hosted_2", "mumbai", "other_company"]
+
+
+def test_an_internship_passed_on_in_one_city_leaves_in_the_other() -> None:
+    db = _db(jobs=[_job("pune", 9, role_key="data intern"), _job("mumbai", 3, role_key="data intern")])
+    db.tables["user_dismissed_job_cards"] = [
+        {"user_id": "u1", "job_id": "pune", "company_name": "Acme", "role_key": "data intern"}
+    ]
+    assert list_internships(db, user_id="u1") == []

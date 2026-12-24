@@ -22,6 +22,7 @@ from typing import Any
 
 from app.services import direction
 from app.services.job_eligibility import person_year_span
+from app.services.matching.role_card import Role, RoleSet, role_of
 
 DETERMINISTIC_FEED_LIMIT = 18
 FOLLOWED_SHOW_PER_COMPANY = 3
@@ -81,14 +82,6 @@ def _tokens(texts: list[str]) -> set[str]:
 
 def _company_key(job: dict[str, Any]) -> str:
     return " ".join(str(job.get("company_name") or "").casefold().split())
-
-
-def _title_city_key(job: dict[str, Any]) -> tuple[str, str, str]:
-    return (
-        _company_key(job),
-        " ".join(str(job.get("job_title") or "").casefold().split()),
-        " ".join(str(job.get("location_city") or "").casefold().split()),
-    )
 
 
 def _matches_direction(job: dict[str, Any], profile: dict[str, Any]) -> bool:
@@ -244,14 +237,14 @@ def select_three_tier_rows(
     profile: dict[str, Any],
     user_skill_keys: set[str],
     pile_rank_by_id: dict[str, int],
-    exclude_job_ids: set[str],
+    exclude: RoleSet,
     include_non_followed: bool,
     limit: int = DETERMINISTIC_FEED_LIMIT,
 ) -> list[dict[str, Any]]:
-    """Rank and deduplicate across the 3 deterministic tiers:
+    """Rank across the 3 deterministic tiers, one card per role:
     (1) Followed Companies -> (2) Deterministic Pile -> (3) 1-per-company Verified MNCs."""
-    seen_ids = set(exclude_job_ids)
-    seen_title_city: set[tuple[str, str, str]] = set()
+    seen_ids = set(exclude.job_ids)
+    seen_roles: set[Role] = set(exclude.roles)
     chosen: list[dict[str, Any]] = []
     shown_companies: dict[str, int] = {}
 
@@ -290,15 +283,15 @@ def select_three_tier_rows(
         if aim_set and not _matches_direction(job, profile):
             continue
         jid = str(job.get("job_id") or "")
-        tkey = _title_city_key(job)
+        role = role_of(job)
         ckey = _company_key(job)
-        if jid in seen_ids or (tkey[1] and tkey in seen_title_city):
+        if jid in seen_ids or role in seen_roles:
             continue
         if ckey and shown_companies.get(ckey, 0) >= FOLLOWED_SHOW_PER_COMPANY:
             continue
         seen_ids.add(jid)
-        if tkey[1]:
-            seen_title_city.add(tkey)
+        if role:
+            seen_roles.add(role)
         if ckey:
             shown_companies[ckey] = shown_companies.get(ckey, 0) + 1
         chosen.append(to_synthetic_match_row(job, overlap_score=fit_score, matched_skills=matched))
@@ -315,15 +308,15 @@ def select_three_tier_rows(
             if not compat:
                 continue
             jid = str(job.get("job_id") or "")
-            tkey = _title_city_key(job)
+            role = role_of(job)
             ckey = _company_key(job)
-            if jid in seen_ids or (tkey[1] and tkey in seen_title_city):
+            if jid in seen_ids or role in seen_roles:
                 continue
             if ckey and shown_companies.get(ckey, 0) >= max_per_company:
                 continue
             seen_ids.add(jid)
-            if tkey[1]:
-                seen_title_city.add(tkey)
+            if role:
+                seen_roles.add(role)
             if ckey:
                 shown_companies[ckey] = shown_companies.get(ckey, 0) + 1
             chosen.append(to_synthetic_match_row(job, overlap_score=fit_score, matched_skills=matched))
@@ -336,15 +329,15 @@ def select_three_tier_rows(
         if len(chosen) >= limit:
             break
         jid = str(job.get("job_id") or "")
-        tkey = _title_city_key(job)
+        role = role_of(job)
         ckey = _company_key(job)
-        if jid in seen_ids or (tkey[1] and tkey in seen_title_city):
+        if jid in seen_ids or role in seen_roles:
             continue
         if ckey and shown_companies.get(ckey, 0) >= 1:
             continue
         seen_ids.add(jid)
-        if tkey[1]:
-            seen_title_city.add(tkey)
+        if role:
+            seen_roles.add(role)
         if ckey:
             shown_companies[ckey] = 1
         chosen.append(to_synthetic_match_row(job, overlap_score=fit_score, matched_skills=matched))

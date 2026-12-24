@@ -31,6 +31,7 @@ from fastapi.testclient import TestClient
 from app.deps import Principal, get_principal
 from app.main import app
 from app.repositories.jobs import get_token_jobs_repository
+from app.services.matching.role_card import RoleSet
 from app.services.concurrent_reads import (
     FANOUT_BUDGET_EXCEPTIONS,
     READ_CONTRACT_MAX_SECTIONS,
@@ -52,13 +53,13 @@ class _CountingJobsRepo:
     def _record(self, name: str) -> None:
         self.calls.append(name)
 
-    def get_user_match_stack(self, user_id: str, *, dismissed: set[str] | None = None) -> list[dict]:
+    def get_user_match_stack(self, user_id: str, *, passed: RoleSet | None = None) -> list[dict]:
         self._record("get_user_match_stack")
         return [{"id": 1, "job_id": "j1", "overall_score": 80}]
 
-    def get_dismissed_job_card_ids(self, user_id: str) -> list[str]:
-        self._record("get_dismissed_job_card_ids")
-        return []
+    def get_passed(self, user_id: str) -> RoleSet:
+        self._record("get_passed")
+        return RoleSet()
 
     def get_feed_updated_at(self) -> str | None:
         self._record("get_feed_updated_at")
@@ -99,7 +100,7 @@ class _CountingJobsRepo:
 # path only — record_recommendation_exposures is deferred to background_tasks
 # and TestClient runs those before returning, so it is excluded by name below.
 _MATCHES_EXPECTED_READS = {
-    "get_dismissed_job_card_ids",   # once — it used to run twice
+    "get_passed",   # once — it used to run twice
     "get_user_match_stack",
     "get_feed_updated_at",
     "count_new_jobs_for_user",
@@ -128,8 +129,8 @@ def test_jobs_matches_read_shape_has_not_grown() -> None:
     )
     # The duplicate-read regression, named explicitly: this was read twice for
     # months and cost a whole round trip for a set already in memory.
-    assert reads.count("get_dismissed_job_card_ids") == 1, (
-        "get_dismissed_job_card_ids ran more than once — the exact regression "
+    assert reads.count("get_passed") == 1, (
+        "get_passed ran more than once — the exact regression "
         "S7 fixed. Read it once and pass it where it is needed."
     )
 
