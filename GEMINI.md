@@ -28,12 +28,17 @@ it first, write the numbers into a new BACKLOG row, and let Shivam pick it.
   leaves `CLAUDE.md` and gets one line in `ARCHIVE.md`. Absolute dates only.
 - **Shared DB:** dev and prod share one database; test only with the QA account.
 - **Skills** live in `.agents/skills/<name>/SKILL.md` (and `~/.agents/skills/` for
-  global skills like `graphify`); Claude-only skills in `.claude/skills/` are
-  gitignored and may be missing from your checkout (if so, work from
-  [specs/ANTI_SLOP.md](specs/ANTI_SLOP.md)). Read `frontend-design` / `baseline-ui`
-  before UI, `tdd` before logic, `read-path-perf` before a backend read path,
-  `grill-me` when a trade-off is unclear. Claude Code slash commands (`/review`,
-  `/security-review`) do not exist for you.
+  global skills like `graphify`), plus Antigravity custom skills (`list_skills` /
+  `lookup_skill`); Claude-only skills in `.claude/skills/` are gitignored and may
+  be missing from your checkout (if so, work from [specs/ANTI_SLOP.md](specs/ANTI_SLOP.md)).
+  **Activate `improve-codebase-architecture` BEFORE fixing issues, implementing
+  features, refactoring, or merging PRs** — deepen existing [CONTEXT.md](CONTEXT.md)
+  seams instead of adding shallow wrappers or duplicate seams doing the same work,
+  delete displaced dead code in the same commit, and test at the interface
+  ([ADR-0028](docs/adr/0028-interface-testing-and-module-depth.md)). Also read
+  `frontend-design` / `baseline-ui` before UI, `tdd` before logic, `read-path-perf`
+  before a backend read path, `grill-me` when a trade-off is unclear. Claude Code
+  slash commands (`/review`, `/security-review`) do not exist for you.
 - **Finish every task with:** what changed · `git show --stat HEAD` · the six gate
   results verbatim · which BACKLOG and spec rows you touched · what is still open
   and who owns it.
