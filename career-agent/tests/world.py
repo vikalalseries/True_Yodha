@@ -54,6 +54,7 @@ class World:
         self.reads: list[str] = []
         self.queries: list[str] = []
         self.experience: list[dict[str, Any]] = []
+        self.found: list[dict[str, Any]] = []
 
     @property
     def transport(self) -> httpx.MockTransport:
@@ -155,7 +156,7 @@ class World:
             case ["jobs", "door"]:
                 return {
                     "total": 120, "capped": True,
-                    "jobs": [{"job_id": "J9", "title": "Product_Manager - Cards", "company": "Axis Bank", "location_city": "Mumbai",
+                    "jobs": self.found or [{"job_id": "J9", "title": "Product_Manager - Cards", "company": "Axis Bank", "location_city": "Mumbai",
                               "source_url": "https://careers.axisbank.com/J9"}],
                 }
             case ["jobs", "feed"]:

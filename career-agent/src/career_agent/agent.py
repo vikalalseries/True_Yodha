@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from collections.abc import AsyncIterator
 from datetime import date
 from typing import Any
@@ -244,7 +245,8 @@ async def _catch_up(model: Model, desk: Desk, turns: list[dict[str, Any]]) -> st
     if desk.offer({"kind": "edit_master_cv", "payload": payload}) is None:
         return ask
     return (
-        f"{ask}\nA button is showing that adds this line under {role} at {company}: \"{line}\". Show them the line, then ask "
+        f"{ask}\nA button is showing that adds this line under {' at '.join(x for x in (role, company) if x)}: \"{line}\". "
+        "Show them the line, then ask "
         "ONE more question: the size of it if they gave no number, otherwise what else they did there. Do not ask whether "
         "to add it, and do not say it is added."
     )
@@ -256,13 +258,18 @@ def _role_on_cv(cv: str, company: str | None, role: str | None) -> tuple[str, st
         rows = json.loads(cv).get("experience") or []
     except (ValueError, AttributeError):  # the CV could not be read; that is said elsewhere
         return None
-    there = [r for r in rows if r.get("company") and r.get("role") and _same(r["company"], company)]
-    row = next((r for r in there if _same(r["role"], role)), there[0] if len(there) == 1 else None)
-    return (str(row["company"]), str(row["role"])) if row else None
+    # Compared as one heading: many CVs hold "Core Member, Wayanad House" in one field, the other empty.
+    asked = _words(company, role)
+    headings = [(_words(r.get("company"), r.get("role")), r) for r in rows]
+    scored = [(len(have & asked) / len(have), r) for have, r in headings if have]
+    if not role:  # They named the company, or nothing: the newest role there, which a CV lists first.
+        scored = [(float(asked <= have), r) for have, r in headings if have]
+    share, row = max(scored, key=lambda s: s[0], default=(0.0, {}))
+    return (str(row.get("company") or ""), str(row.get("role") or "")) if share >= 0.7 else None
 
 
-def _same(one: Any, other: Any) -> bool:
-    return " ".join(str(one or "").lower().split()) == " ".join(str(other or "").lower().split())
+def _words(*parts: Any) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", " ".join(str(p or "") for p in parts).lower()))
 
 
 async def _note(myro: Myro, job_id: str | None) -> tuple[dict[str, Any], list[dict[str, Any]]]:

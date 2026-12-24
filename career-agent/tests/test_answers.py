@@ -24,7 +24,7 @@ def ask(world: World, model: Script, said: str, person: str = "asha", today: str
 
 
 def test_it_looks_things_up_says_what_it_is_doing_then_answers():
-    model = Script(calls(("search_jobs", {"words": "product manager"})), "Axis Bank has one, out of 120+ open.")
+    model = Script(calls(("search_jobs", {"words": "product manager", "company": "any"})), "Axis Bank has one, out of 120+ open.")
     events = ask(World(), model, "Any product manager jobs?")
     assert [e["doing"] for e in events[:-1]] == ["Looking at where you are", "Searching live jobs"]
     assert events[-1]["reply"] == "Axis Bank has one, out of 120+ open."
@@ -57,7 +57,7 @@ def test_buttons_only_name_jobs_that_were_looked_up():
 def test_answering_never_changes_anything_in_myro():
     world = World()
     model = Script(
-        calls(("search_jobs", {"words": "pm"})), calls(("suggest", {"kind": "save_job", "job_id": "J9"})), "Save it."
+        calls(("search_jobs", {"words": "pm", "company": "any"})), calls(("suggest", {"kind": "save_job", "job_id": "J9"})), "Save it."
     )
     assert ask(world, model, "Save the Axis one")[-1]["cards"][0]["title"] == "Save Product_Manager - Cards, Axis Bank"
     assert world.sent == []
@@ -74,7 +74,7 @@ def test_contact_details_never_reach_the_model():
 def test_a_lookup_that_fails_is_admitted_not_filled_in():
     world = World()
     world.down = {"/jobs/door"}
-    model = Script(calls(("search_jobs", {"words": "pm"})), "I could not search just now.")
+    model = Script(calls(("search_jobs", {"words": "pm", "company": "any"})), "I could not search just now.")
     ask(world, model, "Any jobs?")
     assert "Could not look this up" in model.shown[-1][-1]["content"]
 
@@ -173,7 +173,7 @@ def test_leverage_becomes_use_even_when_the_model_insists():
 
 def test_a_new_job_it_names_offers_job_card_options_and_a_saved_one_offers_room_options():
     named = "Two are open.\n- Product Manager for Cards at Axis Bank"
-    got = ask(World(), Script(calls(("search_jobs", {"words": "pm"})), named), "Any jobs?")[-1]
+    got = ask(World(), Script(calls(("search_jobs", {"words": "pm", "company": "any"})), named), "Any jobs?")[-1]
     assert got["cards"] == [
         {"kind": "save_job", "title": "Save Product_Manager - Cards, Axis Bank", "job_id": "J9", "primary": True},
         {"kind": "open", "title": "Tailor CV for Axis Bank", "href": "/cv?jobId=J9"},
@@ -486,7 +486,7 @@ def test_a_job_myro_does_not_have_never_points_at_another_company():
 
 
 def test_a_job_found_by_asking_applies_on_the_companys_own_page():
-    model = Script(calls(("search_jobs", {"words": "pm"})), "Product Manager Cards at Axis Bank is open.")
+    model = Script(calls(("search_jobs", {"words": "pm", "company": "any"})), "Product Manager Cards at Axis Bank is open.")
     apply = next(c for c in ask(World(), model, "Any pm jobs?")[-1]["cards"] if c["kind"] == "apply_job")
     assert (apply["title"], apply["source_url"]) == ("Apply at Axis Bank", "https://careers.axisbank.com/J9")
 
@@ -565,7 +565,7 @@ def test_naming_a_company_searches_that_company_only():
 
 
 def test_apply_never_leads_for_a_job_they_did_not_name():
-    model = Script(calls(("search_jobs", {"words": "product Mumbai"})), "Product Manager Cards at Axis Bank is open.")
+    model = Script(calls(("search_jobs", {"words": "product Mumbai", "company": "any"})), "Product Manager Cards at Axis Bank is open.")
     last = ask(World(), model, "I want to apply directly to the Morgan Stanley product job")[-1]
     assert last["cards"][0]["kind"] == "save_job"
 
@@ -576,3 +576,68 @@ def test_after_a_rejection_the_next_job_they_saved_comes_first():
     world.stages["J3"] = "saved"
     last = ask(world, Script("Sorry. Cloudflare is still open."), "I got rejected by Mindtickle")[-1]
     assert titles(last) == ["Mark Mindtickle rejected", "Tailor CV for Cloudflare: Senior Account Executive", "Find next job"]
+
+
+def test_several_jobs_at_the_company_they_named_get_an_apply_button_each():
+    world = World()
+    world.found = [
+        {"job_id": "M1", "title": "Product Owner, Wealth", "company": "Morgan Stanley", "source_url": "https://ms.example/1"},
+        {"job_id": "M2", "title": "Product Support Director", "company": "Morgan Stanley", "source_url": "https://ms.example/2"},
+        {"job_id": "M3", "title": "Payroll Analyst", "company": "Morgan Stanley", "source_url": "https://ms.example/3"},
+    ]
+    reply = "Morgan Stanley has two:\n- Product Owner, Wealth\n- Product Support Director"
+    model = Script(calls(("search_jobs", {"words": "product Mumbai", "company": "Morgan Stanley"})), reply)
+    last = ask(world, model, "I want to apply directly to the Morgan Stanley product job in Mumbai")[-1]
+    assert [(c["title"], c["job_id"]) for c in last["cards"]] == [
+        ("Apply: Product Owner, Wealth", "M1"), ("Apply: Product Support Director", "M2"),
+    ]
+
+
+def test_a_cv_that_writes_role_and_company_on_one_line_still_takes_the_new_line():
+    world = World()
+    world.experience = [{"company": "Core Member, Wayanad House, IIT Madras", "role": "", "dates": "2025", "bullets": ["x"]}]
+    line = {"company": "Wayanad House, IIT Madras", "role": "Core Member", "line": "Edited the hostel film"}
+    last = ask_messages(world, Script(calls(("add_to_cv", line)), "What else?"), [*CATCH_UP, {"role": "user", "content": "I edited the hostel film"}])[-1]
+    assert last["cards"][0]["payload"]["bullet_edit"] == {
+        "company": "Core Member, Wayanad House, IIT Madras", "role": "", "new_text": "Edited the hostel film",
+    }
+
+
+def test_a_promotion_is_not_written_under_the_old_role():
+    world = World()
+    world.experience = [{"company": "Infosys", "role": "Analyst", "dates": "2024", "bullets": []}]
+    line = {"company": "Infosys", "role": "Delivery Manager", "line": "Led delivery"}
+    last = ask_messages(world, Script(calls(("add_to_cv", line)), "Since when?"), [*CATCH_UP, {"role": "user", "content": "I now lead delivery as Delivery Manager"}])[-1]
+    assert all(c["kind"] != "edit_master_cv" for c in last["cards"])
+
+
+def test_asking_what_is_open_at_a_company_leads_to_that_company():
+    world = World()
+    world.found = [{"job_id": "K1", "title": "Copy Editor, Global Publishing and Media", "company": "McKinsey & Company"}]
+    model = Script(calls(("search_jobs", {"words": "any", "company": "McKinsey"})), "McKinsey has jobs open.")
+    last = ask(world, model, "Any open jobs at McKinsey?")[-1]
+    assert "company=McKinsey" in world.queries
+    assert (last["cards"][0]["title"], last["cards"][0]["href"]) == (
+        "See McKinsey & Company jobs", "/companies/McKinsey%20%26%20Company",
+    )
+
+
+def test_a_shortened_title_in_a_list_is_still_that_job():
+    world = World()
+    world.found = [{"job_id": "K1", "title": "Copy Editor, Global Publishing and Media", "company": "McKinsey & Company"}]
+    model = Script(calls(("search_jobs", {"words": "any", "company": "McKinsey"})), "Open at McKinsey & Company:\n- Copy Editor")
+    assert ask(world, model, "Any open jobs at McKinsey?")[-1]["cards"][0]["job_id"] == "K1"
+
+
+def test_how_do_i_prepare_leads_to_preparing_not_applying():
+    last = ask(World(), Script("Start with evidence."), "How do I prepare for my Adobe interview?")[-1]
+    assert all(c["kind"] != "apply_job" for c in last["cards"])
+    assert last["cards"][0]["href"].startswith("/preparations/J2")
+
+
+def test_a_company_with_no_role_named_is_the_newest_role_there():
+    world = World()
+    world.experience = [{"company": "Core Member, Wayanad House, IIT Madras", "role": "", "dates": "2025", "bullets": ["x"]}]
+    line = {"company": "Wayanad House, IIT Madras", "line": "Edited the hostel film"}
+    last = ask_messages(world, Script(calls(("add_to_cv", line)), "What else?"), [*CATCH_UP, {"role": "user", "content": "I edited the hostel film"}])[-1]
+    assert last["cards"][0]["kind"] == "edit_master_cv"

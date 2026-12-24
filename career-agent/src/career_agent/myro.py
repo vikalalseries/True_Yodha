@@ -130,8 +130,9 @@ class Myro:
 
     async def search(self, words: str, company: str = "") -> dict[str, Any]:
         """Live jobs by title and city; with `company`, only that company's."""
-        at = f"&company={quote(company[:80])}" if len(company) > 1 else ""
-        found = await self._get(f"/jobs/door?q={quote(words[:80])}{at}")
+        asked = {"q": words, "company": company}
+        query = "&".join(f"{k}={quote(v[:80])}" for k, v in asked.items() if len(v) > 1)
+        found = await self._get(f"/jobs/door?{query}")
         return {
             "live_jobs": f"{found['total']}+" if found.get("capped") else found.get("total", 0),
             "counted": "at all companies, Indian and multinational together",

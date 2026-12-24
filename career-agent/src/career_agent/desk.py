@@ -36,15 +36,20 @@ class Lookup:
     #: What the person sees while it runs.
     doing: str
     run: Callable[[Myro, dict[str, Any]], Awaitable[Any]]
-    #: Argument name -> what it is. All text, all required.
+    #: Argument name -> what it is. Every argument is required text.
     args: dict[str, str] = field(default_factory=dict)
-    #: The same, for arguments that may be left out.
-    may: dict[str, str] = field(default_factory=dict)
 
 
 async def _about_myro(myro: Myro, _: dict[str, Any]) -> Any:
     packs, coins = await asyncio.gather(myro.packs(), myro.balance())
     return {"how_myro_works": ABOUT_MYRO, "packs_on_sale_now": packs, "their_coins": coins}
+
+
+async def _search_jobs(myro: Myro, args: dict[str, Any]) -> Any:
+    words, company = ("" if args[k].strip().lower() == "any" else args[k].strip() for k in ("words", "company"))
+    if not (words or company):
+        return "Say which role, city or company to look for."
+    return await myro.search(words, company)
 
 
 LOOKUPS: dict[str, Lookup] = {
@@ -53,12 +58,13 @@ LOOKUPS: dict[str, Lookup] = {
     "my_list": Lookup("The jobs Myro picked for them, best first, with the reason.", "Opening your list",
                       lambda m, a: m.picks()),
     "search_jobs": Lookup("Live jobs matching a role, company or city, from every company Myro tracks.",
-                          "Searching live jobs", lambda m, a: m.search(a["words"], a.get("company", "")),
+                          "Searching live jobs", _search_jobs,
                           {"words": "Job title, plus a city if they named one: 'product manager Mumbai'. "
                                     "Words are matched to titles, so leave out 'MNC', 'jobs', 'remote-friendly'. "
                                     "Results mix multinationals and Indian companies: do not call one the "
-                                    "other."},
-                          {"company": "The company, whenever they named one: 'Morgan Stanley'. Only its jobs come back."}),
+                                    "other. 'any' when they only named a company.",
+                           "company": "The company they named: 'Morgan Stanley'. Only its jobs come back. 'any' when "
+                                      "they named none."}),
     "read_job": Lookup("One job in full: still open, description, their skill levels against it.",
                        "Reading the job", lambda m, a: m.job(a["job_id"]),
                        {"job_id": "A job_id from another lookup"}),
@@ -175,9 +181,7 @@ def tools() -> list[dict[str, Any]]:
                 "description": lookup.about,
                 "parameters": {
                     "type": "object",
-                    "properties": {
-                        k: {"type": "string", "description": v} for k, v in (lookup.args | lookup.may).items()
-                    },
+                    "properties": {k: {"type": "string", "description": v} for k, v in lookup.args.items()},
                     "required": list(lookup.args),
                 },
             },
@@ -352,7 +356,10 @@ class Desk:
             return [*self._page("cv"), *(self._page("tailor_cv", room) if room else []), *self._page("stories")]
 
         # 4. A new job they were just told about: Job Card options (Save, Tailor, Apply).
-        if fresh := self._focus_fresh_job(reply):
+        named = self._fresh_named(reply)
+        if len(named) > 1 and wants_apply and all(_says(latest, str(j.get("company") or "")) for j in named):
+            return [{**c, "title": f"Apply: {_short(j)}"} for j in named if (c := self._apply_card(j))]
+        if fresh := next(iter(named), None):
             save = self._card({"kind": "save_job", "job_id": fresh["job_id"]})
             moves = [save, *self._page("tailor_cv", fresh), self._apply_card(fresh)]
             # Apply leads only for a job they named, never for the nearest thing a search found.
@@ -367,16 +374,24 @@ class Desk:
         if _SEARCH_INTENT.search(latest) and not job:
             return [_RUN_SEARCH, _OPEN_JOBS]
 
+        if at := self._searched_company():
+            return [at, _OPEN_JOBS] if not job else [at, *self._room_options(job)]
+
         # 6. A job of theirs. Two at one company that cannot be told apart: one button each.
         if len(meant) > 1 and wants_apply:
             return [c for r in meant if (c := self._apply_card(r))]
         if job:
+            if _PREPARE.search(latest) and job.get("stage") == "saved":
+                job = {**job, "stage": "interviewing"}  # They asked how to get ready, not how to apply.
             if self.heard.stage == "applied":
                 job = {**job, "stage": "applied"}  # They say so. Applying again is not the next step.
             return self._room_options(
                 job, wants_direct_apply=wants_direct_apply, wants_quiz=wants_quiz, wants_practise=wants_practise
             )
         if wants_apply:  # They named a job Myro does not have for them. Never point at another one.
+            return [_OPEN_JOBS, _RUN_SEARCH]
+
+        if "search_jobs" in self._lookups:
             return [_OPEN_JOBS, _RUN_SEARCH]
 
         # 7. Nothing in particular: the next step on the loop, the same one the model was told.
@@ -553,16 +568,22 @@ class Desk:
                 return _quiz_open_card(quiz, None)
         return None
 
-    def _focus_fresh_job(self, reply: str) -> dict[str, Any] | None:
+    def _fresh_named(self, reply: str) -> list[dict[str, Any]]:
+        """Jobs looked up this turn, not theirs yet, that the answer names, in its order. The company
+        may be said once above a list, or only by them."""
         fresh = [j for j in self._jobs.values() if j["job_id"] not in self._already]
-        if not fresh:
+        about = f"{reply} {self._latest_user}".lower()
+        lines = [*reply.lower().splitlines(), self._latest_user.lower()]
+        found = {j["job_id"]: j for line in lines for j in fresh if _names(line, j, about)}
+        return list(found.values())
+
+    def _searched_company(self) -> dict[str, Any] | None:
+        """The page of the one company they asked about, when a search found its jobs."""
+        fresh = [j for j in self._jobs.values() if j["job_id"] not in self._already]
+        names = {str(j.get("company") or "").strip() for j in fresh}
+        if "search_jobs" not in self._lookups or len(names) != 1 or not (name := names.pop()):
             return None
-        lines = reply.lower().splitlines()
-        hit = next((j for line in lines for j in fresh if _names(line, j)), None)
-        if hit:
-            return hit
-        user_low = self._latest_user.lower()
-        return next((j for j in fresh if _names(user_low, j)), None)
+        return {"kind": "open", "title": f"See {name} jobs", "href": f"/companies/{quote(name, safe='')}"}
 
     def _jobs_meant(self, reply: str) -> list[dict[str, Any]]:
         """Which of their jobs this is about, best first. More than one only when they have several
@@ -776,7 +797,7 @@ class Desk:
             company = str(be.get("company") or "").strip()
             role = str(be.get("role") or "").strip()
             new_text = str(be.get("new_text") or "").strip()
-            if company and role and new_text:
+            if (company or role) and new_text:
                 entry = {"company": company, "role": role, "new_text": new_text}
                 if old_text := str(be.get("old_text") or "").strip():
                     entry["old_text"] = old_text
@@ -880,6 +901,7 @@ _DIRECT_APPLY = re.compile(
 _NOT_APPLY_INTENT = re.compile(r"\b(?:already\s+applied|after\s+applying|apply\s+pack|since\s+i\s+applied)\b", re.IGNORECASE)
 _QUIZ_INTENT = re.compile(r"\b(?:quiz|quizzes|drill|drills|skill\s+test|skill\s+level|skill\s+check|l[1-5]\s+drill)\b", re.IGNORECASE)
 _PRACTISE_INTENT = re.compile(r"\b(?:practis[ei]\s+(?:a|an|interview)|rehears\w*|interview\s+question|mock\s+question)\b", re.IGNORECASE)
+_PREPARE = re.compile(r"\b(?:prepar\w*|prep|get ready|interview)\b", re.IGNORECASE)
 _SEARCH_INTENT = re.compile(r"\b(?:run\s+(?:the\s+|my\s+)?search|refresh\s+matches|find\s+(?:more\s+|new\s+)?jobs|new\s+search)\b", re.IGNORECASE)
 
 
@@ -1132,7 +1154,7 @@ def _cv_title(payload: dict[str, Any]) -> str:
     if ar := payload.get("add_role"):
         return f"Add {ar['role']} at {ar['company']} to CV"[:90]
     if be := payload.get("bullet_edit"):
-        return f"{'Update CV line for' if be.get('old_text') else 'Add to CV:'} {be['company']}"[:90]
+        return f"{'Update CV line for' if be.get('old_text') else 'Add to CV:'} {be['company'] or be['role']}"[:90]
     if ru := payload.get("role_update"):
         return f"Update {ru['company']} role on CV"[:90]
     if payload.get("skills_line"):
@@ -1164,12 +1186,23 @@ def _first_named(text: str, jobs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return next((found for part in _SENTENCE.split(text) if (found := _closest(part, jobs))), [])
 
 
-def _names(line: str, job: dict[str, Any]) -> bool:
+def _short(job: dict[str, Any]) -> str:
+    """A title short enough for a button."""
+    title = " ".join(str(job.get("title") or "").replace("_", " ").split())
+    return title if len(title) <= 60 else f"{title[:59].rstrip(' ,-&')}…"
+
+
+def _names(line: str, job: dict[str, Any], about: str = "") -> bool:
     """Is this the job a line talks about? By words: postings are titled "Product Manager_MNC_Mumbai"
-    and a model tidies that up."""
+    and a model tidies that up. `about` is where its company may be said instead."""
     words = set(re.findall(r"[a-z0-9]{3,}", job["title"].lower()))
     said = set(re.findall(r"[a-z0-9]{3,}", line))
-    return job["company"].lower() in line and bool(words) and len(words & said) >= 0.7 * len(words)
+    company = job["company"].lower()
+    if not words or not (company in line or company in about):
+        return False
+    # Most of the title is in the line, or the line is a shortened title and nothing else.
+    said -= set(re.findall(r"[a-z0-9]{3,}", company)) - words
+    return len(words & said) >= 0.7 * len(words) or (len(said) > 1 and said <= words)
 
 
 def _plain(number: str) -> str:
