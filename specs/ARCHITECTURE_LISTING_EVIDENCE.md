@@ -93,6 +93,7 @@ removal says "we can no longer confirm" and not "closed".
 | **Lock** | `20261223232000_only_evidence_decides_a_listing.sql` | A trigger rejects any other UPDATE of the lifecycle columns on a career-page job |
 | **Count** | `20261224010000_companies_unconfirmed_is_counted_nightly.sql` | The nightly step also counts companies nobody confirms. As a live read it took 10.9 s and the alert could not fire |
 | **Fair rounds** | `20261224020000`, `20261224030000` | A round every 10 minutes, at most 8 jobs per company. NXP had filled a whole round, and Accenture refuses after 8 questions in a row |
+| **Links** | `20261224040000_a_partial_row_updates_and_never_inserts.sql` | A job whose text could not be read still gets its new link |
 | **Schedule** | `20261223233000_listing_upkeep_schedule.sql` | The check round and the daily 30-day step |
 | **Checks** | `listing_rounds.py`, `POST /internal/listings/check` | Oldest confirmation first. A refusal by the site is never counted against the job |
 | **Alerts** | `listing_upkeep_health.py` | `listing_checks`, `listing_age`, `listing_unconfirmed` on /health and in the daily digest |
@@ -105,6 +106,12 @@ removal says "we can no longer confirm" and not "closed".
   so one rule serves a cut list, a crashed import and a refused board.
 - **The order.** The crash fix alone would have let the scraper's old 30-day close
   run and shut about 4,700 Accenture jobs. That close was removed first.
+- **A board has to show it is there before its closures count.** The first guard
+  asked for ten closures in a round; the fair-rounds cap of eight then made it
+  unreachable. Now another open job proves the board, or it is asked to list
+  anything at all. Barclays closed 11 of 11 and listed 414 others, so its closures
+  were real; a renamed site lists nothing. A board that cannot be asked is
+  believed for four closures in a round, no more.
 - **The step refuses a bad night.** If it would hide more than 10% of live jobs it
   hides none and opens a Notice. A long gap between runs trips this too.
 
@@ -121,9 +128,9 @@ removal says "we can no longer confirm" and not "closed".
 
 ## 6 · Still open
 
-- **NXP's board** answers 422. Its 215 jobs are hidden until its route is fixed.
-- **122 Accenture rows have no title and no link**, so no check can reach them.
-  They hide at 30 days.
+- **Accenture.** Workday lists 2,000 of its India jobs and the check round gets
+  about 20 answers an hour, so most of its older jobs hide at 30 days before
+  anyone asks about them. They come back when a list or a check sees them.
 
 No backfill. Hidden and stuck rows are put right by the next list or check that
 sees them.

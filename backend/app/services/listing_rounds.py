@@ -23,9 +23,11 @@ import httpx
 
 from app.database import get_supabase_admin_batch
 from app.repositories.job_listing_verification import ListingVerificationRepository
+from app.services import ats_probe
 from app.services.job_listing_verifier import (
     VerificationResult,
     VerificationTarget,
+    provider_for_url,
     verify_listing,
 )
 
@@ -38,10 +40,11 @@ PAUSE_SECONDS = 3.0
 HOSTS_AT_ONCE = 6
 #: A host that refuses this many in a row is left alone until the next round.
 STOP_AFTER_REFUSALS = 3
-#: Nearly everything closed at once on one host is a board that moved, not a
-#: hiring freeze: Workday's search answers `total: 0` for a renamed site too.
-MASS_CLOSURE_MIN = 10
-MASS_CLOSURE_SHARE = 0.8
+#: Only Workday can be asked whether its board is still there. Any other board is
+#: believed for this many closures in a round with no job open; more than that
+#: looks like a board that moved. It must stay below the eight places the claim
+#: gives a company, or it can never fire.
+BELIEVED_UNASKED = 4
 
 _TIMEOUT = httpx.Timeout(10.0)
 _UNANSWERED = frozenset({"blocked", "timeout"})
@@ -56,7 +59,6 @@ def run_round(*, limit: int = ROUND_SIZE) -> dict[str, Any]:
         repo = ListingVerificationRepository(get_supabase_admin_batch())
         targets = [_target(row) for row in repo.claim_due(limit=limit)]
         results = asyncio.run(_ask_all(targets)) if targets else []
-        results = withhold_mass_closures(results)
         for result in results:
             repo.record(result)
         counts = dict(Counter(result.result for result in results))
@@ -99,40 +101,59 @@ async def _ask_all(targets: list[VerificationTarget]) -> list[VerificationResult
 async def _ask_host(
     queue: list[VerificationTarget], client: httpx.AsyncClient
 ) -> list[VerificationResult]:
-    results: list[VerificationResult] = []
+    asked: list[tuple[VerificationTarget, VerificationResult]] = []
     refused = 0
     for position, target in enumerate(queue):
         if position:
             await asyncio.sleep(PAUSE_SECONDS)
         result = await verify_listing(target, client)
-        results.append(result)
+        asked.append((target, result))
         refused = refused + 1 if result.result in _UNANSWERED else 0
         if refused >= STOP_AFTER_REFUSALS:
             # The host turned us away. That says nothing about these jobs, and two
             # unanswered checks in a row hide one, so they are not reported.
-            results = results[:-refused]
+            asked = asked[:-refused]
             log.warning("metric listing_rounds.host_refused host=%s asked=%d of=%d",
                         _host(target.apply_url), position + 1, len(queue))
             break
-    return results
+    return await _believe_closures(asked, client, refused=refused >= STOP_AFTER_REFUSALS)
 
 
-def withhold_mass_closures(results: list[VerificationResult]) -> list[VerificationResult]:
-    """Turn a host's closures into nothing learned when it closed nearly all of them."""
-    by_host: dict[str, list[VerificationResult]] = defaultdict(list)
-    for result in results:
-        if result.result in {"seen_live", "closed"}:
-            by_host[_host(result.final_url or "")].append(result)
-    suspect = set()
-    for host, verdicts in by_host.items():
-        closed = sum(1 for verdict in verdicts if verdict.result == "closed")
-        if len(verdicts) >= MASS_CLOSURE_MIN and closed / len(verdicts) >= MASS_CLOSURE_SHARE:
-            log.warning("metric listing_rounds.mass_closure_withheld host=%s closed=%d of=%d",
-                        host, closed, len(verdicts))
-            suspect.add(host)
+async def _believe_closures(
+    asked: list[tuple[VerificationTarget, VerificationResult]],
+    client: httpx.AsyncClient,
+    *,
+    refused: bool,
+) -> list[VerificationResult]:
+    """A board's "closed" counts once the board has shown it is still there.
+
+    A board that moved says "closed" for every job it had. Another job it calls
+    open is proof it did not move, and so is an answer to "list anything at all".
+    Without either, its closures are nothing learned.
+    """
+    boards: dict[str, list[tuple[VerificationTarget, VerificationResult]]] = defaultdict(list)
+    for target, result in asked:
+        boards[ats_probe.board_of(target.apply_url, result.provider)].append((target, result))
+    unproven: set[str] = set()
+    for board, answers in boards.items():
+        closed = [target for target, result in answers if result.result == "closed"]
+        if not closed or any(result.result == "seen_live" for _, result in answers):
+            continue
+        provider = provider_for_url(closed[0].apply_url)
+        there = False
+        if not refused:
+            await asyncio.sleep(PAUSE_SECONDS)
+            there = await ats_probe.board_is_there(closed[0].apply_url, provider, client)
+        if there is None:
+            there = len(closed) <= BELIEVED_UNASKED
+        if not there:
+            log.warning("metric listing_rounds.closures_withheld board=%s closed=%d",
+                        board, len(closed))
+            unproven.add(board)
     return [
         replace(result, result="source_failure")
-        if result.result == "closed" and _host(result.final_url or "") in suspect
+        if result.result == "closed"
+        and ats_probe.board_of(target.apply_url, result.provider) in unproven
         else result
-        for result in results
+        for target, result in asked
     ]
