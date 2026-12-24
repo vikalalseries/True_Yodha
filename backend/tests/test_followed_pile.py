@@ -22,7 +22,7 @@ def _hit(job_id: str, company: str, *, role: str | None = None, score: float = 2
 
 
 def _build(hits: list[dict[str, Any]], *, follows: list[str] = [], **tables: Any) -> tuple[pile.CachedPile, InMemorySupabase]:
-    db = InMemorySupabase(tables={"user_piles": [], **tables}, rpcs={"title_scan": hits})
+    db = InMemorySupabase(tables={"user_piles": [], **tables}, rpcs={"title_scan_rows": hits})
     profile = {
         "target_role_titles": ["Account Executive"], "target_location_countries": ["India"],
         "target_locations": ["Pune", "Mumbai"],
@@ -40,7 +40,7 @@ def test_followed_jobs_lead_the_pile_and_leave_the_rest_from_one_scan() -> None:
     )
     assert built.followed == ["acme-1", "beta-1"]
     assert sorted(built.rest) == ["fresh-1", "fresh-2"]
-    assert [name for name, _ in db.rpc_calls].count("title_scan") == 1
+    assert [name for name, _ in db.rpc_calls].count("title_scan_rows") == 1
 
 
 def test_a_followed_company_leads_with_its_best_few() -> None:
@@ -50,6 +50,19 @@ def test_a_followed_company_leads_with_its_best_few() -> None:
     )
     assert built.followed == [f"acme-{n:02d}" for n in range(pile.FOLLOWED_PER_COMPANY)]
     assert built.rest == ["acme-10", "acme-11"]
+
+
+def test_the_pile_keeps_its_best_after_the_cities_not_before() -> None:
+    """The API returned 1,000 rows of the scan, so a job in the person's own city
+    ranked past that was never considered, nor one at a company they follow."""
+    delhi = [_hit(f"delhi-{n}", "Gamma", score=3.5) for n in range(pile.PILE_LIMIT)]
+    hits = [*delhi, _hit("in-pune", "Delta", score=1.0), _hit("followed", "Acme", score=1.0)]
+    jobs = [*(_in(h["job_id"], "Delhi") for h in delhi), _in("in-pune", "Pune"), _in("followed", "Mumbai")]
+    built, _ = _build(hits, follows=["Acme"], jobs=jobs)
+    assert (built.followed, built.rest) == (["followed"], ["in-pune"])
+
+    many = [_hit(f"pune-{n}", "Gamma") for n in range(pile.PILE_LIMIT + 5)]
+    assert len(_build(many)[0].rest) == pile.PILE_LIMIT
 
 
 # ── One opening per role (#82) ─────────────────────────────────────────────

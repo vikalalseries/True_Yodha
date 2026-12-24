@@ -44,6 +44,10 @@ PILE_CACHE_TTL_SECONDS = 3600
 #: its jobs stay in the ordinary pile at their fused rank.
 FOLLOWED_PER_COMPANY = 10
 
+#: Most jobs in the ordinary pile, by title rank, counted after the person's cities
+#: and one per role. Nobody is read past it, and every /market load carries the ids.
+PILE_LIMIT = 1000
+
 
 @dataclass(frozen=True)
 class Pile:
@@ -73,7 +77,7 @@ def _ids(raw: list[Any] | None) -> list[str]:
 
 # ── Deep Pile seam (#75 T2–T4) ───────────────────────────────────────────────
 
-_TITLE_SCAN_RPC = "title_scan"
+_TITLE_SCAN_RPC = "title_scan_rows"
 
 
 @dataclass(frozen=True)
@@ -187,7 +191,8 @@ def scan_titles(
     """Run `public.title_scan` over every live title in scope (worker-only).
 
     Never called on an HTTP read path: the drain builds and caches the ordered
-    pile, and `/market` reads the cache. No pre-filter count cap.
+    pile, and `/market` reads the cache. `title_scan_rows` returns the whole scan
+    as one value: the API cuts any function's rows at 1,000.
 
     The scan returns one job per company, role and place. `prefer` names the jobs
     this person was already judged on: where one of them is a copy of the role,
@@ -540,6 +545,7 @@ async def build(
     hits = _filter_admitted(db, profile, scan_for_profile(db, active_tf, profile, prefer=judged))
     hits = _one_opening_each(hits, judged=judged, passed=role_card.passed_by(db, user_id))
     followed_hits, rest_hits = _followed_first(hits, names)
+    rest_hits = rest_hits[:PILE_LIMIT]
     meaning = adapter if adapter is not None else meaning_adapter.default_adapter()
     meaning_ranks = meaning.rank_candidates(db, profile, rest_hits) if rest_hits else {}
     fused_rest = pile_order.fuse_ranks(rest_hits, meaning_ranks)
