@@ -27,7 +27,14 @@ JOB_TIMEOUT_SECONDS = 2 * 60 * 60
 RETRY_INTERVALS: tuple[int, ...] = (5, 60, 300, 900)
 
 
-def _enqueue(correlation_id: str) -> None:
+#: A worker boots while the one it replaces still takes jobs. On 2026-12-24 the old
+#: one took the new one's drain two seconds before its SIGTERM and was killed 62
+#: seconds later, so 12,424 jobs waited with nothing running. Past that, the drain
+#: can only land on a worker that stays.
+BOOT_DRAIN_DELAY_SECONDS = 180
+
+
+def _enqueue(correlation_id: str, *, delay_seconds: int | None = None) -> None:
     """Queue one drain whose lease owner is its own RQ job id.
 
     RQ's retry re-runs the same payload, so a retry claims under the owner the
@@ -49,6 +56,7 @@ def _enqueue(correlation_id: str) -> None:
         # owner. A deploy kill is not retried: `enqueue_boot_drain` covers that.
         job_timeout_seconds=JOB_TIMEOUT_SECONDS,
         retry_intervals=RETRY_INTERVALS,
+        delay_seconds=delay_seconds,
     )
 
 
@@ -78,7 +86,10 @@ def enqueue_boot_drain(deployment_id: str, replica_id: str) -> bool:
     """
     if not deployment_id:
         return False
-    _enqueue(f"boot:{deployment_id}:{replica_id}" if replica_id else f"boot:{deployment_id}")
+    _enqueue(
+        f"boot:{deployment_id}:{replica_id}" if replica_id else f"boot:{deployment_id}",
+        delay_seconds=BOOT_DRAIN_DELAY_SECONDS,
+    )
     logger.warning("metric skill_floor.boot_drain_enqueued deployment=%s", deployment_id)
     return True
 

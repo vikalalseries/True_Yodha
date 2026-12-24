@@ -105,11 +105,13 @@ def enqueue(
     correlation_id: str | None = None,
     job_timeout_seconds: int | None = None,
     retry_intervals: tuple[int, ...] | None = None,
+    delay_seconds: int | None = None,
 ) -> None:
     """Defer a Background Job. Durable via RQ when REDIS_URL is set, else in-process.
 
     `correlation_id` becomes the RQ job id (idempotent enqueue) when provided.
     `retry_intervals` replaces the default ladder for a job nobody waits on.
+    `delay_seconds` keeps it off the lane until then.
     """
     if lane not in _LANES:
         raise ValueError(f"unknown Work Lane: {lane!r}")
@@ -120,7 +122,9 @@ def enqueue(
         # Queue availability and worker availability are deliberately separate.
         # Redis is the durable intake seam: a worker outage must accumulate work
         # for later delivery, never demote it to a web-process create_task.
-        _enqueue_rq(lane, job_type, payload, correlation_id, job_timeout_seconds, retry_intervals)
+        _enqueue_rq(
+            lane, job_type, payload, correlation_id, job_timeout_seconds, retry_intervals, delay_seconds
+        )
     else:
         # In-process fallback — preserves pre-ADR-0008 behaviour where no Redis
         # exists. No retry available here, so handlers refund-and-return on fail.
@@ -194,7 +198,10 @@ def _enqueue_rq(
     correlation_id: str | None,
     job_timeout_seconds: int | None,
     retry_intervals: tuple[int, ...] | None,
+    delay_seconds: int | None = None,
 ) -> None:
+    from datetime import timedelta
+
     from redis import Redis
     from rq import Queue, Retry
 
@@ -214,7 +221,11 @@ def _enqueue_rq(
     )
     if correlation_id:
         kwargs["job_id"] = f"{job_type}:{correlation_id}"
-    queue.enqueue("app.services.background.dispatch.run_job_sync", job_type, payload, **kwargs)
+    run = "app.services.background.dispatch.run_job_sync"
+    if delay_seconds:
+        queue.enqueue_in(timedelta(seconds=delay_seconds), run, job_type, payload, **kwargs)
+    else:
+        queue.enqueue(run, job_type, payload, **kwargs)
 
 
 async def _invoke(job_type: str, payload: dict[str, Any], *, allow_retry: bool) -> None:
