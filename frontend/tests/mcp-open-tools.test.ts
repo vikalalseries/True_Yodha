@@ -219,6 +219,9 @@ test("a real MCP client lists six read-only tools, each with a title and an outp
     assert.ok(tool.outputSchema, `${tool.name} has an output schema`)
     assert.equal(tool.annotations?.readOnlyHint, true)
     assert.equal(tool.annotations?.destructiveHint, false)
+    // Signed in the Claude directory form: descriptions state facts and hold
+    // no instructions about model behavior or other tools.
+    assert.doesNotMatch(tool.description ?? "", /\b(call|try|use|retry|always|never|must|should)\b|myro_/i, `${tool.name} only describes`)
   }
 
   const called = await client.callTool({ name: "myro_skills_for_role", arguments: { role: "pm" } })

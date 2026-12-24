@@ -343,8 +343,8 @@ export function registerOpenTools(server: McpServer, api: MarketApi): void {
       title: "Search live jobs",
       description:
         "Search roles employers are advertising now on their own career pages, as tracked by Myro. " +
-        "Put the role in `role` and the place in `city` or `country`. Each job has a `tailor_url`: the Myro page " +
-        "that tailors a CV for that job, downloads it, and opens the employer's application. " +
+        "`role` takes role or title words; `city` and `country` take the place. Each job has a `tailor_url`, " +
+        "its page on Myro. " +
         "`relaxed` lists filters that were dropped because too few roles matched them.",
       inputSchema: {
         role: z.string().min(2).max(120).describe("Role or title words, e.g. 'product manager', 'data analyst'."),
@@ -366,7 +366,7 @@ export function registerOpenTools(server: McpServer, api: MarketApi): void {
       description:
         "The skills live job listings ask for most in the role families that match a role, and how many listings " +
         "are open in each family. Families are named by field, e.g. 'Data Science', 'Product Management', " +
-        "'Software Development'. When `families` is empty, call again with the field name instead of the job title.",
+        "'Software Development'. `families` is empty when no field name matches the role words.",
       inputSchema: {
         role: z.string().min(2).max(120).describe("Role or field, e.g. 'data scientist', 'product manager'."),
       },
@@ -383,7 +383,7 @@ export function registerOpenTools(server: McpServer, api: MarketApi): void {
       description:
         "What one employer is hiring for: the skills its live listings ask for, each with a trend " +
         "(emerging, steady, declining, dormant), how many roles it has open, and up to 10 of them. " +
-        "If Myro does not track that name, the error lists close names to call again with.",
+        "If Myro does not track that name, the error lists close names.",
       inputSchema: {
         company: z.string().min(2).max(100).describe("Employer name, e.g. 'Deloitte', 'HDFC Bank'."),
       },

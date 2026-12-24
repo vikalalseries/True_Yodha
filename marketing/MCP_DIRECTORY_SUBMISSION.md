@@ -132,7 +132,7 @@ is needed, the URL is public.
 | First-party API usage | The connector calls only Myro's own API. |
 | Financial transactions | None. No tool moves money or takes payment. |
 | AI media generation | None. No image, audio or video. |
-| Prompt injection | Tool descriptions state what each tool returns and hold no instructions beyond retrying the same tool. Outputs are typed data fields. |
+| Prompt injection | Tool descriptions only state what each tool takes and returns; `mcp-open-tools.test.ts` fails on an instruction (two said "call again" until 2026-12-24). Outputs are typed data fields. |
 | Conversation data collection | A tool receives only its own arguments (a role, a place, a company). Those appear only in the hosting provider's request logs, which the privacy policy states (§02 D, §05). |
 | Public documentation | `https://www.himyro.com/ai`. |
 
