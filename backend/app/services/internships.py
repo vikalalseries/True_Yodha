@@ -20,6 +20,7 @@ from app.services.concurrent_reads import run_concurrently
 from app.services.job_importer import company_industry
 from app.services.listing_liveness import live_only
 from app.services.listing_time import CARD_COLUMNS, HOSTED_COLUMNS, verdict as listing_time
+from app.services.matching.role_card import RoleSet, one_per_role, passed_by
 
 _INTERN_TITLE = re.compile(r"\bintern(?:ship)?\b", re.I)
 _SELECT = (
@@ -173,6 +174,7 @@ def intern_card(row: dict[str, Any], *, now: datetime) -> dict[str, Any]:
         "source_url": row.get("apply_url"),
         **when.card(),
         "is_active": bool(row.get("is_active", True)),
+        "openings": row.get("openings"),
         "skills": skills[:8],
         "matched_skills": [],
         "matched_skill_count": 0,
@@ -181,26 +183,14 @@ def intern_card(row: dict[str, Any], *, now: datetime) -> dict[str, Any]:
     }
 
 
-def dismissed_job_ids(db: Any, user_id: str) -> set[str]:
-    rows = (
-        db.table("user_dismissed_job_cards")
-        .select("job_id")
-        .eq("user_id", user_id)
-        .execute()
-        .data
-        or []
-    )
-    return {str(row["job_id"]) for row in rows if row.get("job_id")}
-
-
 def list_internships(
     db: Any, *, venue: str | None = None, user_id: str | None = None, limit: int = 60
 ) -> list[dict[str, Any]]:
-    """Signed out: newest first. Signed in: without the cards they dismissed,
+    """Signed out: newest first. Signed in: without the roles they passed on,
     and the Internships list is ordered for them (`_ranked`)."""
     if user_id and venue != "myro":
         return _ranked(db, user_id, limit)
-    dismissed = dismissed_job_ids(db, user_id) if user_id else set()
+    passed = passed_by(db, user_id) if user_id else RoleSet()
     now = datetime.now(timezone.utc)
     # Myro Supported (venue="myro") is every Myro opening, jobs included. The
     # Internships list is internships only: a Myro job lives on Jobs, while
@@ -208,7 +198,7 @@ def list_internships(
     rows = [
         row
         for row in internship_rows(db, venue=venue, limit=limit)
-        if (venue == "myro" or is_intern_job(row)) and str(row.get("job_id")) not in dismissed
+        if (venue == "myro" or is_intern_job(row)) and not passed.covers(row)
     ]
     if venue != "myro":
         rows.sort(key=lambda row: (row.get("listing_venue") or "") == "myro", reverse=True)
@@ -217,19 +207,20 @@ def list_internships(
 
 def _ranked(db: Any, user_id: str, limit: int) -> list[dict[str, Any]]:
     """Every open internship, ordered before the cut: most of their skills
-    first, then their target role, then newest. It orders and never filters."""
+    first, then their target role, then newest. It orders and never filters: a
+    role open in several cities is one card, for its best opening (#82)."""
     read = run_concurrently(
         {
             "rows": lambda: internship_rank_rows(db),
             "person": lambda: _skills_and_families(db, user_id),
-            "dismissed": lambda: dismissed_job_ids(db, user_id),
+            "passed": lambda: passed_by(db, user_id),
         },
         label="internships.ranked",
     )
     names, families = read["person"]
     open_rows = [
         row for row in read["rows"]
-        if is_intern_job(row) and str(row.get("job_id")) not in read["dismissed"]
+        if is_intern_job(row) and not read["passed"].covers(row)
     ]
     # Stable, and the rows arrive newest first, so a tie stays newest first.
     # Myro Supported internships lead under Internships (they never appear on Jobs),
@@ -242,7 +233,9 @@ def _ranked(db: Any, user_id: str, limit: int) -> list[dict[str, Any]]:
         ),
         reverse=True,
     )
-    ids = [str(row["job_id"]) for row in open_rows[:limit]]
+    # A post hosted on Myro is its poster's own, so it is never merged away.
+    cards = one_per_role(open_rows, job=lambda row: {} if row.get("listing_venue") == "myro" else row)
+    ids = [str(row["job_id"]) for row in cards[:limit]]
     full = {str(row["job_id"]): row for row in internship_rows_by_id(db, ids)}
     now = datetime.now(timezone.utc)
     return [_card_for(full[job_id], names, families, now=now) for job_id in ids if job_id in full]

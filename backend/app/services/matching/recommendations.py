@@ -12,8 +12,8 @@ Now every surface reads the same live `user_job_matches` truth:
 1. Hard eligibility: live + Admission (not closed/suspicious, city + years) +
    Verdict Currency (`!= foreign`) + Fit Bar (`QUALIFIED` 70+ and
    Apply/Negotiate) + Passed On (unless on the user's own direction).
-2. Deduplication: one card per company, role and city (`role_of`), highest-ranked
-   copy wins.
+2. One card per role, in any city (`role_card`): the highest-ranked opening the
+   person may be shown stands for it.
 3. Aspirational order (shared by `/market` and Agent Picks):
    current verdicts before stale → aspirational direction (`on_direction` >
    `unknown` > `off_direction`, reading v6 `role` criterion first, else
@@ -44,6 +44,7 @@ from app.services.matching import (
     direction_fit,
     fit_bar,
     passed_on as passed_on_read,
+    role_card,
     verdict_currency,
 )
 
@@ -129,35 +130,6 @@ def aspirational_grade(
     return fit.verdict, growth_score
 
 
-def role_of(row: Mapping[str, Any]) -> tuple[str, str, str] | None:
-    """What makes two rows the same card: company, role and city.
-
-    `role_key` is the database's answer (`public.job_role`, #82), the one the
-    pile and search merge by. None when the job has no title to compare.
-    """
-    job = row.get("jobs") or {}
-    company, role, city = (
-        " ".join(str(job.get(field) or "").casefold().split())
-        for field in ("company_name", "role_key", "location_city")
-    )
-    return (company, role, city) if role else None
-
-
-def dedupe_roles(rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Keep one card per role, preserving incoming order so the highest-ranked
-    copy wins."""
-    seen: set[tuple[str, str, str]] = set()
-    out: list[dict[str, Any]] = []
-    for row in rows:
-        role = role_of(row)
-        if role:
-            if role in seen:
-                continue
-            seen.add(role)
-        out.append(row)
-    return out
-
-
 def _rank_key(
     row: Mapping[str, Any],
     *,
@@ -209,11 +181,11 @@ def kept(
 ) -> list[dict[str, Any]]:
     """The rows a recommendation surface may show: qualified by Fit Bar +
     Apply/Negotiate, admitted for this user's live location/years/legitimacy
-    (`Admission`), ranked in aspirational order, and deduplicated per role."""
+    (`Admission`), ranked in aspirational order, one per role in any city."""
     qualified = [row for row in rows if worth_showing(row)]
     admitted_rows = admission.admitted(profile, qualified)
     ranked = rank_matches(admitted_rows, vocabulary=vocabulary, passed_on=passed_on)
-    return dedupe_roles(ranked)
+    return role_card.one_per_role(ranked)
 
 
 def _tier_for(row: Mapping[str, Any]) -> str:
@@ -297,7 +269,6 @@ def select_picks(
     reach_candidates.sort(key=lambda item: item[0])
 
     chosen: list[SelectedPick] = []
-    seen_roles: set[tuple[str, str, str]] = set()
     seen_companies: set[str] = set()
 
     def _try_add(
@@ -308,14 +279,10 @@ def select_picks(
         rereading: bool,
         narrative: str,
     ) -> bool:
-        role = role_of(row)
-        if role and role in seen_roles:
-            return False
+        # One pick per company, so never two openings of one role.
         comp = _company_key(row)
         if comp and comp in seen_companies:
             return False
-        if role:
-            seen_roles.add(role)
         if comp:
             seen_companies.add(comp)
         chosen.append(
@@ -374,10 +341,11 @@ def load_direction_context(
     return target_vocab, passed_vocabs
 
 
-def _excluded_job_ids(repo: Any, user_id: str) -> set[str]:
-    dismissed = set(repo.get_dismissed_job_card_ids(user_id)) if hasattr(repo, "get_dismissed_job_card_ids") else set()
+def _decided(repo: Any, user_id: str) -> tuple[role_card.RoleSet, set[str]]:
+    """What this person passed on, and the job ids they saved."""
+    passed = repo.get_passed(user_id)
     saved = set(repo.get_saved_job_ids(user_id)) if hasattr(repo, "get_saved_job_ids") else set()
-    return dismissed | saved
+    return passed, saved
 
 
 def live_agent_picks(repo: Any, user_id: str) -> tuple[list[dict[str, Any]], list[str]]:
@@ -401,14 +369,18 @@ def live_agent_picks(repo: Any, user_id: str) -> tuple[list[dict[str, Any]], lis
 
     reads = run_concurrently(
         {
-            "stack": lambda: repo.get_user_match_stack(user_id, dismissed=set()),
-            "excluded": lambda: _excluded_job_ids(repo, user_id),
+            "stack": lambda: repo.get_user_match_stack(user_id, passed=role_card.RoleSet()),
+            "decided": lambda: _decided(repo, user_id),
             "meta": _read_profile_and_meta,
         },
         label="jobs.agent_picks",
     )
     raw_stack: list[dict[str, Any]] = reads["stack"] or []
-    excluded: set[str] = reads["excluded"]
+    passed, saved = reads["decided"]
+    # A role they saved in one city is not a pick in another.
+    decided = passed | role_card.RoleSet.of(
+        role_card.job_of(row) for row in raw_stack if str(row.get("job_id")) in saved
+    )
     profile, passed_names, followed = reads["meta"]
 
     currency = verdict_currency.for_profile(profile)
@@ -417,7 +389,7 @@ def live_agent_picks(repo: Any, user_id: str) -> tuple[list[dict[str, Any]], lis
 
     visible_stack = [
         row for row in raw_stack
-        if str(row.get("job_id") or "") not in excluded
+        if not decided.covers(role_card.job_of(row))
         and currency.of(row) != "foreign"
     ]
     admitted_stack = admission.admitted(profile, visible_stack)

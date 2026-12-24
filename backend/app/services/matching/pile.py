@@ -5,6 +5,9 @@ the drain (`feed_warm.run_feed_warm`), the list (`published_list.assemble`),
 the Return door (`list_reread`), and Match Run (`jobs_workflow` +
 `candidate_pool`).
 
+- **One opening per role (#82):** a role posted in several cities is in the Pile
+  once, as the opening that stands for it (`_one_opening_each`). A role the
+  person passed on is not in it.
 - **Followed companies first (#72 M0, Decision 6):** live jobs at followed
   companies matching the direction's Title Filter lead the Pile (capped per
   company by `FOLLOWED_PER_COMPANY`) and are judged even when the list is full.
@@ -18,7 +21,8 @@ the Return door (`list_reread`), and Match Run (`jobs_workflow` +
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -27,7 +31,7 @@ from typing import Any
 
 from app.services import direction, onboarding_service
 from app.services.job_eligibility import person_year_span
-from app.services.matching import title_filter
+from app.services.matching import role_card, title_filter
 from app.services.matching.title_filter import TitleFilter
 
 logger = logging.getLogger(__name__)
@@ -80,6 +84,7 @@ class TitleScanHit:
     boosted: bool
     has_jd: bool
     last_verified_live_at: str | None
+    role_key: str | None = None
     title_rank: int = 0
 
 
@@ -167,19 +172,7 @@ def rank_title_hits(hits: list[TitleScanHit]) -> list[TitleScanHit]:
         ),
         reverse=True,
     )
-    return [
-        TitleScanHit(
-            job_id=h.job_id,
-            company_name=h.company_name,
-            title_score=h.title_score,
-            hit_count=h.hit_count,
-            boosted=h.boosted,
-            has_jd=h.has_jd,
-            last_verified_live_at=h.last_verified_live_at,
-            title_rank=idx,
-        )
-        for idx, h in enumerate(ordered, start=1)
-    ]
+    return [replace(h, title_rank=idx) for idx, h in enumerate(ordered, start=1)]
 
 
 def scan_titles(
@@ -188,8 +181,6 @@ def scan_titles(
     *,
     countries: list[str] | None = None,
     year_span: tuple[float, float] | None = None,
-    companies: list[str] | None = None,
-    per_company: int | None = None,
     prefer: list[str] | None = None,
 ) -> list[TitleScanHit]:
     """Run `public.title_scan` over every live title in scope (worker-only).
@@ -214,10 +205,6 @@ def scan_titles(
         lo, hi = year_span
         params["p_year_hi"] = hi
         params["p_centre"] = (lo + hi) / 2.0
-    if companies is not None:
-        params["p_companies"] = _clean_list(companies)
-    if per_company is not None:
-        params["p_per_company"] = per_company
     if prefer:
         params["p_prefer"] = prefer
 
@@ -242,6 +229,7 @@ def scan_titles(
                     if row.get("last_verified_live_at") is not None
                     else None
                 ),
+                role_key=row.get("role_key"),
             )
         )
     return rank_title_hits(hits)
@@ -260,35 +248,46 @@ def _judged_job_ids(db: Any, user_id: str) -> list[str]:
 
 
 def scan_for_profile(
-    db: Any,
-    tf: TitleFilter,
-    profile: dict[str, Any],
-    *,
-    followed_companies: list[str] | None = None,
-    prefer: list[str] | None = None,
-) -> tuple[list[TitleScanHit], list[TitleScanHit]]:
-    """Scan followed companies first (capped per company), then every live
-    matching title in scope with no silent count cap."""
-    countries = profile.get("target_location_countries") or None
-    span = person_year_span(profile)
-    names = sorted(_clean_list(followed_companies))
-    followed = (
-        scan_titles(
-            db,
-            tf,
-            countries=countries,
-            year_span=span,
-            companies=names,
-            per_company=FOLLOWED_PER_COMPANY,
-            prefer=prefer,
-        )
-        if names
-        else []
+    db: Any, tf: TitleFilter, profile: dict[str, Any], *, prefer: list[str] | None = None
+) -> list[TitleScanHit]:
+    """Every live title in this person's countries and years, no silent count cap."""
+    return scan_titles(
+        db,
+        tf,
+        countries=profile.get("target_location_countries") or None,
+        year_span=person_year_span(profile),
+        prefer=prefer,
     )
-    lead_ids = {h.job_id for h in followed}
-    all_hits = scan_titles(db, tf, countries=countries, year_span=span, prefer=prefer)
-    rest = rank_title_hits([h for h in all_hits if h.job_id not in lead_ids])
-    return followed, rest
+
+
+def _one_opening_each(
+    hits: list[TitleScanHit], *, judged: list[str], passed: role_card.RoleSet
+) -> list[TitleScanHit]:
+    """One opening per role, of the ones in this person's cities, without the
+    roles they passed on. The opening already judged for them stands for its role,
+    so the role is not judged again; then one with a description, then the last
+    confirmed."""
+    known = set(judged)
+    by_standing = sorted((h for h in hits if not passed.covers(vars(h))), key=lambda h: h.job_id)
+    by_standing.sort(
+        key=lambda h: (h.job_id in known, h.has_jd, h.last_verified_live_at or ""), reverse=True
+    )
+    return rank_title_hits(role_card.one_per_role(by_standing, job=vars))
+
+
+def _followed_first(
+    hits: list[TitleScanHit], companies: list[str]
+) -> tuple[list[TitleScanHit], list[TitleScanHit]]:
+    """The best few at each company they follow, then everything else."""
+    names = set(companies)
+    taken: Counter[str] = Counter()
+    lead: list[TitleScanHit] = []
+    for hit in hits:
+        if hit.company_name in names and taken[hit.company_name] < FOLLOWED_PER_COMPANY:
+            taken[hit.company_name] += 1
+            lead.append(hit)
+    lead_ids = {h.job_id for h in lead}
+    return rank_title_hits(lead), rank_title_hits([h for h in hits if h.job_id not in lead_ids])
 
 
 def _filter_admitted(
@@ -536,11 +535,10 @@ async def build(
         else:
             active_tf = resolved
 
-    followed_hits, rest_hits = scan_for_profile(
-        db, active_tf, profile, followed_companies=names, prefer=_judged_job_ids(db, user_id)
-    )
-    followed_hits = _filter_admitted(db, profile, followed_hits)
-    rest_hits = _filter_admitted(db, profile, rest_hits)
+    judged = _judged_job_ids(db, user_id)
+    hits = _filter_admitted(db, profile, scan_for_profile(db, active_tf, profile, prefer=judged))
+    hits = _one_opening_each(hits, judged=judged, passed=role_card.passed_by(db, user_id))
+    followed_hits, rest_hits = _followed_first(hits, names)
     meaning = adapter if adapter is not None else meaning_adapter.default_adapter()
     meaning_ranks = meaning.rank_candidates(db, profile, rest_hits) if rest_hits else {}
     fused_rest = pile_order.fuse_ranks(rest_hits, meaning_ranks)

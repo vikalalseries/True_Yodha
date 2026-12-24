@@ -1,8 +1,10 @@
+import { openingsLabel } from "@/lib/jobs/openings"
+
 /**
  * Hunt facts on a job card: one logistics strip, never a career-band pile.
  *
- * MNC career-page roles: city · mode · pay · years.
- * Internships: city · mode · stipend/mo · duration · PPO.
+ * MNC career-page roles: city · mode · pay · years · openings.
+ * Internships: city · mode · stipend/mo · duration · PPO · openings.
  * Nulls drop out. The strip is what a student compares with, so internships
  * speak stipend, not lakhs.
  */
@@ -14,7 +16,7 @@ export const MODE_LABEL: Record<string, string> = {
 
 export type ListingVenue = "career_page" | "myro"
 export type EmploymentKind = "full_time" | "internship"
-export type LogisticsKind = "location" | "mode" | "pay" | "years" | "stipend" | "duration" | "ppo" | "supported"
+export type LogisticsKind = "location" | "mode" | "pay" | "years" | "stipend" | "duration" | "ppo" | "supported" | "openings"
 
 export interface LogisticsItem {
   kind: LogisticsKind
@@ -37,6 +39,7 @@ export interface LogisticsInput {
   stipendHighInr?: number | null
   durationMonths?: number | null
   ppo?: boolean | null
+  openings?: number | null
 }
 
 export function listingVenueOf(value: string | null | undefined): ListingVenue {
@@ -122,7 +125,7 @@ export function logisticsOf(input: LogisticsInput): LogisticsItem[] {
     const duration = durationLabel(input.durationMonths)
     if (duration) items.push({ kind: "duration", label: duration })
     if (input.ppo === true) items.push({ kind: "ppo", label: "PPO" })
-    return items
+    return [...items, ...openingsOf(input)]
   }
   if (input.pay?.label) {
     items.push({
@@ -133,7 +136,13 @@ export function logisticsOf(input: LogisticsInput): LogisticsItem[] {
   }
   const years = experienceLabel(input.minYears ?? null, input.maxYears ?? null)
   if (years) items.push({ kind: "years", label: years })
-  return items
+  return [...items, ...openingsOf(input)]
+}
+
+/** Last, away from the city: the count is the role's, in every city. */
+function openingsOf(input: LogisticsInput): LogisticsItem[] {
+  const label = openingsLabel(input.openings)
+  return label ? [{ kind: "openings", label }] : []
 }
 
 function firstCity(input: LogisticsInput): string | null {

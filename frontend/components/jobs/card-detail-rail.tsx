@@ -170,8 +170,8 @@ function ReachPanel({ token, jobId, job }: { token: string; jobId: string; job: 
 }
 
 function JdPanel({ token, jobId, job }: { token: string; jobId: string; job: RailJob }) {
-  // List payloads carry a 600-char JD snippet, not the full text (it averaged
-  // 3,734 chars and was ~60% of the /jobs/matches payload). This panel is the
+  // List payloads carry a 600-char JD snippet or none, not the full text (it
+  // averaged 3,734 chars and was ~60% of the /jobs/matches payload). This panel is the
   // ONLY consumer that wants the whole thing, and it only mounts when the user
   // opens the JD tab — so the full fetch happens exactly then, never on load.
   // A present job_summary is preferred and already complete, so it needs no fetch.
@@ -188,6 +188,7 @@ function JdPanel({ token, jobId, job }: { token: string; jobId: string; job: Rai
   // a spinner replacing text the user can already read.
   const snippet = job.job_description?.trim() ?? ""
   const text = summary || full.data?.job_description?.trim() || snippet
+  if (!text && needsFull && full.isLoading) return <p className="fc-rail-loading">Loading the description…</p>
   if (!text) return <p style={{ color: "var(--tm-text-muted)" }}>No description on file for this role.</p>
   return (
     <>

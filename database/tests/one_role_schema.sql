@@ -8,10 +8,16 @@ create table public.jobs (
   job_title text not null,
   job_description text not null default '',
   company_name text not null,
+  location text,
   location_city text,
   location_country varchar,
   location_mode varchar,
   locations text[],
+  location_states text[],
+  career_band text,
+  apply_url text default 'https://example.com',
+  last_conclusive_verification_at timestamptz default now(),
+  ingested_at timestamptz default now(),
   role_domain text,
   role_family text,
   seniority_level text,
@@ -84,3 +90,18 @@ begin
 end $$;
 create trigger prepare_job_enrichment_state before update of source_content_hash on public.jobs
   for each row execute function private.prepare_job_enrichment_state();
+
+-- The person: who they are, what they passed on, what was judged for them.
+create schema auth;
+create function auth.uid() returns uuid language sql stable
+as $$ select '00000000-0000-0000-0000-000000000001'::uuid $$;
+create table public.user_profiles (
+  id uuid primary key, years_experience numeric, target_seniority text,
+  target_role_titles text[], explored_career_bands text[], target_location_countries text[]);
+create table public.skills (id integer primary key, skill_kind text);
+create table public.user_skills (user_id uuid, skill_id integer);
+create table public.job_applications (user_id uuid, job_id text);
+create table public.user_job_matches (user_id uuid, job_id text);
+create table public.user_dismissed_job_cards (
+  user_id uuid not null, job_id text not null, dismissed_at timestamptz not null default now(),
+  primary key (user_id, job_id));

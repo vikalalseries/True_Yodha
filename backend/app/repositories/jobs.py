@@ -38,6 +38,7 @@ from app.services.job_eligibility import (
     target_seniority_for_profile,
 )
 from app.services.location_normalizer import normalize_location
+from app.services.matching.role_card import RoleSet, job_of, passed_by
 from app.services.scoring import level_name
 from app.services.skill_state import level_of
 from app.services import direction
@@ -1840,7 +1841,7 @@ class JobsRepository:
         # the detail endpoint after explicit user intent; pulling it for the
         # 500-row personal candidate pool dominated feed transfer and JSON
         # decoding, then saturated every other read during a browsing burst.
-        "job_id, job_title, company_name, "
+        "job_id, job_title, company_name, role_key, openings, "
         "location, location_raw, location_city, location_country, location_mode, location_quality, locations, location_states, "
         "role_domain, career_band, industry, industry_group, apply_url, "
         "seniority_level, min_years_experience, max_years_experience, "
@@ -2449,6 +2450,23 @@ class JobsRepository:
             return None
         return rows[0].get("job_description") or ""
 
+    def get_feed_row(self, job_id: str) -> dict[str, Any] | None:
+        """One listing in the shape a list reads it: live, or the person's own."""
+        rows = (
+            self._db.table("jobs").select(self._FEED_COLUMNS).eq("job_id", job_id).limit(1).execute()
+        ).data or []
+        for row in rows:
+            _hydrate_location_fields(row)
+            return row
+        return None
+
+    def role_openings(self, job_id: str, user_id: str) -> list[dict[str, Any]]:
+        """One open listing per place of this job's role, most openings first
+        (`public.role_openings`)."""
+        return self._admin_db.rpc(
+            "role_openings", {"p_job_id": job_id, "p_user_id": user_id}
+        ).execute().data or []
+
     def get_jobs_by_ids(self, job_ids: list[str]) -> list[dict[str, Any]]:
         """Fetch job metadata for a specific list of job_ids."""
         if not job_ids:
@@ -2764,6 +2782,11 @@ class JobsRepository:
         )
         return [str(r["job_id"]) for r in (result.data or []) if r.get("job_id")]
 
+    def get_passed(self, user_id: str) -> RoleSet:
+        """The roles this person passed on, and the single listings they
+        dismissed. What a list hides; `get_dismissed_job_card_ids` is the jobs."""
+        return passed_by(self._db, user_id)
+
     def get_dismissed_jobs(self, user_id: str) -> list[dict[str, Any]]:
         dismissed = (
             self._db.table("user_dismissed_job_cards")
@@ -2804,7 +2827,7 @@ class JobsRepository:
         return list(dict.fromkeys(ids))
 
     def get_user_match_stack(
-        self, user_id: str, *, dismissed: set[str] | None = None
+        self, user_id: str, *, passed: RoleSet | None = None
     ) -> list[dict[str, Any]]:
         """Return the user's durable match stack, newest refresh rows first.
 
@@ -2815,12 +2838,10 @@ class JobsRepository:
         index is (user_id, job_id); it also absorbs any legacy multi-week rows
         that predate the migration.)
 
-        ``dismissed`` lets a caller that ALREADY holds the dismissed-card set
-        pass it in instead of paying a second round trip for it here. Omitted,
-        this reads it itself — every existing caller keeps its current
-        behaviour. `/jobs/matches` passes it because it needs the same set for
-        its own response field, and was reading it twice
-        (ARCHITECTURE_READ_PATH.md S4-followup).
+        ``passed`` lets a caller that reads the person's passes in the same wave
+        hand in an empty set and apply them itself, instead of paying a second
+        round trip here (ARCHITECTURE_READ_PATH.md S4-followup). Omitted, this
+        reads them, and a role passed on in one city is gone in every city.
         """
         # Paged. PostgREST answers at most 1,000 rows, and on 2026-10-13 seven
         # people held more — every one of them active that month — so 1,397 of
@@ -2841,8 +2862,9 @@ class JobsRepository:
                 "archetype, legitimacy_tier, legitimacy_reason, "
                 "level_strategy, personalization, star_pointers, pick_reason, "
                 "ctc_low_lpa, ctc_high_lpa, ctc_basis, "
-                # `role_key` is `public.role_key(jobs)`: the database computes it (#82).
-                "jobs(job_title, role_key, company_name, industry, location, location_raw, location_city, "
+                # `role_key` and `openings` are functions of the row, which the
+                # database answers (#82): which role this is, and how many are open.
+                "jobs(job_title, role_key, openings, company_name, industry, location, location_raw, location_city, "
                 "location_country, location_mode, location_quality, locations, location_states, apply_url, "
                 "job_summary, job_description, "
                 "date_posted, seniority_level, work_mode, min_years_experience, max_years_experience, "
@@ -2852,15 +2874,15 @@ class JobsRepository:
             ),
             query_builder=lambda q: q.eq("user_id", user_id),
         )
-        if dismissed is None:
-            dismissed = set(self.get_dismissed_job_card_ids(user_id))
+        if passed is None:
+            passed = self.get_passed(user_id)
         rows.sort(key=_match_stack_sort_key, reverse=True)
 
         stack: list[dict[str, Any]] = []
         seen: set[str] = set()
         for row in rows:
             job_id = str(row.get("job_id") or "")
-            if not job_id or job_id in seen or job_id in dismissed:
+            if not job_id or job_id in seen or passed.covers(job_of(row)):
                 continue
             seen.add(job_id)
             job = row.get("jobs") or {}
@@ -2941,7 +2963,15 @@ class JobsRepository:
             row, on_conflict="user_id,job_id"
         ).execute()
 
+    def pass_on_role(self, job_id: str) -> None:
+        """The person passed on this card: the role goes, in every city. Stamped
+        with the role now, because the listing is deleted later. The caller is
+        the token's own user (`public.pass_on_role`)."""
+        self._db.rpc("pass_on_role", {"p_job_id": job_id}).execute()
+
     def dismiss_dashboard_job_card(self, user_id: str, job_id: str) -> None:
+        """Hide this one listing: they reported its link dead. The role's other
+        openings stay, which is what a person with a dead link needs."""
         self._db.table("user_dismissed_job_cards").upsert(
             {"user_id": user_id, "job_id": job_id},
             on_conflict="user_id,job_id",
@@ -3025,7 +3055,7 @@ class JobsRepository:
         profile: dict[str, Any],
         the_pile: Any,
         *,
-        exclude_job_ids: set[str],
+        exclude: RoleSet,
         include_non_followed: bool = True,
         limit: int = 18,
     ) -> list[dict[str, Any]]:
@@ -3041,7 +3071,7 @@ class JobsRepository:
         if limit <= 0:
             return []
 
-        base_excluded = set(exclude_job_ids)
+        base_excluded = exclude.job_ids
         followed_names = sorted(
             {
                 *(getattr(the_pile, "companies", None) or ()),
@@ -3072,12 +3102,8 @@ class JobsRepository:
             jid: idx for idx, jid in enumerate([*pile_followed_ids, *pile_rest_ids])
         }
 
-        def _read_user_context() -> tuple[set[str], set[str]]:
-            try:
-                dismissed_ids = set(self.get_dismissed_job_card_ids(user_id))
-            except Exception:
-                dismissed_ids = set()
-            return dismissed_ids, self.user_skill_keys(user_id)
+        def _read_user_context() -> tuple[RoleSet, set[str]]:
+            return self.get_passed(user_id), self.user_skill_keys(user_id)
 
         def _read_pile_and_followed() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
             combined_ids = list(dict.fromkeys([*pile_followed_ids, *pile_rest_ids]))
@@ -3174,11 +3200,10 @@ class JobsRepository:
             sections["mnc_pool"] = _read_mnc_pool
 
         wave = run_concurrently(sections, label="jobs.deterministic_feed")
-        dismissed, skill_keys = wave["user_context"]
+        passed, skill_keys = wave["user_context"]
         followed_jobs, pile_jobs = wave["pile_and_followed"]
         mnc_jobs = wave["mnc_pool"] if "mnc_pool" in wave else (cached_mnc or [])
 
-        excluded = base_excluded | dismissed
         return deterministic_feed.select_three_tier_rows(
             followed_jobs=followed_jobs,
             pile_jobs=pile_jobs,
@@ -3186,7 +3211,7 @@ class JobsRepository:
             profile=profile,
             user_skill_keys=skill_keys,
             pile_rank_by_id=pile_rank_by_id,
-            exclude_job_ids=excluded,
+            exclude=exclude | passed,
             include_non_followed=include_non_followed,
             limit=limit,
         )
@@ -3231,7 +3256,7 @@ class JobsRepository:
             .select(
                 "id, job_id, overall_score, grade, recommendation, summary, "
                 "overlap_score, llm_rank, matched_skills, "
-                "jobs(job_title, company_name, location, location_city, "
+                "jobs(job_title, role_key, company_name, location, location_city, "
                 "location_country, location_mode, location_states, apply_url)"
             )
             .eq("user_id", user_id)
@@ -3241,9 +3266,9 @@ class JobsRepository:
             .order("llm_rank")
             .execute()
         )
-        dismissed = set(self.get_dismissed_job_card_ids(user_id))
+        passed = self.get_passed(user_id)
         for row in result.data or []:
-            if str(row.get("job_id")) not in dismissed:
+            if not passed.covers(job_of(row)):
                 return row
         return None
 
@@ -3503,14 +3528,17 @@ class JobsRepository:
 
     def get_shown_verdict_keys(self, user_id: str, *, floor: float) -> list[dict[str, Any]]:
         """Every verdict that cleared `floor` on a live listing, with the two keys
-        Verdict Currency reads — no card columns. What the Return door and the
-        drain need to find the cards a person sees that are due a re-read."""
+        Verdict Currency reads and what the list asks of a job (Admission, one
+        card per role) — no card columns. What the Return door and the drain need
+        to find the cards a person sees that are due a re-read."""
         rows = fetch_all_rows(
             self._db,
             table="user_job_matches",
             columns=(
                 "job_id, overall_score, recommendation, legitimacy_tier, baseline_version_id, "
-                "eval_context_hash, target_context_hash, jobs(is_active, listing_confidence)"
+                "eval_context_hash, target_context_hash, "
+                "jobs(is_active, listing_confidence, company_name, role_key, location, location_city, "
+                "location_country, location_mode, location_states, min_years_experience, max_years_experience)"
             ),
             query_builder=lambda q: q.eq("user_id", user_id).gte("overall_score", floor),
         )

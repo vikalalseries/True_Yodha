@@ -228,6 +228,7 @@ def to_feed_card(
         "source_url": job.get("apply_url"),
         **listing_time(job, now=datetime.now(timezone.utc)).card(),
         "is_active": bool(job.get("is_active", True)),
+        "openings": job.get("openings"),
         "skills": skills[:8],
         "matched_skills": matched,
         "matched_skill_count": len(matched),

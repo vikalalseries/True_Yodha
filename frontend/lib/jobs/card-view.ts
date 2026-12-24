@@ -201,8 +201,9 @@ export function feedDataFromMatch(
  * What a feed job's detail rail reads (#73 H2: one card everywhere). The skills
  * are the feed row's, split into have and missing exactly as the card face splits
  * them, so the rail and the face never count differently. The brain's "why you
- * fit" comes from the person's matches row when there is one. The description is
- * the feed row's, which the feed sends whole.
+ * fit" comes from the person's matches row when there is one. The list sends no
+ * description, which is not the same as the company posting none: the JD tab
+ * fetches it when it is opened.
  */
 export function railJobFromFeedItem(
   job: JobFeedItem,
@@ -219,7 +220,7 @@ export function railJobFromFeedItem(
     application_angle: match?.application_angle ?? null,
     job_summary: match?.job_summary ?? null,
     job_description: job.job_description,
-    job_description_truncated: false,
+    job_description_truncated: !job.job_description,
   }
 }
 
@@ -396,6 +397,7 @@ type ListingJob = {
   stipend_high_inr?: number | null
   duration_months?: number | null
   ppo?: boolean | null
+  openings?: number | null
 }
 
 function listingOf(
@@ -426,6 +428,7 @@ function listingOf(
       stipendHighInr: job.stipend_high_inr,
       durationMonths: job.duration_months,
       ppo: job.ppo,
+      openings: job.openings,
     }),
     listingVenue: venue,
     isFresh: isFreshAge(extra.ageIso),

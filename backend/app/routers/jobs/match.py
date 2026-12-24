@@ -27,6 +27,7 @@ from app.services import (
 from app.services.job_refresh import JobRefresh
 from app.services.concurrent_reads import run_concurrently
 from app.services.matching import match_freshness, on_demand, recommendations
+from app.services.matching.role_card import RoleSet, job_of
 
 from app.services.job_projection import last_monday, to_job_match
 
@@ -93,8 +94,8 @@ def get_job_matches(
     feed_ts_raw = repo.get_feed_updated_at()
     reads = run_concurrently(
         {
-            "dismissed": lambda: set(repo.get_dismissed_job_card_ids(uid)),
-            "raw_stack": lambda: repo.get_user_match_stack(uid, dismissed=set()),
+            "passed": lambda: repo.get_passed(uid),
+            "raw_stack": lambda: repo.get_user_match_stack(uid, passed=RoleSet()),
             # Two DEPENDENT round trips (last_match_run_at ->
             # count_new_jobs_since), and a third when the profile marker is
             # null and it falls back to MAX(user_job_matches.computed_at) —
@@ -108,8 +109,8 @@ def get_job_matches(
         },
         label="jobs.matches",
     )
-    dismissed: set[str] = reads["dismissed"]
-    rows = [r for r in reads["raw_stack"] if str(r.get("job_id") or "") not in dismissed]
+    passed: RoleSet = reads["passed"]
+    rows = [r for r in reads["raw_stack"] if not passed.covers(job_of(r))]
     jobs = [to_job_match(row, batch_week) for row in rows]
     # Best-effort ledger write (its own docstring says so) — nothing below
     # reads its result. Deferred off the read path, same as new_jobs_count's
@@ -167,7 +168,7 @@ def get_job_matches(
         matches_computed_at=matches_computed_at,
         new_jobs_count=new_jobs_count,
         # Same set the stack was filtered by — read once, above.
-        dismissed_job_ids=sorted(dismissed),
+        dismissed_job_ids=sorted(passed.job_ids),
         match_health=match_health,
         match_vetted_count=vetted_count,
     )

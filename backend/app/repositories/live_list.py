@@ -19,7 +19,7 @@ _INTERN_OR = (
     "listing_venue.eq.myro"
 )
 _INTERN_SELECT = (
-    "job_id, job_title, company_name, job_description, industry, apply_url, "
+    "job_id, job_title, company_name, role_key, openings, job_description, industry, apply_url, "
     "location, location_city, location_country, location_mode, locations, "
     "role_family, seniority_level, min_years_experience, max_years_experience, "
     "main_skills, listing_venue, employment_kind, stipend_low_inr, stipend_high_inr, "
@@ -29,7 +29,7 @@ _INTERN_SELECT = (
 #: Only what ordering the list reads: no description, so every live internship
 #: can be weighed before the cut.
 _INTERN_RANK_SELECT = (
-    "job_id, job_title, seniority_level, listing_venue, employment_kind, "
+    "job_id, job_title, company_name, role_key, seniority_level, listing_venue, employment_kind, "
     "stipend_low_inr, stipend_high_inr, main_skills, role_family, first_seen"
 )
 #: PostgREST returns at most this many rows a request.

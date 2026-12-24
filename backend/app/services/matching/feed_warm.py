@@ -34,7 +34,7 @@ from typing import Any
 from app.services import direction
 from app.services import background, llm_ranker, onboarding_service
 from app.services.llm_provider import LLMProvider
-from app.services.matching import fit_bar, judgment_meter, list_reading, on_demand, pile, published_list, ranking, targeting
+from app.services.matching import judgment_meter, list_reading, on_demand, pile, published_list, ranking, targeting
 
 logger = logging.getLogger(__name__)
 
@@ -275,15 +275,10 @@ def _continue_drain(user_id: str, baseline_version_id: int | None, announce: boo
 def _shown_stale(repo: Any, user_id: str, profile: dict[str, Any]) -> list[str]:
     """Job ids on this person's list right now as stale cards (Verdict Currency),
     best first — the order the list shows them in."""
-    from app.services.matching import verdict_currency
-
-    currency = verdict_currency.for_profile(profile)
-    rows = [
-        row for row in repo.get_shown_verdict_keys(user_id, floor=fit_bar.stored(fit_bar.QUALIFIED))
-        if currency.of(row) == "stale"
-        and published_list.worth_showing(row.get("overall_score"), row.get("recommendation"))
+    return [
+        str(row["job_id"]) for row in published_list.due_a_reread(repo, user_id, profile)
+        if row.get("job_id")
     ]
-    return [str(row["job_id"]) for row in published_list.order_by_score(rows) if row.get("job_id")]
 
 
 def _owed_text_reads(repo: Any, user_id: str, profile: dict[str, Any]) -> list[str]:

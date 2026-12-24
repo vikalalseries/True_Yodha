@@ -18,6 +18,7 @@ import app.repositories.jobs as jobs_module
 from app.repositories.jobs import JobsRepository
 from app.services import forward_pass
 from app.services.matching import deterministic_feed, published_list
+from app.services.matching.role_card import RoleSet
 from tests.supabase_fake import InMemorySupabase
 
 
@@ -362,7 +363,7 @@ def test_deterministic_feed_bars_out_of_city_and_off_direction_followed_roles() 
         profile=profile,
         user_skill_keys={"marketing", "strategy"},
         pile_rank_by_id={},
-        exclude_job_ids=set(),
+        exclude=RoleSet(),
         include_non_followed=True,
     )
     assert [r["job_id"] for r in rows] == ["pg-brand-mum"]
