@@ -91,8 +91,8 @@ only as true as the label. Each step is one PR.
 ## 5 · Risks
 
 - **`job_search_index` is a materialized view**, so a new column means building
-  its replacement beside it and swapping in one transaction. Refresh takes 10 s
-  now; the swap is off if it takes more than 15 s.
+  its replacement beside it and swapping in one transaction. Done 2026-12-24: a
+  real refresh takes 52 to 123 s, and the label adds about 2.4 s of it.
 - **Reads on Micro.** R4 adds 22% more rows to a scan that already opens
   `slow_200` notices (R1 in BACKLOG). Measure `title_scan` before and after.
 - **Storage:** about 230 MB on a 2,059 MB database.
