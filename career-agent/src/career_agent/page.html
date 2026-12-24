@@ -139,9 +139,10 @@ function drawReview(r, answer) {
 }
 
 function button(card, answer) {
-  const b = el("button", { textContent: card.title, title: card.title })
+  const b = el("button", { textContent: card.title, title: card.title, className: card.primary ? "main" : "" })
   b.onclick = async () => {
     if (card.kind === "open") return open(card.href.startsWith("http") ? card.href : SITE + card.href)
+    if (card.kind === "apply_job") return open(card.listing_venue === "myro" ? `${SITE}/internships/${encodeURIComponent(card.job_id)}/apply` : (card.source_url || `${SITE}/preparations/${encodeURIComponent(card.job_id)}`))
     if (card.kind === "run_search") return open(`${SITE}/market`)
     if (card.kind === "practise") { $("today").scrollIntoView({ block: "start" }); if (!$("answer")) await loadToday(true); return $("answer")?.focus() }
     b.disabled = true

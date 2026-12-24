@@ -1,26 +1,7 @@
-# MYRO MENTOR — one voice, one memory
-### Handoff for the next session · written 2026-08-13 · Claude
+# MYRO MENTOR — one voice, one memory (Historical Design Notes)
+### Written 2026-08-13 · Superseded 2026-12-24 by [ARCHITECTURE_MYRO_CAREER_AGENT.md](ARCHITECTURE_MYRO_CAREER_AGENT.md) (#79)
 
-Myro has **sixteen** system prompts, **two** memory writers, and **two** surfaces
-where a user can actually talk to it. This file is the design for collapsing that
-into one mentor, plus everything left open from the standardised-matching work.
-
-Read [CLAUDE.md](../CLAUDE.md) first. Then this. Everything below is measured, not
-assumed — the numbers are from production on 2026-08-13.
-
----
-
-## 0. FIRST — nothing below is on production
-
-`himyro.com` → Vercel Production → **`main`**. Every commit from the 2026-08-13
-session is on **`Develop`**. `main`'s last merge is PR #228.
-
-So the Myro Search modal on himyro.com is the OLD one (seven typed rows, "Myro
-reads the inputs below"). The conversation exists, on `Develop`, unreleased.
-**Shivam owns the merge** — CLAUDE.md stage-one item #1. Do not write this as an
-agent TODO; it is not one.
-
-Everything else in this file assumes that merge has happened or is scheduled.
+> **Historical record only.** The `POST /mentor/converse` endpoint, `services/mentor.py`, `intent_chat_service.py`, `components/myro/myro-chat.tsx`, `Develop` branch, and Vercel deployment named below have all been retired. Live Myro Mentor runs in `/career-agent` + `frontend/components/myro/mentor-panel.tsx` + `POST /mentor/commit` — read [ARCHITECTURE_MYRO_CAREER_AGENT.md](ARCHITECTURE_MYRO_CAREER_AGENT.md) for current truth. What survives from this doc: `myro_voice.py` (one voice), `mentor_learn.py` (`learned[]`), and the **propose-never-write-silently** + **no-transcript** invariants.
 
 ---
 

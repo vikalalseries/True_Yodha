@@ -1,6 +1,6 @@
 /**
- * Myro Mentor: the career agent, a separate service (repo `career-agent`) that
- * takes the person's own Myro login.
+ * Myro Mentor: the career agent, a standalone service (`/career-agent` inside
+ * `True_Yodha`) that takes the person's own Myro login.
  *
  * With `NEXT_PUBLIC_MENTOR_URL` unset there is no Mentor: `mentorConfigured` is
  * false, no button is drawn and nothing here is called.
@@ -36,18 +36,29 @@ export interface MentorDue {
   next_due: string | null
 }
 
-/** A button under an answer. `practise`, `open`, and `run_search` act here; the rest change something in Myro. */
+/** A button under an answer. `practise`, `open`, `apply_job`, and `run_search` act here; the rest change something in Myro via `/tap`. */
 export type MentorCard =
-  | { kind: "practise"; title: string }
-  | { kind: "open"; title: string; href: string }
-  | { kind: "run_search"; title: string }
-  | { kind: "save_job"; title: string; job_id: string }
-  | { kind: "follow_company"; title: string; company: string }
-  | { kind: "remember"; title: string; fact: string }
-  | { kind: "save_story"; title: string; job_id: string | null; requirement: string; answer?: string }
-  | { kind: "update_targets"; title: string; payload: Record<string, unknown> }
-  | { kind: "manage_track"; title: string; payload: Record<string, unknown> }
-  | { kind: "edit_master_cv"; title: string; payload: Record<string, unknown> }
+  | { kind: "practise"; title: string; job_id?: string; primary?: boolean }
+  | { kind: "open"; title: string; href: string; primary?: boolean }
+  | {
+      kind: "apply_job"
+      title: string
+      job_id: string
+      job_title?: string
+      company?: string | null
+      source_url?: string | null
+      listing_venue?: "career_page" | "myro" | null
+      listing_confidence?: "active" | "uncertain" | "likely_closed" | "closed" | null
+      primary?: boolean
+    }
+  | { kind: "run_search"; title: string; primary?: boolean }
+  | { kind: "save_job"; title: string; job_id: string; primary?: boolean }
+  | { kind: "follow_company"; title: string; company: string; primary?: boolean }
+  | { kind: "remember"; title: string; fact: string; primary?: boolean }
+  | { kind: "save_story"; title: string; job_id: string | null; requirement: string; answer?: string; primary?: boolean }
+  | { kind: "update_targets"; title: string; payload: Record<string, unknown>; primary?: boolean }
+  | { kind: "manage_track"; title: string; payload: Record<string, unknown>; primary?: boolean }
+  | { kind: "edit_master_cv"; title: string; payload: Record<string, unknown>; primary?: boolean }
 
 export interface MentorReview {
   marks: Record<MentorMark, 0 | 1 | 2>

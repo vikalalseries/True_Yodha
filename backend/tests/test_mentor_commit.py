@@ -404,17 +404,6 @@ def test_a_story_already_in_dump_your_past_is_not_saved_twice(world) -> None:
     assert len(db.inserted["career_stories"]) == 1
 
 
-# ── ui_action ────────────────────────────────────────────────────────────────
-
-
-def test_a_screen_card_has_nothing_to_commit(world) -> None:
-    build, _s, _e, _a = world
-    _db, seams = build()
-    with pytest.raises(mentor_commit.CommitError) as err:
-        mentor_commit.commit(_card("ui_action", {"action": "open_companies"}), USER, seams)
-    assert err.value.status == 422
-
-
 # ── the route ────────────────────────────────────────────────────────────────
 
 

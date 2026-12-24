@@ -121,6 +121,9 @@ class Myro:
                 "fit": j.get("match_score") if j.get("verdict") != "checking" else None,
                 "verdict": j.get("verdict"),
                 "why": j.get("pick_reason"),
+                "source_url": j.get("source_url"),
+                "listing_venue": j.get("listing_venue"),
+                "listing_confidence": j.get("listing_confidence"),
             }
             for j in jobs[:12]
         ]
@@ -159,7 +162,13 @@ class Myro:
             "company": gap.get("company"),
             "open": "not checked" if isinstance(live, BaseException) else live.get("state"),
             "skills_asked": [
-                {"skill": s["skill"], "you": s.get("user_level") or 0, "asked": s.get("required_level")}
+                {
+                    "key": str(s.get("skill") or ""),
+                    "skill": s["skill"],
+                    "you": s.get("user_level") or 0,
+                    "asked": s.get("required_level"),
+                    "has_drill": True,
+                }
                 for s in (gap.get("skills") or [])[:20]
             ],
             "description": ""
@@ -181,24 +190,54 @@ class Myro:
             if not app or app.get("status") not in _LIVE:
                 continue
             evidence, rehearsal = room.get("evidence") or {}, room.get("rehearsal") or {}
+            badge = app.get("cv_badge") if isinstance(app.get("cv_badge"), dict) else None
+            levels = room.get("levels") or []
+            raw_steps = room.get("steps")
+            steps = (
+                [int(s) for s in raw_steps[:4]]
+                if isinstance(raw_steps, list) and len(raw_steps) >= 4
+                else _infer_steps(evidence, rehearsal, levels)
+            )
             rooms.append(
                 {
                     "job_id": str(room["job_id"]),
                     "title": app.get("title"),
                     "company": app.get("company"),
                     "stage": app["status"],
+                    "has_tailored_cv": bool(badge),
+                    "cv_version": badge.get("version_number") if badge else None,
+                    "source_url": app.get("source_url"),
+                    "listing_venue": app.get("listing_venue"),
+                    "listing_confidence": app.get("listing_confidence"),
+                    "interview_on": app.get("interview_on"),
                     "ready_pct": room.get("pct") or 0,
+                    "steps": steps,
+                    "current_step": int(room.get("current_step") or _current_step(steps)),
                     "requirements_shown": evidence.get("answered") or 0,
                     "requirements_asked": evidence.get("total") or 0,
                     "stories_rehearsed": rehearsal.get("answered") or 0,
                     "stories_to_rehearse": rehearsal.get("total") or 0,
                     "skills": [
-                        {"skill": s["name"], "you": s.get("held") or 0, "asked": s.get("required")}
-                        for s in room.get("levels") or []
+                        {
+                            "key": str(s.get("key") or s["name"]),
+                            "skill": s["name"],
+                            "you": s.get("held") or 0,
+                            "asked": s.get("required"),
+                            "has_drill": bool(s.get("has_drill", True)),
+                        }
+                        for s in levels
                     ],
                 }
             )
-        rooms.sort(key=lambda r: (-_LIVE.index(r["stage"]), r["requirements_asked"] == 0, -r["ready_pct"]))
+        rooms.sort(
+            key=lambda r: (
+                -_LIVE.index(r["stage"]),
+                r["interview_on"] or "9999-12-31",
+                not r["has_tailored_cv"] if r["stage"] == "saved" else False,
+                r["requirements_asked"] == 0,
+                -r["ready_pct"],
+            )
+        )
         return rooms
 
     async def jobs_read(self) -> list[str]:
@@ -231,11 +270,14 @@ class Myro:
         cards = []
         for card in anchor.get("cards") or []:
             demand = card.get("demand") or {}
+            key = str(card.get("taxonomy_key") or card.get("display_name") or "")
             cards.append(
                 {
+                    "key": key,
                     "skill": card.get("display_name") or card.get("taxonomy_key"),
                     "you": card.get("current_level") or 0,
                     "asked": card.get("required_level"),
+                    "has_drill": bool(card.get("drillable", True)),
                     "on_cv": card.get("state") != "not_evidenced",
                     "jobs_asking": demand.get("job_count"),
                 }
@@ -342,3 +384,27 @@ def _reason(response: httpx.Response) -> str:
     except (ValueError, AttributeError):
         detail = None
     return detail if isinstance(detail, str) else "That did not go through."
+
+
+def _infer_steps(evidence: dict[str, Any], rehearsal: dict[str, Any], levels: list[dict[str, Any]]) -> list[int]:
+    """Mirror `prep_ladder.py` 0/1/2 step states when a fixture omits `steps`."""
+    ev_ans, ev_tot = int(evidence.get("answered") or 0), int(evidence.get("total") or 0)
+    step1 = 2 if ev_tot > 0 and ev_ans >= ev_tot else (1 if ev_ans > 0 else 0)
+    drillable = [s for s in levels if s.get("has_drill", True) and s.get("required")]
+    if not drillable or all((s.get("held") or 0) >= (s.get("required") or 0) for s in drillable):
+        step2 = 2
+    elif any((s.get("held") or 0) > 0 for s in drillable):
+        step2 = 1
+    else:
+        step2 = 0
+    reh_ans, reh_tot = int(rehearsal.get("answered") or 0), int(rehearsal.get("total") or 0)
+    step3 = 2 if reh_tot > 0 and reh_ans >= reh_tot else (1 if reh_ans > 0 else 0)
+    return [step1, step2, step3, 0]
+
+
+def _current_step(steps: list[int]) -> int:
+    for idx, value in enumerate(steps[:4], start=1):
+        if value < 2:
+            return idx
+    return 4
+

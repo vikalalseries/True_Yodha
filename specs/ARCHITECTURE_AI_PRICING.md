@@ -84,12 +84,12 @@ by that walk.
 | Filing answers | `/jobs/{id}/filing/answers` | 0 | **50** |
 | Open a job with no score (brain on open) | `POST /jobs/{id}/brain` | 0 | metered: 1, silent, judged on open as today |
 | Add a job (extract from URL, file, text) | `/jobs/import/extract-*` | +20 reward | Q2 |
-| Mentor chat | `POST /mentor/converse` (`get_click_provider`) | 0 | **50 per 10 messages**: message 1 of a conversation is charged, then every 11th (Shivam, 2026-12-02) |
+| Mentor chat | `POST /mentor/converse` | 0 | **retired 2026-12-24**: conversation moved to standalone `/career-agent` (0 coins, daily limit `AGENT_DAILY_USES=30`); `POST /mentor/commit` stays 0 coins |
 | Skill edit · fit batch · practice quiz | `/cv/skill-edit`, `/jobs/fit-batch` (`job_matcher.overlap`), `/upskilling/sets` | 0 | exempt. *P0:* the edit itself runs no AI, but skill edit, CV save, revision restore, bullet apply and a passed practice set each queue a skill re-tag (`cv_parser`) that does; part of the edit, free |
 | *P0* Add career material (dump, or answer a story's question) | `/cv/reservoir/ingest`, `/cv/reservoir/stories/{id}/answer` | 0 | **50** (rule 1) |
 | *P0* Refresh the persona | `POST /memory/persona/refresh` | 0 | **50** (rule 1) |
 | *P0* Weave interview and answers | `/cv/weave/interview`, `/cv/weave/answer` | 0 | part of the weave |
-| *P0* Myro Search "say what you want" | `/preflight/proposals` (`mentor.converse`) | part of Match Run | from P4, when the flat 100 goes: counts as a Mentor message |
+| *P0* Myro Search "say what you want" | `/preflight/proposals` | part of Match Run | **retired 2026-12-24**: Myro Search `"Something off?"` routes straight into `MentorPanel` (`/career-agent`) |
 | *P0* Memory upkeep, forward pass on a read | `/career-profile`, `/memory`, `/home/bootstrap`, `/cv/structured`, `/cv/reservoir/profile` and others | 0 | exempt: Myro's own upkeep, or finishing work the person started |
 | *P0* No screen, extension or MCP called it | `/jobs/intent-chat`, `/cv/merge-bullet`, `/cv/versions/{id}/polish`, `/jobs/{id}/deepen/*`, `/cv/intake-draft`, `/cv/intake-place-metric` | — | **deleted 2026-12-03** (Shivam): each was superseded by a live feature (Myro Search, the repetition card + Rewrite/Restructure, Restructure, gap plan/analyse/prep room, Add + career material + the Tailor interview, Rewrite's metric) |
 | Visitor: score CV, fit preview, rewrite, restructure, job search | `/public/*` | none | one free per door |

@@ -19,8 +19,9 @@ import { queryClient } from "@/lib/query-client"
  * The one conversation with Myro Mentor, whichever page you are on.
  *
  * It lives here and not in the panel so it outlives the panel: an answer you are
- * waiting for still lands if you close it or move to another page. It is held in
- * memory only. Mentor keeps marks and dates; nobody keeps the words.
+ * waiting for still lands if you close it or move to another page. The active
+ * tab's thread persists in `sessionStorage` per user (no server transcript).
+ * Mentor keeps marks and dates; nobody stores your answer words.
  *
  * What you type goes to one of two places, and `answering` decides which: with a
  * question picked up it is your answer to it, otherwise it is a question to Mentor.
@@ -48,7 +49,7 @@ interface MentorState {
   close: () => void
   send: (token: string, text: string) => Promise<void>
   pickUp: (question: MentorQuestion | null) => void
-  nextQuestion: (token: string, another: boolean) => Promise<void>
+  nextQuestion: (token: string, another: boolean, jobId?: string | null) => Promise<void>
 }
 
 const EMPTY = { entries: [], doing: null, answering: null, draft: "" } satisfies Partial<MentorState>
@@ -199,11 +200,12 @@ export const useMentorStore = create<MentorState>((set, get) => {
 
     pickUp: (question) => set({ answering: question }),
 
-    nextQuestion: (token, another) =>
+    nextQuestion: (token, another, jobId = null) =>
       work("Finding your question", async () => {
         const mine = owner
-        askedFor = jobInView(window.location)
-        const today = await mentor.today(token, askedFor, another)
+        const targetJob = jobId ?? (typeof window !== "undefined" ? jobInView(window.location) : null)
+        askedFor = targetJob
+        const today = await mentor.today(token, targetJob, another)
         if (mine !== owner) return
         if (today.question) {
           say({ kind: "question", question: today.question, lastFix: today.last_time?.fix ?? null })
@@ -212,14 +214,14 @@ export const useMentorStore = create<MentorState>((set, get) => {
             kind: "said",
             who: "mentor",
             text: "Pick the role you want and I can ask you real interview questions for it.",
-            cards: [{ kind: "open", title: "Pick a role", href: "/onboarding" }],
+            cards: [{ kind: "open", title: "Pick a role", href: "/onboarding", primary: true }],
           })
         } else if (today.next_due) {
           say({
             kind: "said",
             who: "mentor",
             text: `You have done today's question. The next one comes ${formatDate(today.next_due, "weekday")}.`,
-            cards: [{ kind: "practise", title: "Another question" }],
+            cards: [{ kind: "practise", title: "Another question", job_id: targetJob ?? undefined }],
           })
         }
       }),

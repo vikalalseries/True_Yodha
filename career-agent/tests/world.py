@@ -24,9 +24,20 @@ class World:
 
     def __init__(self) -> None:
         self.people = {"asha", "ravi"}
+        self.has_cv = True
         self.targets = ["Business Analyst"]
         self.memory_facts = ["Wants to work from Pune"]
+        self.jobs: dict[str, tuple[str, str]] = {"J1": ("Business Analyst", "Deloitte"), "J2": ("Data Analyst", "Adobe")}
         self.stages = {"J1": "applied", "J2": "saved"}
+        self.apply_urls: dict[str, str | None] = {
+            "J1": "https://careers.deloitte.com/jobs/J1",
+            "J2": "https://adobe.wd5.myworkdayjobs.com/jobs/J2",
+        }
+        self.venues: dict[str, str | None] = {}
+        self.confidences: dict[str, str | None] = {}
+        self.cv_badges: dict[str, dict[str, Any] | None] = {}
+        self.room_steps: dict[str, list[int]] = {}
+        self.room_levels: dict[str, list[dict[str, Any]]] = {}
         self.coverage: dict[str, list[dict[str, Any]]] = {
             "J1": [
                 requirement("Build dashboards for leaders", "gap"),
@@ -81,14 +92,13 @@ class World:
             return ""
 
     def _read(self, path: str, params: httpx.QueryParams, body: Any) -> Any:
-        names = {"J1": ("Business Analyst", "Deloitte"), "J2": ("Data Analyst", "Adobe")}
         match path.strip("/").split("/"):
             case ["users", "me", "xp"]:
                 return {"balance": 900}
             case ["users", "me"]:
                 return {
                     "email": "asha@example.com", "direction": {"titles": self.targets}, "target_locations": ["Pune"],
-                    "target_seniority": "mid", "years_experience": 3.0, "deal_breakers": [], "has_cv": True,
+                    "target_seniority": "mid", "years_experience": 3.0, "deal_breakers": [], "has_cv": self.has_cv,
                 }
             case ["memory"]:
                 return {"facts": [{"id": str(i), "text": t} for i, t in enumerate(self.memory_facts, 1)]}
@@ -112,13 +122,29 @@ class World:
                 return {"rooms": [self._room(j) for j in self.stages]}
             case ["jobs", "applications"]:
                 return [
-                    {"job_id": j, "title": names[j][0], "company": names[j][1], "status": stage}
+                    {
+                        "job_id": j,
+                        "title": self.jobs[j][0],
+                        "company": self.jobs[j][1],
+                        "status": stage,
+                        "source_url": self.apply_urls.get(j),
+                        "listing_venue": self.venues.get(j),
+                        "listing_confidence": self.confidences.get(j),
+                        "cv_badge": self.cv_badges.get(j),
+                    }
                     for j, stage in self.stages.items()
                 ]
             case ["cv", "jd-coverage"]:
-                return {"requirements": self.coverage[body["job_id"]]}
+                return {"requirements": self.coverage.get(body["job_id"], [])}
             case ["career-skill-path"]:
-                card = {"display_name": "SQL", "current_level": 1, "required_level": 3, "state": "on_cv"}
+                card = {
+                    "taxonomy_key": "SQL",
+                    "display_name": "SQL",
+                    "current_level": 1,
+                    "required_level": 3,
+                    "drillable": True,
+                    "state": "on_cv",
+                }
                 return {
                     "snapshot": {"role_title": "Business Analyst"},
                     "anchor": {"job_count": 940, "cards": [{**card, "demand": {"job_count": 412}}]},
@@ -128,18 +154,42 @@ class World:
                     "total": 120, "capped": True,
                     "jobs": [{"job_id": "J9", "title": "Product_Manager - Cards", "company": "Axis Bank", "location_city": "Mumbai"}],
                 }
+            case ["jobs", "feed"]:
+                return {
+                    "jobs": [
+                        {
+                            "job_id": "J8",
+                            "job_title": "Strategy Manager",
+                            "company_name": "Sanofi",
+                            "location_city": "Mumbai",
+                            "match_score": 84,
+                            "verdict": "strong",
+                            "pick_reason": "Matches commercial analytics.",
+                            "source_url": "https://sanofi.wd3.myworkdayjobs.com/jobs/J8",
+                            "listing_venue": "career_page",
+                            "listing_confidence": "active",
+                        }
+                    ]
+                }
             case ["api", "catalogue"]:
                 return {"products": [{"alias": "apply_pack", "price_paise": 19900, "coins": 1500, "human_checks": 1, "available": True}]}
         return None
 
     def _room(self, job_id: str) -> dict[str, Any]:
-        rows = self.coverage[job_id]
-        return {
+        rows = self.coverage.get(job_id, [])
+        levels = self.room_levels.get(
+            job_id,
+            [{"key": "SQL", "name": "SQL", "held": 1, "required": 3, "has_drill": True}],
+        )
+        out: dict[str, Any] = {
             "job_id": job_id, "pct": 25,
             "evidence": {"answered": sum(r["status"] == "covered" for r in rows), "total": len(rows)},
             "rehearsal": {"answered": 0, "total": 1},
-            "levels": [{"name": "SQL", "held": 1, "required": 3}],
+            "levels": levels,
         }
+        if job_id in self.room_steps:
+            out["steps"] = self.room_steps[job_id]
+        return out
 
 
 class Script:

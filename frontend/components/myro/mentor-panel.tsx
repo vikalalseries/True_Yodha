@@ -11,8 +11,10 @@ import * as React from "react"
 import { createPortal } from "react-dom"
 import Link from "next/link"
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { X } from "lucide-react"
+import { ExternalLink, X } from "lucide-react"
 
+import { ApplyCapturePrompt } from "@/components/jobs/apply-capture-prompt"
+import { useApplyCapture } from "@/components/jobs/use-apply-capture"
 import { ChatSendButton } from "@/components/myro/chat-send-button"
 import { SayPad } from "@/components/myro/say-pad"
 import { MyroLogo } from "@/components/myro-logo"
@@ -20,6 +22,7 @@ import { MyroMark } from "@/components/myro-mark"
 import { Button } from "@/components/ui/button"
 import { dataKeys } from "@/lib/domain-data"
 import { formatDate } from "@/lib/format"
+import { applyLinkAttrs } from "@/lib/jobs/apply-transport"
 import { mentor, mentorConfigured, type MentorCard, type MentorDue, type MentorMark, type MentorReview, type MentorVerdict } from "@/lib/mentor"
 import { refresh, useMentorStore, type MentorEntry } from "@/store/mentorStore"
 import { openRefreshGate } from "@/store/refreshGateStore"
@@ -28,6 +31,7 @@ import "./mentor-panel.css"
 const PANEL_ID = "myro-mentor"
 const DUE_STALE_MS = 10 * 60 * 1000
 const STARTERS = [
+  "What should I do next?",
   "Which job am I closest to?",
   "Update my target roles & cities",
   "What should I fix on my CV?",
@@ -39,6 +43,11 @@ const MARKS: [MentorMark, string][] = [
   ["result", "Result"],
 ]
 const VERDICT: Record<MentorVerdict, string> = { ready: "Ready", close: "Close", weak: "Not yet" }
+
+function cardKey(card: MentorCard, idx: number): string {
+  const id = "job_id" in card && card.job_id ? card.job_id : "href" in card ? card.href : ""
+  return `${card.kind}:${id}:${card.title}:${idx}`
+}
 
 /** Zero-LLM due-question check, deduplicated across desktop button, mobile tab and panel. */
 export function useMentorDue(token: string | null): MentorDue | null {
@@ -179,12 +188,15 @@ function Entry({ entry, token }: { entry: MentorEntry; token: string }) {
   const pickUp = useMentorStore((s) => s.pickUp)
 
   if (entry.kind === "said") {
+    const hasPrimary = Boolean(entry.cards?.some((c) => c.primary))
     return (
       <>
         <p className="mentor-said" data-who={entry.who} role={entry.failed ? "alert" : undefined}>{entry.text}</p>
         {entry.cards?.length || entry.retry ? (
           <div className="mentor-cards">
-            {entry.cards?.map((card) => <Card key={card.title} card={card} token={token} />)}
+            {entry.cards?.map((card, idx) => (
+              <Card key={cardKey(card, idx)} card={card} token={token} hasPrimary={hasPrimary} />
+            ))}
             {entry.retry ? <Button variant="neutral" size="sm" onClick={entry.retry}>Try again</Button> : null}
           </div>
         ) : null}
@@ -207,6 +219,7 @@ function Entry({ entry, token }: { entry: MentorEntry; token: string }) {
       </>
     )
   }
+  const hasPrimary = entry.review.cards.some((c) => c.primary)
   return (
     <>
       <Review review={entry.review} />
@@ -214,8 +227,10 @@ function Entry({ entry, token }: { entry: MentorEntry; token: string }) {
         {entry.review.verdict === "weak"
           ? <Button variant="outline" size="sm" onClick={() => pickUp(entry.question)}>Answer again</Button>
           : null}
-        {entry.review.cards.map((card) => <Card key={card.title} card={card} token={token} />)}
-        <Card card={{ kind: "practise", title: "Another question" }} token={token} />
+        {entry.review.cards.map((card, idx) => (
+          <Card key={cardKey(card, idx)} card={card} token={token} hasPrimary={hasPrimary} />
+        ))}
+        <Card card={{ kind: "practise", title: "Another question" }} token={token} hasPrimary={hasPrimary} />
       </div>
     </>
   )
@@ -246,18 +261,87 @@ function Review({ review }: { review: MentorReview }) {
   )
 }
 
-function Card({ card, token }: { card: MentorCard; token: string }) {
+type ApplyJobCardData = Extract<MentorCard, { kind: "apply_job" }>
+
+/** Reuses the canonical `useApplyCapture` + `ApplyCapturePrompt` seam so Mentor apply clicks track intent and ask "Did you submit?". */
+function ApplyJobCard({
+  card,
+  token,
+  variant,
+}: {
+  card: ApplyJobCardData
+  token: string
+  variant: "solid" | "neutral"
+}) {
+  const close = useMentorStore((s) => s.close)
+  const capture = useApplyCapture({
+    token,
+    job: {
+      job_id: card.job_id,
+      source_url: card.source_url,
+      company: card.company,
+      listing_venue: card.listing_venue,
+      listing_confidence: card.listing_confidence,
+    },
+    surface: "other",
+    intentSurface: "other",
+    onSubmitted: () => refresh("apply_job"),
+  })
+
+  if (!capture.target.url) return null
+  const hosted = capture.target.kind === "hosted"
+  return (
+    <>
+      <Button
+        variant={variant}
+        size="sm"
+        title={card.title}
+        nativeButton={false}
+        render={
+          <a
+            {...applyLinkAttrs(capture.target)}
+            onClick={(e) => {
+              const ok = capture.onApply(e)
+              if (ok && hosted && window.matchMedia("(max-width: 768px)").matches) close()
+            }}
+          />
+        }
+      >
+        <span className="mentor-card-title">{card.title}</span>
+        {hosted ? null : <ExternalLink size={13} aria-hidden strokeWidth={1.75} />}
+      </Button>
+      {capture.state !== "idle" ? (
+        <div className="mentor-apply-capture">
+          <ApplyCapturePrompt
+            capture={capture}
+            copyJob={card.job_title ? { jobId: card.job_id, jobTitle: card.job_title, company: card.company } : undefined}
+          />
+        </div>
+      ) : null}
+    </>
+  )
+}
+
+function Card({ card, token, hasPrimary }: { card: MentorCard; token: string; hasPrimary: boolean }) {
   const nextQuestion = useMentorStore((s) => s.nextQuestion)
   const close = useMentorStore((s) => s.close)
   const tap = useMutation({ mutationFn: () => mentor.tap(token, card), onSuccess: () => refresh(card.kind) })
+  const variant: "solid" | "neutral" = card.primary || (card.kind === "run_search" && !hasPrimary) ? "solid" : "neutral"
 
+  if (card.kind === "apply_job") {
+    return <ApplyJobCard card={card} token={token} variant={variant} />
+  }
   if (card.kind === "practise") {
-    return <Button variant="neutral" size="sm" onClick={() => void nextQuestion(token, true)}>{card.title}</Button>
+    return (
+      <Button variant={variant} size="sm" onClick={() => void nextQuestion(token, true, card.job_id ?? null)}>
+        {card.title}
+      </Button>
+    )
   }
   if (card.kind === "run_search") {
     return (
       <Button
-        variant="solid"
+        variant={variant}
         size="sm"
         onClick={() => {
           close()
@@ -269,17 +353,31 @@ function Card({ card, token }: { card: MentorCard; token: string }) {
     )
   }
   if (card.kind === "open") {
+    const external = /^https?:\/\//i.test(card.href)
+    if (external) {
+      return (
+        <Button
+          variant={variant}
+          size="sm"
+          nativeButton={false}
+          render={<a href={card.href} target="_blank" rel="noopener noreferrer" />}
+        >
+          <span className="mentor-card-title">{card.title}</span>
+          <ExternalLink size={13} aria-hidden strokeWidth={1.75} />
+        </Button>
+      )
+    }
     // On a phone the panel covers the page it opens, so it steps aside.
     const leave = () => { if (window.matchMedia("(max-width: 768px)").matches) close() }
     return (
-      <Button variant="neutral" size="sm" nativeButton={false} onClick={leave} render={<Link href={card.href} />}>
-        {card.title}
+      <Button variant={variant} size="sm" nativeButton={false} onClick={leave} render={<Link href={card.href} />}>
+        <span className="mentor-card-title">{card.title}</span>
       </Button>
     )
   }
   return (
     <>
-      <Button variant="neutral" size="sm" title={card.title} loading={tap.isPending} disabled={tap.isSuccess} onClick={() => tap.mutate()}>
+      <Button variant={variant} size="sm" title={card.title} loading={tap.isPending} disabled={tap.isSuccess} onClick={() => tap.mutate()}>
         <span className="mentor-card-title">{tap.data ?? card.title}</span>
       </Button>
       {tap.isError ? <p role="alert" className="mentor-error">{tap.error.message}</p> : null}

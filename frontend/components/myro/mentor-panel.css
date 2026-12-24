@@ -36,6 +36,7 @@ div.mentor-said { display: grid; gap: 6px; white-space: normal; }
 .mentor-cards > * { max-width: 100%; }
 .mentor-card-title { overflow: hidden; text-overflow: ellipsis; }
 .mentor-error { width: 100%; font-size: var(--tm-fs-caption); color: var(--tm-danger); }
+.mentor-apply-capture { width: 100%; border-radius: var(--tm-radius-card); overflow: hidden; }
 
 .mentor-doing { display: flex; align-items: center; gap: 8px; font-size: var(--tm-fs-caption); color: var(--tm-text-muted); }
 .mentor-doing span { display: flex; gap: 3px; }

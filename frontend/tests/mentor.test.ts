@@ -146,3 +146,39 @@ test("mentor.due calls GET /due with bearer auth and returns the due-question st
   assert.equal(asked[0]?.init.method, "GET")
   assert.deepEqual(asked[0]?.init.headers, { Authorization: "Bearer tok-123", "Content-Type": "application/json" })
 })
+
+test("apply_job cards stream with apply destination metadata and invalidate prep + applications on submit", async () => {
+  const payload = JSON.stringify({
+    reply: "Go ahead and apply directly on Sanofi.",
+    cards: [
+      {
+        kind: "apply_job",
+        title: "Apply at Sanofi",
+        job_id: "J8",
+        job_title: "Manager",
+        company: "Sanofi",
+        source_url: "https://sanofi.wd3.myworkdayjobs.com/jobs/J8",
+        listing_venue: "career_page",
+        listing_confidence: "active",
+        primary: true,
+      },
+      { kind: "open", title: "Tailor CV for Sanofi", href: "/cv?jobId=J8" },
+      { kind: "open", title: "Quiz: SQL L2", href: "/preparations/J8?step=2&skill=SQL" },
+    ],
+  })
+  const { io } = answering(200, `${payload}\n`)
+  const got = await mentor.ask("t", [{ role: "user", content: "No I directly want to apply" }], null, () => {}, io)
+  assert.equal(got.cards.length, 3)
+  assert.equal(got.cards[0]?.kind, "apply_job")
+  assert.equal(got.cards[0]?.primary, true)
+  const applyKeys = refreshKeysFor("apply_job").map((k) => k.join(":"))
+  assert.ok(applyKeys.includes("prep-ladder"))
+  assert.ok(applyKeys.includes("applications"))
+})
+
+test("job-scoped practise cards pass their explicit jobId even when opened from /market", async () => {
+  const { io, asked } = answering(200, JSON.stringify({ question: { id: "q1", text: "Tell me about Sanofi." }, next_due: null }))
+  const got = await mentor.today("t", "J8", true, io)
+  assert.equal(got.question?.id, "q1")
+  assert.equal(asked[0]?.url, `${URL}/today?job_id=J8&another=true`)
+})

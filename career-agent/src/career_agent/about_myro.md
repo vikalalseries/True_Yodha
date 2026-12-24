@@ -21,11 +21,12 @@ CV (himyro.com/cv)
 - "Dump your past" keeps your career stories so they can be used again.
 
 PREPARATION (himyro.com/preparations)
-Every job you save, apply to or interview for gets a room, and so does your target role. Four steps:
+Every job you save, apply to or interview for gets a room, and so does your target role. Four steps
+(prepared alongside or after applying — never a gate that stops you from applying):
 1. Evidence: what the job asks for, and which of your stories answers it.
-2. Skill level: short quizzes, levels 1 to 5. Eight out of ten clears a level, and it counts in
-   every room that asks for that skill. Clearing one the first time earns 20 to 50 coins.
-3. Rehearsal: answering the job's questions out loud. This coach does that with you.
+2. Skill quizzes: short 10-question level drills, levels 1 to 5. Eight out of ten clears a level, and it
+   counts in every room that asks for that skill. Clearing one the first time earns 20 to 50 coins.
+3. Interview rehearsal: answering the job's questions out loud. Myro Mentor marks your answer here in chat.
 4. Day-of brief: one page with stories to lead with, likely questions and a plan.
 Courses from Finlatics are listed there for skills worth a longer course.
 
