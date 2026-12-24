@@ -233,3 +233,43 @@ async def test_marks_without_a_fix_still_get_one():
     question = (await asha.today())["question"]["id"]
     got = await asha.answer(question, SAID, marks(2, 0, 2, 2, fix=""))
     assert got["fix"] == "Say what you did yourself, not what the team did."
+
+
+async def test_due_reports_false_until_the_day_a_practised_question_returns_and_clears_after_answering():
+    asha = Person(World())
+    coach = Coach(asha.journal, asha.model)
+
+    # Never practised: no phantom due reminder.
+    assert coach.due(asha.name, DAY) == {"due": False, "due_count": 0, "done_today": 0, "next_due": None}
+
+    # Practise one weak question on DAY -> due DAY + 1.
+    q1 = (await asha.today(DAY))["question"]["id"]
+    await asha.answer(q1, SAID, marks(1, 0, 1, 0))
+    tomorrow = DAY + timedelta(days=1)
+
+    # Same day: already done today, not due.
+    assert coach.due(asha.name, DAY) == {
+        "due": False,
+        "due_count": 0,
+        "done_today": 1,
+        "next_due": tomorrow.isoformat(),
+    }
+
+    # Next day (exact due day): reminder fires with zero LLM calls.
+    before_calls = len(asha.model.shown)
+    assert coach.due(asha.name, tomorrow) == {
+        "due": True,
+        "due_count": 1,
+        "done_today": 0,
+        "next_due": tomorrow.isoformat(),
+    }
+    assert len(asha.model.shown) == before_calls
+
+    # After answering on the due day: clears immediately.
+    await asha.answer(q1, SAID, marks(2, 2, 1, 1), day=tomorrow)
+    assert coach.due(asha.name, tomorrow) == {
+        "due": False,
+        "due_count": 0,
+        "done_today": 1,
+        "next_due": (tomorrow + timedelta(days=3)).isoformat(),
+    }

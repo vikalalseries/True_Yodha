@@ -43,3 +43,13 @@ def test_the_scoreboard_is_for_owners():
     with live(World(), AGENT_OWNERS="ravi") as http:
         assert http.get("/scoreboard", headers=me("asha")).status_code == 404
         assert http.get("/scoreboard", headers=me("ravi")).json()["people_returned"] == 0
+
+
+def test_due_is_free_requires_auth_and_uses_no_model():
+    model = Script()
+    with live(World(), model) as http:
+        assert http.get("/due", headers=me("stranger")).status_code == 401
+        resp = http.get("/due", headers=me("asha"))
+        assert resp.status_code == 200
+        assert resp.json() == {"due": False, "due_count": 0, "done_today": 0, "next_due": None}
+        assert model.shown == []

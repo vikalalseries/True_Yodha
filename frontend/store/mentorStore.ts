@@ -248,6 +248,7 @@ export const useMentorStore = create<MentorState>((set, get) => {
         set({ answering: null })
         const cards = review.cards.map((c) => (c.kind === "save_story" ? { ...c, answer: said } : c))
         say({ kind: "review", review: { ...review, cards }, question, answer: said })
+        void queryClient.invalidateQueries({ queryKey: dataKeys.mentorDue() })
         if (review.moved_room) void refresh("save_story")
       }, said)
     },

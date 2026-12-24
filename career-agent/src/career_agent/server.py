@@ -1,6 +1,7 @@
 """The agent over HTTP. Every route takes the person's own Myro login as a bearer token.
 
     GET  /today       the question worth answering now (free, no model)
+    GET  /due         whether a previously practised question is due today (free, local journal only)
     POST /practice    mark an answer
     POST /ask         a question to the agent, streamed: doing..., then reply + cards
     POST /tap         the person pressed a Card
@@ -171,6 +172,10 @@ def create_app(
         me: Me, another: bool = False, job_id: Annotated[str | None, Query(max_length=200)] = None
     ) -> dict[str, Any]:
         return await app.state.coach.today(me.myro, me.person, _day(), another=another, job_id=job_id)
+
+    @app.get("/due")
+    async def due(me: Me) -> dict[str, Any]:
+        return app.state.coach.due(me.person, _day())
 
     @app.post("/practice")
     async def practice(body: Practice, me: Spending) -> dict[str, Any]:

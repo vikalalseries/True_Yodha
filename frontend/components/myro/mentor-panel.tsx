@@ -10,7 +10,7 @@
 import * as React from "react"
 import { createPortal } from "react-dom"
 import Link from "next/link"
-import { useMutation } from "@tanstack/react-query"
+import { useMutation, useQuery } from "@tanstack/react-query"
 import { X } from "lucide-react"
 
 import { ChatSendButton } from "@/components/myro/chat-send-button"
@@ -18,13 +18,15 @@ import { SayPad } from "@/components/myro/say-pad"
 import { MyroLogo } from "@/components/myro-logo"
 import { MyroMark } from "@/components/myro-mark"
 import { Button } from "@/components/ui/button"
+import { dataKeys } from "@/lib/domain-data"
 import { formatDate } from "@/lib/format"
-import { mentor, mentorConfigured, type MentorCard, type MentorMark, type MentorReview, type MentorVerdict } from "@/lib/mentor"
+import { mentor, mentorConfigured, type MentorCard, type MentorDue, type MentorMark, type MentorReview, type MentorVerdict } from "@/lib/mentor"
 import { refresh, useMentorStore, type MentorEntry } from "@/store/mentorStore"
 import { openRefreshGate } from "@/store/refreshGateStore"
 import "./mentor-panel.css"
 
 const PANEL_ID = "myro-mentor"
+const DUE_STALE_MS = 10 * 60 * 1000
 const STARTERS = [
   "Which job am I closest to?",
   "Update my target roles & cities",
@@ -38,21 +40,38 @@ const MARKS: [MentorMark, string][] = [
 ]
 const VERDICT: Record<MentorVerdict, string> = { ready: "Ready", close: "Close", weak: "Not yet" }
 
+/** Zero-LLM due-question check, deduplicated across desktop button, mobile tab and panel. */
+export function useMentorDue(token: string | null): MentorDue | null {
+  const { data } = useQuery({
+    queryKey: dataKeys.mentorDue(),
+    queryFn: () => mentor.due(token!),
+    enabled: mentorConfigured && !!token,
+    staleTime: DUE_STALE_MS,
+    retry: false,
+  })
+  return data ?? null
+}
+
 /** The desktop top bar's door. The phone's is a tab in `mobile/shell`. */
 export function MentorButton({ token, firstName }: { token: string | null; firstName: string | null }) {
   const open = useMentorStore((s) => s.open)
   const toggle = useMentorStore((s) => s.toggle)
+  const due = useMentorDue(token)
   if (!mentorConfigured || !token) return null
+  const isDue = Boolean(due?.due)
   return (
     <Button
       variant="neutral"
       size="sm"
+      className="mentor-trigger"
       aria-expanded={open}
       aria-controls={PANEL_ID}
+      aria-label={isDue ? "Myro Mentor — interview question due today" : undefined}
       onClick={() => toggle(token, firstName)}
     >
       <MyroMark size={15} aria-hidden />
       Myro Mentor
+      {isDue ? <span className="mentor-due-dot" aria-hidden="true" /> : null}
     </Button>
   )
 }
@@ -66,6 +85,7 @@ export function MentorPanel({ token }: { token: string | null }) {
 
 function Panel({ token }: { token: string }) {
   const { entries, doing, answering, draft, setDraft, close, send, pickUp, nextQuestion } = useMentorStore()
+  const due = useMentorDue(token)
   const thread = React.useRef<HTMLDivElement>(null)
   const box = React.useRef<HTMLTextAreaElement>(null)
 
@@ -88,6 +108,7 @@ function Panel({ token }: { token: string }) {
   }, [close])
 
   const fresh = !entries.some((e) => (e.kind === "said" && e.who === "me") || e.kind === "review")
+  const isDue = Boolean(due?.due)
 
   return (
     <aside id={PANEL_ID} className="mentor" role="dialog" aria-label="Myro Mentor">
@@ -114,12 +135,19 @@ function Panel({ token }: { token: string }) {
 
       {fresh && !answering ? (
         <div className="mentor-starters">
+          {isDue ? (
+            <Button variant="outline" size="sm" disabled={doing !== null} onClick={() => void nextQuestion(token, false)}>
+              Practise due question
+            </Button>
+          ) : null}
           {STARTERS.map((q) => (
             <Button key={q} variant="neutral" size="sm" disabled={doing !== null} onClick={() => void send(token, q)}>{q}</Button>
           ))}
-          <Button variant="neutral" size="sm" disabled={doing !== null} onClick={() => void nextQuestion(token, false)}>
-            Practise a question
-          </Button>
+          {!isDue ? (
+            <Button variant="neutral" size="sm" disabled={doing !== null} onClick={() => void nextQuestion(token, false)}>
+              Practise a question
+            </Button>
+          ) : null}
         </div>
       ) : null}
 

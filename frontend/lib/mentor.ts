@@ -29,6 +29,13 @@ export interface MentorToday {
   last_time?: { fix: string } | null
 }
 
+export interface MentorDue {
+  due: boolean
+  due_count: number
+  done_today: number
+  next_due: string | null
+}
+
 /** A button under an answer. `practise`, `open`, and `run_search` act here; the rest change something in Myro. */
 export type MentorCard =
   | { kind: "practise"; title: string }
@@ -108,6 +115,8 @@ async function readReply(res: Response, onDoing: (doing: string) => void): Promi
 }
 
 export const mentor = {
+  due: async (token: string, io = LIVE): Promise<MentorDue> =>
+    (await send(token, "/due", undefined, io)).json(),
   today: async (token: string, jobId: string | null, another: boolean, io = LIVE): Promise<MentorToday> => {
     const params = new URLSearchParams()
     if (jobId) params.set("job_id", jobId)

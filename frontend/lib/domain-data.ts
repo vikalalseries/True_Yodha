@@ -34,6 +34,7 @@ export const dataKeys = {
   collection: () => ["collection"] as const,
   notificationsUnread: () => ["notifications", "unread"] as const,
   notifications: () => ["notifications", "list"] as const,
+  mentorDue: () => ["mentor", "due"] as const,
   userSkillDemand: () => ["user-skill-demand"] as const,
   cvStructured: () => ["cv-structured"] as const,
   cvVersions: (jobId: JobId) => ["cv-versions", jobId ?? "all"] as const,

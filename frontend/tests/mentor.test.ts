@@ -136,3 +136,13 @@ test("Mentor persists conversation across reloads in sessionStorage and opens in
     else (globalThis as { window?: unknown }).window = prevWindow
   }
 })
+
+test("mentor.due calls GET /due with bearer auth and returns the due-question status", async () => {
+  const payload = { due: true, due_count: 1, done_today: 0, next_due: "2026-12-24" }
+  const { io, asked } = answering(200, JSON.stringify(payload))
+  const got = await mentor.due("tok-123", io)
+  assert.deepEqual(got, payload)
+  assert.equal(asked[0]?.url, `${URL}/due`)
+  assert.equal(asked[0]?.init.method, "GET")
+  assert.deepEqual(asked[0]?.init.headers, { Authorization: "Bearer tok-123", "Content-Type": "application/json" })
+})

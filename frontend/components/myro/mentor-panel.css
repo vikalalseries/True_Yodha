@@ -1,5 +1,11 @@
 /* Myro Mentor. Layout from the approved UI preview (specs/ARCHITECTURE_ONE_MAIN_BUTTON.md);
    colours, corners and type are ours. */
+.mentor-trigger { position: relative; }
+.mentor-due-dot {
+  position: absolute; top: -2px; right: -2px; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--tm-accent); border: 1.5px solid var(--tm-bg-page, var(--tm-surface));
+  pointer-events: none;
+}
 .mentor {
   position: fixed; right: 20px; bottom: 20px; z-index: 40;
   display: flex; flex-direction: column; overflow: hidden;

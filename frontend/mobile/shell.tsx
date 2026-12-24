@@ -17,6 +17,7 @@ import { MyroLogo } from "@/components/myro-logo"
 import { NotificationBell } from "@/components/nav/notification-bell"
 import { BackgroundWorkStrip } from "@/components/shell/background-work-strip"
 import { MyroMark } from "@/components/myro-mark"
+import { useMentorDue } from "@/components/myro/mentor-panel"
 import { firstNameOf } from "@/lib/account-initials"
 import { mentorConfigured } from "@/lib/mentor"
 import { useMentorStore } from "@/store/mentorStore"
@@ -232,13 +233,16 @@ function MentorTab() {
   const { profile } = useShellModel()
   const open = useMentorStore((s) => s.open)
   const toggle = useMentorStore((s) => s.toggle)
+  const due = useMentorDue(token)
   if (!mentorConfigured || !token) return null
+  const isDue = Boolean(due?.due)
   return (
     <button
       type="button"
       className="mm-press"
       aria-expanded={open}
       aria-controls="myro-mentor"
+      aria-label={isDue ? "Mentor — interview question due today" : undefined}
       onClick={() => toggle(token, firstNameOf(profile?.full_name))}
       style={{
         flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
@@ -246,7 +250,18 @@ function MentorTab() {
         color: open ? "var(--mm-accent)" : "var(--mm-dim)",
       }}
     >
-      <MyroMark size={22} aria-hidden />
+      <span style={{ position: "relative", display: "inline-flex" }}>
+        <MyroMark size={22} aria-hidden />
+        {isDue ? (
+          <span
+            aria-hidden="true"
+            style={{
+              position: "absolute", top: -2, right: -4, width: 7, height: 7, borderRadius: "50%",
+              background: "var(--mm-accent)", border: "1.5px solid var(--mm-bg)",
+            }}
+          />
+        ) : null}
+      </span>
       <span style={{ fontSize: "var(--tm-fs-caption)", fontWeight: 600, letterSpacing: "0.01em" }}>Mentor</span>
     </button>
   )

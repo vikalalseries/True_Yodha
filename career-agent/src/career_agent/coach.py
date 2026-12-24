@@ -97,6 +97,21 @@ class Coach:
             "last_time": {"verdict": last.verdict, "fix": last.fix, "day": last.day.isoformat()} if last else None,
         }
 
+    def due(self, person: str, day: date) -> dict[str, Any]:
+        """Zero-LLM, zero-Myro check: is a previously practised question due today?"""
+        past = self._journal.attempts(person)
+        done_today = sum(a.day == day for a in past)
+        latest = _latest(past)
+        due_now = [a for a in latest.values() if a.due <= day]
+        next_due = min((a.due for a in latest.values()), default=None)
+        is_due = done_today == 0 and bool(due_now)
+        return {
+            "due": is_due,
+            "due_count": len(due_now) if is_due else 0,
+            "done_today": done_today,
+            "next_due": next_due.isoformat() if next_due else None,
+        }
+
     async def review(self, myro: Myro, person: str, question_id: str, answer: str, day: date) -> dict[str, Any]:
         held = self._journal.held(person, question_id)
         if held is None:
