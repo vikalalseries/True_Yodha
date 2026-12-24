@@ -152,3 +152,90 @@ def test_get_all_band_scores_weights_peers_on_the_fly() -> None:
 
     assert out == [("mid", 45.0), ("mid", 57.0)]
 
+
+def test_get_score_change_30d_picks_newest_row_at_least_30d_old_and_ignores_pre_formula() -> None:
+    from datetime import datetime, timezone
+    from tests.supabase_fake import InMemorySupabase
+
+    now = datetime(2026, 12, 24, 12, 0, 0, tzinfo=timezone.utc)
+    db = InMemorySupabase(
+        {
+            "mirror_score_history": [
+                # Pre-2026-09-20 formula change: must be ignored
+                {"user_id": "u1", "total_score": 40.0, "recorded_at": "2026-09-19T23:59:59+00:00"},
+                # Valid older row >= 30d old
+                {"user_id": "u1", "total_score": 61.0, "recorded_at": "2026-10-05T00:00:00+00:00"},
+                # Newest row >= 30d old (cutoff is 2026-11-24T12:00:00+00:00): must win
+                {"user_id": "u1", "total_score": 68.0, "recorded_at": "2026-11-20T00:00:00+00:00"},
+                # Newer than 30 days: must be ignored
+                {"user_id": "u1", "total_score": 71.0, "recorded_at": "2026-12-10T00:00:00+00:00"},
+                # Other user: must be ignored
+                {"user_id": "u2", "total_score": 10.0, "recorded_at": "2026-11-22T00:00:00+00:00"},
+            ]
+        }
+    )
+
+    diff = ScoresRepository(db).get_score_change_30d("u1", 72.4, now=now)
+
+    assert diff == 4.4
+
+
+def test_get_score_change_30d_ignores_rows_before_2026_09_20() -> None:
+    from datetime import datetime, timezone
+    from tests.supabase_fake import InMemorySupabase
+
+    now = datetime(2026, 12, 24, 12, 0, 0, tzinfo=timezone.utc)
+    db = InMemorySupabase(
+        {
+            "mirror_score_history": [
+                {"user_id": "u1", "total_score": 50.0, "recorded_at": "2026-09-19T23:59:59+00:00"},
+            ]
+        }
+    )
+
+    assert ScoresRepository(db).get_score_change_30d("u1", 72.4, now=now) is None
+
+
+def test_get_score_change_30d_negative_change() -> None:
+    from datetime import datetime, timezone
+    from tests.supabase_fake import InMemorySupabase
+
+    now = datetime(2026, 12, 24, 12, 0, 0, tzinfo=timezone.utc)
+    db = InMemorySupabase(
+        {
+            "mirror_score_history": [
+                {"user_id": "u1", "total_score": 75.0, "recorded_at": "2026-11-20T00:00:00+00:00"},
+            ]
+        }
+    )
+
+    diff = ScoresRepository(db).get_score_change_30d("u1", 71.0, now=now)
+
+    assert diff == -4.0
+
+
+def test_get_score_change_30d_returns_none_when_no_row() -> None:
+    from datetime import datetime, timezone
+    from tests.supabase_fake import InMemorySupabase
+
+    now = datetime(2026, 12, 24, 12, 0, 0, tzinfo=timezone.utc)
+    db = InMemorySupabase({"mirror_score_history": []})
+
+    assert ScoresRepository(db).get_score_change_30d("u1", 72.4, now=now) is None
+
+
+def test_get_score_change_30d_returns_none_when_diff_rounds_to_zero() -> None:
+    from datetime import datetime, timezone
+    from tests.supabase_fake import InMemorySupabase
+
+    now = datetime(2026, 12, 24, 12, 0, 0, tzinfo=timezone.utc)
+    db = InMemorySupabase(
+        {
+            "mirror_score_history": [
+                {"user_id": "u1", "total_score": 72.44, "recorded_at": "2026-11-20T00:00:00+00:00"},
+            ]
+        }
+    )
+
+    assert ScoresRepository(db).get_score_change_30d("u1", 72.42, now=now) is None
+

@@ -351,6 +351,7 @@ export function IntelPane() {
       {authed ? (
         <IntelAuthedHeader
           score={personalScore}
+          change30d={score?.change_30d}
           hasCv={hasCv}
         />
       ) : (

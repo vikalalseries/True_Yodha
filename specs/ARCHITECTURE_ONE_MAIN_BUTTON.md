@@ -269,7 +269,7 @@ zero.
   (`bell.MATCH_KINDS`), opens `/companies/{slug}`, and resolves on search or
   unfollow.
 
-**W5 · Score change.** "+4 this month". Build it last.
+**W5 · Score change.** "+4 this month". *(Shipped 2026-12-24 via `change_30d` on `GET /scores/me` + `mirror_score_history` 30d window + `ScoreRing` delta.)*
 
 - No migration. Add `change_30d: float | null` to `GET /scores/me`: the score
   now, minus the newest `mirror_score_history` row that is at least 30 days old.

@@ -14,9 +14,11 @@ class _FakeScoresRepository:
         self,
         score_row: dict[str, Any] | None = None,
         recompute_inputs: ScoreRecomputeInputs | None = None,
+        change_30d: float | None = None,
     ) -> None:
         self.score_row = score_row
         self.recompute_inputs = recompute_inputs or ScoreRecomputeInputs({}, [])
+        self.change_30d = change_30d
 
     def get_mirror_score(self, _user_id: str) -> dict[str, Any] | None:
         return self.score_row
@@ -26,6 +28,9 @@ class _FakeScoresRepository:
 
     def get_target_seniority(self, _user_id: str) -> str:
         return ""
+
+    def get_score_change_30d(self, _user_id: str, _current_score: float) -> float | None:
+        return self.change_30d
 
 
 def _score_row(total_score: float = 72.5) -> dict[str, Any]:
@@ -149,3 +154,18 @@ def test_recompute_score_returns_404_without_skills() -> None:
         app.dependency_overrides.clear()
 
     assert response.status_code == 404
+
+
+def test_get_my_score_surfaces_change_30d() -> None:
+    repo = _FakeScoresRepository(score_row=_score_row(80.0), change_30d=4.5)
+    app.dependency_overrides[get_current_user] = lambda: CurrentUser(id="u1", email=None, token="t1")
+    app.dependency_overrides[scores.get_token_scores_repository] = lambda: repo
+
+    try:
+        with TestClient(app) as client:
+            response = client.get("/scores/me")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert response.json()["change_30d"] == 4.5

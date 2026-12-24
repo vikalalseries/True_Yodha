@@ -3107,6 +3107,8 @@ export interface ScoreResponse {
   top_percent?: number | null
   /** 1 = equal-domain mean (gone). 2 = skill-count-weighted. */
   version?: number
+  /** Change in score over 30 days (W5). Null when no history or delta rounds to 0. */
+  change_30d?: number | null
 }
 
 interface ComputeScoreApiResponse {

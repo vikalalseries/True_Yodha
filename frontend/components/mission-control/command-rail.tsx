@@ -15,6 +15,7 @@ interface CommandRailProps {
   dateLine: string
   activeTargets: number
   score: number
+  change30d?: number | null
   domainScores: Record<string, number>
   gapSkills: GapSkill[]
   moves: NextBestStep[]
@@ -34,7 +35,7 @@ export function RailGreeting({ greeting, name }: { greeting: string; name: strin
  * Mirrors SkillIntelHeader so the two score surfaces stay one product.
  */
 export function CommandRail({
-  greeting, name, dateLine, activeTargets, score, domainScores, gapSkills, moves,
+  greeting, name, dateLine, activeTargets, score, change30d, domainScores, gapSkills, moves,
 }: CommandRailProps) {
   const [open, setOpen] = useState(false)
   const canExplain = score > 0 && Object.keys(domainScores).length > 0
@@ -54,6 +55,7 @@ export function CommandRail({
 
       <ScoreRing
         score={score}
+        change30d={change30d}
         onExpand={canExplain ? () => setOpen((o) => !o) : undefined}
         expanded={open}
         controls="rail-score-breakdown"

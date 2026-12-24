@@ -6,6 +6,8 @@ import { tierForScore } from "@/lib/score-tiers"
 
 interface ScoreRingProps {
   score: number
+  /** Change in score over 30 days (W5). Null or 0 draws nothing. */
+  change30d?: number | null
   /**
    * When provided, the ring becomes a disclosure toggle for the personal score
    * breakdown (authed surfaces) instead of linking to the generic /docs method.
@@ -16,7 +18,7 @@ interface ScoreRingProps {
   controls?: string
 }
 
-export function ScoreRing({ score, onExpand, expanded, controls }: ScoreRingProps) {
+export function ScoreRing({ score, change30d, onExpand, expanded, controls }: ScoreRingProps) {
   const R = 26
   const CIRC = 2 * Math.PI * R
   const [offset, setOffset] = useState(CIRC)
@@ -49,7 +51,20 @@ export function ScoreRing({ score, onExpand, expanded, controls }: ScoreRingProp
         </text>
       </svg>
       <div>
-        <div className="tm-meta" style={{ marginBottom: 3 }}>Myro Score</div>
+        <div className="tm-meta" style={{ marginBottom: 3 }}>
+          Myro Score
+          {change30d != null && change30d !== 0 && (
+            <span
+              style={{
+                marginLeft: 8,
+                fontWeight: 600,
+                color: change30d > 0 ? "var(--tm-success)" : "var(--tm-danger)",
+              }}
+            >
+              {change30d > 0 ? `+${change30d}` : change30d} in 30 days
+            </span>
+          )}
+        </div>
         <div style={{ fontSize: "var(--tm-fs-body)", fontWeight: 600, color: "var(--tm-text)" }}>{tier.label}</div>
         {tier.next !== null && (
           <div style={{ fontSize: "var(--tm-fs-caption)", color: "var(--tm-text-faint)", marginTop: 3 }}>

@@ -124,7 +124,7 @@ function ScoreHead({ token }: { token: string }) {
   const move = topMove(score.gap_skills)
   return (
     <div className="prp-score">
-      <ScoreRing score={Math.round(score.total_score)} />
+      <ScoreRing score={Math.round(score.total_score)} change30d={score.change_30d} />
       <div className="prp-score-copy">
         <BandPercentileLine className="prp-score-band" band={score.band} topPercent={score.top_percent} />
         {move ? (

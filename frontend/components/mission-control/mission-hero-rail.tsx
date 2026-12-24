@@ -177,6 +177,7 @@ export function MissionHeroRail({ token, onSettled }: { token: string | null; on
           dateLine={dateLine}
           activeTargets={activeTargets}
           score={score}
+          change30d={scoreData?.change_30d}
           domainScores={scoreData?.domain_scores ?? {}}
           gapSkills={scoreData?.gap_skills ?? []}
           moves={nextBestSteps}

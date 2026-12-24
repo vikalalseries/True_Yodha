@@ -16,7 +16,7 @@ from app.services.scoring.percentile import top_percent
 router = APIRouter(prefix="/scores", tags=["scores"])
 
 
-def _to_score_response(row: dict, band: str) -> MirrorScoreResponse:
+def _to_score_response(row: dict, band: str, change_30d: float | None = None) -> MirrorScoreResponse:
     """Build the API response. rank_tier stays internal; band percentile ships."""
     rank = row.get("percentile")
     return MirrorScoreResponse(
@@ -29,6 +29,7 @@ def _to_score_response(row: dict, band: str) -> MirrorScoreResponse:
         band_percentile=rank,
         top_percent=top_percent(rank) if rank is not None else None,
         version=int(row.get("version") or 1),
+        change_30d=change_30d,
     )
 
 
@@ -44,7 +45,8 @@ def get_my_score(
             detail="No score found. Upload your CV first.",
         )
     band = target_seniority_for_profile({"target_seniority": scores_repo.get_target_seniority(principal.id)})
-    return _to_score_response(row, band or "unknown")
+    change_30d = scores_repo.get_score_change_30d(principal.id, float(row["total_score"]))
+    return _to_score_response(row, band or "unknown", change_30d=change_30d)
 
 
 @router.post("/compute", response_model=ComputeScoreResponse)

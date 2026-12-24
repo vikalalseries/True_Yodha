@@ -5,8 +5,8 @@ import { ScoreRing } from "@/components/skills/score-ring"
  * readout (grill Q4=B / Q5=A). Score ring + tier anchor the page so every fit %
  * below reads "relative to me"; no CV → the one honest CTA. */
 export function IntelAuthedHeader({
-  score, hasCv,
-}: { score: number | null; hasCv: boolean }) {
+  score, change30d, hasCv,
+}: { score: number | null; change30d?: number | null; hasCv: boolean }) {
   return (
     <section className="tm-intel-mc tm-intel-mc-authed">
       <div className="tm-intel-mc-headline">
@@ -18,7 +18,7 @@ export function IntelAuthedHeader({
         {hasCv && score != null ? (
           <>
             <div className="tm-intel-authed-readout">
-              <ScoreRing score={score} />
+              <ScoreRing score={score} change30d={change30d} />
             </div>
             <p className="tm-intel-lede">
               Live roles scored against your CV. Pick a company to see your fit.

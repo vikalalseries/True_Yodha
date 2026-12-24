@@ -34,6 +34,7 @@ class MirrorScoreResponse(BaseModel):
     band_percentile: float | None = None
     top_percent: int | None = None      # 100 − rank, floored at 1
     version: int = 1                    # 1 = equal-domain mean (gone); 2 = skill-weighted
+    change_30d: float | None = None     # score now minus newest history row >= 30d old (W5)
 
     @field_validator("total_score")
     @classmethod

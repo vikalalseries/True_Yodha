@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, TypeVar
 
 from fastapi import Depends
@@ -517,6 +518,38 @@ class ScoresRepository:
     def require_mirror_score(self, user_id: str) -> dict[str, Any]:
         result = self._db.table("mirror_scores").select("*").eq("user_id", user_id).single().execute()
         return result.data
+
+    def get_score_change_30d(
+        self, user_id: str, current_score: float, now: datetime | None = None
+    ) -> float | None:
+        """Score now minus newest mirror_score_history row >= 30 days old (W5).
+
+        Ignore rows before 2026-09-20 (formula changed).
+        Null when no such row exists or when delta rounds to 0.
+        """
+        if now is None:
+            now = datetime.now(timezone.utc)
+        cutoff_30d = (now - timedelta(days=30)).isoformat()
+        min_cutoff = datetime(2026, 9, 20, 0, 0, 0, tzinfo=timezone.utc).isoformat()
+
+        res = (
+            self._db.table("mirror_score_history")
+            .select("total_score, recorded_at")
+            .eq("user_id", user_id)
+            .lte("recorded_at", cutoff_30d)
+            .gte("recorded_at", min_cutoff)
+            .order("recorded_at", desc=True)
+            .limit(1)
+            .execute()
+        )
+        if not res or not res.data:
+            return None
+
+        old_score = float(res.data[0]["total_score"])
+        diff = round(current_score - old_score, 1)
+        if diff == 0.0:
+            return None
+        return diff
 
 
 def get_token_scores_repository(db: Client = Depends(get_user_db)) -> ScoresRepository:
