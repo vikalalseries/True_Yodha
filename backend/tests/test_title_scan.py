@@ -20,7 +20,7 @@ from tests.supabase_fake import InMemorySupabase
 def test_scan_titles_passes_all_filter_and_scope_params_to_rpc() -> None:
     db = InMemorySupabase(
         rpcs={
-            "title_scan": [
+            "title_scan_rows": [
                 {
                     "job_id": "j-single",
                     "company_name": "Alpha",
@@ -58,7 +58,7 @@ def test_scan_titles_passes_all_filter_and_scope_params_to_rpc() -> None:
     assert [h.job_id for h in hits] == ["j-multi", "j-single"]
     assert [h.title_rank for h in hits] == [1, 2]
     rpc_name, params = db.rpc_calls[0]
-    assert rpc_name == "title_scan"
+    assert rpc_name == "title_scan_rows"
     assert params["p_positive"] == ["Partner Manager", "Manager"]
     assert params["p_negative"] == ["Intern"]
     assert params["p_boost"] == ["Senior"]
@@ -78,13 +78,13 @@ def test_the_jobs_a_person_was_judged_on_are_the_copies_the_scan_keeps() -> None
             {"id": 2, "user_id": "me", "job_id": "judged-a"},
             {"id": 3, "user_id": "someone-else", "job_id": "theirs"},
         ]},
-        rpcs={"title_scan": []},
+        rpcs={"title_scan_rows": []},
     )
     profile = {"target_role_titles": ["Partner Manager"], "target_location_countries": ["India"]}
 
     asyncio.run(pile.build(db, "me", profile, tf=TitleFilter(positive=("Partner Manager",))))
 
-    scans = [params for name, params in db.rpc_calls if name == "title_scan"]
+    scans = [params for name, params in db.rpc_calls if name == "title_scan_rows"]
     assert scans and all(params["p_prefer"] == ["judged-a", "judged-b"] for params in scans)
 
 

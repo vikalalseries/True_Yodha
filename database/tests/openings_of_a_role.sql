@@ -19,7 +19,12 @@ insert into expected values
   ('a card counts the open ones in every city', (select public.openings(j) from public.jobs j where job_id = 'pune') = 4),
   ('a role with one opening says one', (select public.openings(j) from public.jobs j where job_id = 'lead') = 1),
   ('the scan names the role', (
-     select count(distinct role_key) = 1 from public.title_scan(array['teller']) where company_name = 'Acme'));
+     select count(distinct role_key) = 1 from public.title_scan(array['teller']) where company_name = 'Acme')),
+  ('the whole scan is one value, with every field', (
+     select json_array_length(rows) = (select count(*) from public.title_scan(array['teller']))
+            and (rows -> 0) ->> 'role_key' = 'branch teller' and (rows -> 0) ->> 'title_score' is not null
+       from public.title_scan_rows(array['teller']) rows)),
+  ('a scan that finds nothing is an empty list', public.title_scan_rows(array['astronaut'])::text = '[]');
 
 insert into expected
   select 'each open city once, with its count',

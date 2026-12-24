@@ -60,7 +60,7 @@ def test_pile_build_persists_followed_first_then_fused_rest() -> None:
             "user_piles": [],
         },
         rpcs={
-            "title_scan": [
+            "title_scan_rows": [
                 {
                     "job_id": "j-follow",
                     "company_name": "Acme",
@@ -293,7 +293,7 @@ def test_pile_build_filters_out_of_city_jobs_and_keys_on_locations() -> None:
             "user_piles": [],
         },
         rpcs={
-            "title_scan": [
+            "title_scan_rows": [
                 {
                     "job_id": "j-mum",
                     "company_name": "P&G",
