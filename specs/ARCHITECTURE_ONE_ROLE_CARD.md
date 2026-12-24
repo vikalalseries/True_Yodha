@@ -80,7 +80,7 @@ scraper ── role_detail ("java full stack development · 5") ──▶ jobs
 | **R0** ✅ 12-24 | Scraper: publish only the Accenture jobs Myro already has, for now. Unblocks the weekly full scrape. | A full Accenture run adds 0 jobs and fills about 6,650 missing descriptions |
 | **R1** ✅ 12-24 | `role_detail`, `job_role()`, `role_key` in the index; `title_scan`, search and `dedupe_roles` read it, still per city. The scan keeps the copy a person was already judged on. | "AI / ML Engineer" and "BI Engineer" are two cards. Bengaluru's Java and SAP engineers are two cards. No list shows one role twice in one city |
 | **R2** | One card per role in any city, with "N openings", the city choice on the job page, and a pass that covers the role. One step, or a person open to two cities would lose sight of one. | At 375px. A passed role does not come back from another city |
-| **R3** | The laptop's tagging model reads one opening per role; the rest take its summary and domain (CONTEXT.md → Role Answer). Judging is R1's `p_prefer`, and across cities R2. Vectors are not shared: their input includes the place, and the laptop makes two a second. | 9,110 waiting jobs cost about 2,900 readings. Accenture's extra jobs cost about 3,776, not 15,674 |
+| **R3** ✅ 12-24 | The laptop's tagging model reads one opening per role; the rest take its summary and domain (CONTEXT.md → Role Answer). Judging is R1's `p_prefer`, and across cities R2. Vectors are not shared: their input includes the place, and the laptop makes two a second. | 9,110 waiting jobs cost about 2,900 readings. Accenture's extra jobs cost about 3,776, not 15,674 |
 | **R4** | Remove R0's hold: all 24,688 Accenture jobs. | Lists stay one card per role. Title-scan time no worse than before |
 | **R5** | Company page lists roles with their openings. | Axis reads as 700 roles, 9,356 openings |
 | **R6** | Delete what this replaces, in the scraper: `job_postings.py`, the folding in `role_card.py`, `ROLE_CARD_COMPANIES`, `create_job_postings.sql`, `_workday_slices.py`, `also_listed`. Here: `jobs.open_postings`. | Both suites pass; a search finds none of the names |
@@ -94,6 +94,11 @@ before). Bengaluru's live "Custom Software Engineer" jobs are 394 roles, where t
 were one card. All of Myro: 35,900 cards became 40,146. Rebuilt with the new label,
 three real lists of 404 to 813 jobs hold 30 to 38 from Accenture, none in the
 first 100.
+
+**R3 found a bug that mattered more than R3.** A job whose text changed lost its
+skills, role family and chips, and nothing read them again: 13,224 live jobs on
+2026-12-24, 9,045 of them given their real text by that day's runs. The trigger now
+requeues the job, and the stranded ones went back once.
 
 ## 5 · Risks
 
