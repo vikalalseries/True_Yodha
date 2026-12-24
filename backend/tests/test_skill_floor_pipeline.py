@@ -50,6 +50,7 @@ def test_enqueue_uses_the_long_running_bulk_lane(monkeypatch) -> None:
         "correlation_id": "scrape:feed-123",
         "job_timeout_seconds": skill_floor_pipeline.JOB_TIMEOUT_SECONDS,
         "retry_intervals": skill_floor_pipeline.RETRY_INTERVALS,
+        "delay_seconds": None,
     }]
 
 
@@ -66,7 +67,15 @@ def test_a_worker_boot_restarts_the_drain_under_its_deployment(monkeypatch) -> N
         "correlation_id": "boot:dep-1:rep-a",
         "job_timeout_seconds": skill_floor_pipeline.JOB_TIMEOUT_SECONDS,
         "retry_intervals": skill_floor_pipeline.RETRY_INTERVALS,
+        "delay_seconds": skill_floor_pipeline.BOOT_DRAIN_DELAY_SECONDS,
     }]
+
+
+def test_a_boot_drain_waits_out_the_worker_it_replaces() -> None:
+    """2026-12-24: the old worker took the new one's drain at 12:31:07, had its
+    SIGTERM at 12:31:09 and was killed at 12:32:11. RQ retries no killed job, and
+    12,424 jobs waited with nothing running."""
+    assert skill_floor_pipeline.BOOT_DRAIN_DELAY_SECONDS > 2 * 62
 
 
 def test_every_drain_owns_its_lease(monkeypatch) -> None:

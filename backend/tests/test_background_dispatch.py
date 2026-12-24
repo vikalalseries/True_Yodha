@@ -40,7 +40,7 @@ def test_enqueue_durable_routes_to_rq(monkeypatch):
     monkeypatch.setattr(dispatch.settings, "redis_url", "redis://fake:6379/0")
     captured: dict = {}
 
-    def _fake_rq(lane, job_type, payload, correlation_id, job_timeout_seconds, retry_intervals):
+    def _fake_rq(lane, job_type, payload, correlation_id, job_timeout_seconds, retry_intervals, delay_seconds):
         captured.update(
             lane=lane,
             job_type=job_type,
@@ -76,7 +76,7 @@ def test_enqueue_durable_stays_queued_when_no_worker_is_active(monkeypatch):
     monkeypatch.setattr(
         dispatch,
         "_enqueue_rq",
-        lambda lane, job_type, payload, correlation_id, job_timeout_seconds, retry_intervals: captured.update(
+        lambda lane, job_type, payload, correlation_id, job_timeout_seconds, retry_intervals, delay_seconds: captured.update(
             lane=lane,
             job_type=job_type,
             payload=payload,
@@ -315,6 +315,31 @@ def test_a_job_can_carry_its_own_retry_ladder(monkeypatch):
         dispatch._RETRY_MAX,
         dispatch._RETRY_INTERVALS,
     )
+
+
+def test_a_delayed_job_stays_off_the_lane_until_then(monkeypatch):
+    import redis
+    import rq
+
+    queued: list[tuple] = []
+
+    class _Queue:
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def enqueue(self, _fn, *_args, **_kwargs):
+            queued.append(("now", None))
+
+        def enqueue_in(self, delay, _fn, *_args, **kwargs):
+            queued.append((kwargs["job_id"], delay.total_seconds()))
+
+    monkeypatch.setattr(rq, "Queue", _Queue)
+    monkeypatch.setattr(redis.Redis, "from_url", classmethod(lambda _cls, _url: object()))
+
+    dispatch._enqueue_rq("bulk", "t_later", {}, "cid", None, None, 180)
+    dispatch._enqueue_rq("bulk", "t_later", {}, "cid", None, None)
+
+    assert queued == [("t_later:cid", 180.0), ("now", None)]
 
 
 class _WaitingJob:
