@@ -128,9 +128,12 @@ removal says "we can no longer confirm" and not "closed".
 
 ## 6 · Still open
 
-- **Accenture.** Workday lists 2,000 of its India jobs and the check round gets
-  about 20 answers an hour, so most of its older jobs hide at 30 days before
-  anyone asks about them. They come back when a list or a check sees them.
+- **Accenture has two lists and neither is whole.** Workday, where people apply,
+  shows 2,000 of 33,280 at a time and refused us after 1,465 pages. The careers
+  site gives 24,688 with full text in 70 requests, but lacked 1 in 8 of the jobs
+  Workday had listed an hour before. So a run reads the careers site and closes
+  nothing. On 2026-12-24 that took its unconfirmed live jobs from 9,197 to 2,240.
+  The check round asks about the rest, and what nobody confirms hides at 30 days.
 
 No backfill. Hidden and stuck rows are put right by the next list or check that
 sees them.
