@@ -94,4 +94,6 @@ All B2B outreach agents (including the **9:00 AM IST Daily Revenue & Outreach Op
 3. One plain `himyro.com` mention near the end as source — never a signup pitch. Speak as `"we"`.
 
 ### LinkedIn Page Invites
-- Spend all 50 monthly invite credits before the 30th during the monthly hiring-list week: students first, then most recent graduating year backwards. Executed from Shivam's Chrome.
+- Spend all 50 monthly invite credits before they refill (the invite screen shows the date) in the monthly hiring-list week. Executed from Shivam's Chrome.
+- **Engineering students and grads only for now, and nobody from IIM Lucknow** (Shivam, 2026-12-24). Leave out his Capgemini colleagues too. Students first, then the most recent graduates.
+- The unfiltered list stops near 1,000 people and puts seniors first. Filter by School (an engineering college) and Location (India), press "Show more results" until it ends, and check the picks against the IIM Lucknow school filter, because a headline often leaves it out. Names stay offline in `outreach/page-invites/`.
