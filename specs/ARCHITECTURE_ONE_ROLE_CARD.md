@@ -1,0 +1,106 @@
+# One role, one card
+
+**Build spec #82. Proposed 2026-12-24, waiting for Shivam.** Two repos: this one
+and `myro-job-scraper`. Extends CONTEXT.md → the pile's `build`, which already
+"collapses duplicate postings (one company + title + place)".
+
+## 1 · What is true, measured 2026-12-24
+
+| Fact | Number |
+|---|---|
+| Live jobs | 70,018 |
+| Cards after today's merge (company + title + place) | 35,900 |
+| Jobs in the 16 job lists built this week → different roles in them | 10,869 → 7,408 |
+| Different titles hidden behind another title's card | 3,849 |
+| "Custom Software Engineer", Bengaluru, on Accenture's own list: jobs → cards by today's merge → different skill and experience | 2,775 → 1 → 772 |
+| Judgements people got at Kotak, Axis, Wipro, Accenture → different roles judged | 4,144 → 1,743 |
+
+1. **Repeats inside one city are already merged.** Kotak's cards in Thane are
+   mostly different jobs. No merge makes Kotak a small employer there.
+2. **Repeats across cities are not.** Axis has 700 roles and 5,057 role-and-city
+   pairs. A person open to several cities reads one role many times.
+3. **The merge is wrong in the other direction too.** `title_words` drops short
+   words: "AI / ML Engineer" and "BI Engineer" are one card, and so are
+   "Developer L1" and "Developer L4". Accenture puts the skill in the text, not
+   the title, so a Java job hides behind an SAP one.
+4. **AI reads the same role again and again.** 58% of the judgements above were
+   repeats, and the laptop's tagging shares nothing between identical texts.
+
+**The scraper's role cards are not the fix.** They fold identical texts into one
+`jobs` row with a new id. Measured: Accenture rewords each text, so 24,688 jobs
+still make 13,425 cards. EY would go from 1,531 cards to 3,939. And new ids would
+close every saved job behind them. Their table, `job_postings`, was dropped by our
+own cleanup on 2026-12-13 as an unused empty table.
+
+## 2 · The design
+
+**Every opening stays a job, with its own id, link and history. Myro groups them
+when it shows them, by one label.**
+
+> **Role** = company + title without its own city + the must-have skill and years,
+> where the job states them.
+
+```
+scraper ── role_detail ("java full stack development · 5") ──▶ jobs
+                                                               │ hourly
+                                               job_search_index.role_key
+                                                               │
+      ┌───────────────┬───────────────┬────────────────┬───────┴────────┐
+   title_scan   candidates_for_user  search     recommendations   company page
+```
+
+- `public.job_role(title, city, detail)` is the only definition. The index stores
+  its answer as `role_key`. Each reader above drops its own rule and reads it.
+- `jobs.role_detail` is one new nullable column. The scraper stamps it from the
+  job's own "Must have skills … Minimum N years" line. Reading it in the hourly
+  refresh took 13.5 s for 2,389 texts, so it is stamped once at write.
+- **Which opening stands for the role:** one in the person's cities, then one
+  already judged for them, then one with a description, then the last confirmed.
+- **The pile** picks per role and city in SQL, applies the person's cities, then
+  keeps one per role.
+
+## 3 · What a person sees
+
+- One card per role. When there is more than one: **"456 openings"**.
+- On the job page, the cities as choices, theirs first. Choosing one opens that
+  opening, with its own apply link.
+- Passing on a card passes on the role. Today the next city's copy comes back.
+- Saving, tailoring and applying stay on the exact opening they chose.
+- "Openings" is always the word. Never "hiring 456 people".
+
+## 4 · Steps
+
+| | What | Proof |
+|---|---|---|
+| **R0** | Scraper: publish only the Accenture jobs Myro already has, for now. Unblocks the weekly full scrape. | A full Accenture run adds 0 jobs and fills about 6,650 missing descriptions |
+| **R1** | `role_detail`, `job_role()`, `role_key` in the index; `title_scan`, `candidates_for_user`, search and `dedupe_roles` read it. | "AI / ML Engineer" and "BI Engineer" are two cards. Bengaluru's Java and SAP engineers are two cards. No list shows one role twice |
+| **R2** | "N openings" on the card, city choice on the job page, a pass covers the role. | At 375px. A passed role does not come back from another city |
+| **R3** | AI reads one opening per role: tagging, vectors and judging reuse the sibling's answer when the text is the same, and otherwise wait until that opening is the one shown. | Repeat judgements under 5%. Accenture's extra jobs cost about 3,776 readings, not 15,674 |
+| **R4** | Remove R0's hold: all 24,688 Accenture jobs. | Lists stay one card per role. Title-scan time no worse than before |
+| **R5** | Company page lists roles with their openings. | Axis reads as 700 roles, 9,356 openings |
+| **R6** | Delete what this replaces, in the scraper: `job_postings.py`, the folding in `role_card.py`, `ROLE_CARD_COMPANIES`, `create_job_postings.sql`, `_workday_slices.py`, `also_listed`. Here: `jobs.open_postings`. | Both suites pass; a search finds none of the names |
+
+R0 is a scraper change alone. R1 ships before R2, because the count on a card is
+only as true as the label. Each step is one PR.
+
+## 5 · Risks
+
+- **`job_search_index` is a materialized view**, so a new column means building
+  its replacement beside it and swapping in one transaction. Refresh takes 10 s
+  now; the swap is off if it takes more than 15 s.
+- **Reads on Micro.** R4 adds 22% more rows to a scan that already opens
+  `slow_200` notices (R1 in BACKLOG). Measure `title_scan` before and after.
+- **Storage:** about 230 MB on a 2,059 MB database.
+- **A role splits wrongly** when a company writes its city oddly. The result is
+  two cards, as today, never a lost job.
+
+## 6 · Not in this plan
+
+- Making one employer a smaller share of a city. Top picks already show at most
+  one job per company.
+- City skill demand counting roles instead of openings. Kotak still writes most of
+  Thane's skill list. Worth its own decision after R1, which makes it possible.
+- Showing a sibling's description on a job that has none.
+
+**No backfill.** Existing jobs get their role at the next hourly refresh, and
+their skill detail when their company is next scraped.
