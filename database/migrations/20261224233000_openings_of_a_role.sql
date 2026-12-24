@@ -8,7 +8,8 @@
 --   `openings(jobs)` gives it for a row read from `jobs`, so a list learns it in the
 --   read it already makes.
 -- * `role_openings(job, person)` is the job page's choice of cities: one opening to
---   stand for each city, and how many there are now.
+--   stand for each city, and how many there are. The index carries each job's city
+--   and location for it, and answers it without reading `jobs`.
 -- * A pass is on the role. `pass_on_role` writes which role it was, because the
 --   listing is deleted later (207 of the 239 passes to date name a job that is
 --   gone). Passing is not reporting a dead link or clearing a saved job: those
@@ -87,7 +88,9 @@ select j.job_id,
        lower(btrim(coalesce(j.seniority_level, ''))) as seniority,
        j.last_verified_live_at,
        regexp_replace(lower(btrim(coalesce(j.job_title, ''))), '\s+', ' ', 'g') as title_lower,
-       public.job_role(j.job_title, j.location_city, j.role_detail) as role_key
+       public.job_role(j.job_title, j.location_city, j.role_detail) as role_key,
+       nullif(btrim(j.location_city), '') as city,
+       nullif(btrim(j.location), '') as location
   from public.jobs j
 ), open_now as (
 select company_name, role_key, count(*)::integer as openings
@@ -109,7 +112,7 @@ create index job_search_next_live_place_words on public.job_search_next using gi
 create index job_search_next_pile_family on public.job_search_next (role_family, last_verified_live_at desc) where live;
 create index job_search_next_live_title_lower_trgm on public.job_search_next using gin (title_lower public.gin_trgm_ops) where live;
 create index job_search_next_live_company_role on public.job_search_next (lower(btrim(company_name)), role_key)
-  include (job_id, has_jd, last_verified_live_at, first_seen) where live;
+  include (job_id, has_jd, last_verified_live_at, first_seen, city, location, country, mode) where live;
 
 analyze public.job_search_next;
 
@@ -152,52 +155,43 @@ create or replace function public.role_openings(p_job_id text, p_user_id uuid)
 returns table(
     job_id text,
     openings integer,
-    location text,
     location_city text,
+    location text,
     location_country text,
-    location_mode text,
-    location_states text[]
+    location_mode text
 )
 language sql
 stable
 security definer
 set search_path = ''
 as $$
+  -- Read off `job_search_index_live_company_role` alone. A big role's openings lie
+  -- all over `jobs`: the first read of Axis's 1,452 took 3 s there.
   with wanted as (
-    select j.company_name, public.job_role(j.job_title, j.location_city, j.role_detail) as role_key
-      from public.jobs j
-     where j.job_id = p_job_id
+    select s.company_name, s.role_key from public.job_search_index s where s.job_id = p_job_id
   ), standing as (
-    -- For each city: the opening they are on, then one judged for them, then one
+    -- For each place: the opening they are on, then one judged for them, then one
     -- with a description, then the last confirmed.
-    select o.*,
+    select s.job_id, s.city, s.location, s.country, s.mode, place.name as place,
            row_number() over (
-             partition by o.place
-             order by (o.job_id = p_job_id) desc, o.judged desc, o.has_jd desc,
-                      o.last_verified_live_at desc nulls last, o.job_id
+             partition by place.name
+             order by (s.job_id = p_job_id) desc, (m.job_id is not null) desc, s.has_jd desc,
+                      s.last_verified_live_at desc nulls last, s.job_id
            ) as turn,
-           (count(*) over (partition by o.place))::integer as openings
-      from (
-        select j.job_id, j.location, j.location_city, j.location_country, j.location_mode,
-               j.location_states, j.last_verified_live_at,
-               lower(btrim(coalesce(nullif(btrim(j.location_city), ''), j.location, ''))) as place,
-               coalesce(s.has_jd, false) as has_jd,
-               exists (select 1 from public.user_job_matches m
-                        where m.user_id = p_user_id and m.job_id = j.job_id) as judged
-          from wanted
-          join public.jobs j
-            on j.is_active
-           and j.company_name = wanted.company_name
-           and public.job_role(j.job_title, j.location_city, j.role_detail) = wanted.role_key
-          left join public.job_search_index s on s.job_id = j.job_id
-         where public.listing_is_live(j)
-      ) o
+           (count(*) over (partition by place.name))::integer as openings
+      from wanted
+      join public.job_search_index s
+        on s.live
+       and lower(btrim(s.company_name)) = lower(btrim(wanted.company_name))
+       and s.role_key = wanted.role_key
+      cross join lateral (select lower(coalesce(s.city, s.location, '')) as name) place
+      left join public.user_job_matches m on m.user_id = p_user_id and m.job_id = s.job_id
   )
-  select s.job_id, s.openings, s.location, s.location_city, s.location_country::text,
-         s.location_mode::text, s.location_states
-    from standing s
-   where s.turn = 1
-   order by s.openings desc, s.place
+  select standing.job_id, standing.openings, standing.city, standing.location,
+         standing.country, standing.mode
+    from standing
+   where standing.turn = 1
+   order by standing.openings desc, standing.place
 $$;
 
 revoke all on function public.role_openings(text, uuid) from public, anon, authenticated;

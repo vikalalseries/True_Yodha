@@ -37,14 +37,11 @@ export function OpeningChoice({ token, jobId, openings, chosenId, onChoose }: {
     retry: false,
   })
   if (count == null) return null
-  if (query.isLoading) return <Skeleton style={{ width: "72%", height: 32, borderRadius: 8 }} />
+  if (query.isLoading) return <Skeleton style={{ width: 240, height: 32, borderRadius: 8 }} />
 
   const places = query.data ?? []
-  if (places.length < 2) {
-    // Nothing to pick. The page's count is of now; the card's is of the last rebuild.
-    const now = query.data ? openingsLabel(places[0]?.openings) : count
-    return now ? <p className="text-[length:var(--tm-fs-body)] text-[var(--tm-text-muted)]">{now}</p> : null
-  }
+  // One place, or no answer: there is nothing to pick, and the count still holds.
+  if (places.length < 2) return <p className="text-[length:var(--tm-fs-body)] text-[var(--tm-text-muted)]">{count}</p>
 
   // A place past the first few stays in sight once it is the one chosen.
   const shown = all ? places : places.filter((p, i) => i < FIRST_SHOWN || p.job_id === chosenId)

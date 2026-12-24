@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { jobs, type JobFeedItem, type JobPulse } from "@/lib/api"
+import { ApiError } from "@/lib/api-error"
 import { useLoopStepOnce } from "@/lib/hooks/use-loop-step-once"
 import { jobCardQuery } from "@/lib/jobs/job-card-query"
 import { DetailDrawer } from "@/components/jobs/detail-drawer"
@@ -84,11 +85,14 @@ export function JobDetailDrawer({
           brain has nothing to say. */}
       <MyroTake token={token} jobId={job.job_id} />
       {opening ? <OpeningBody key={opening.job_id} job={opening} token={token} />
-        : chosen.isError ? <p style={{ color: "var(--tm-text-muted)" }}>This opening did not load. Pick it again.</p>
+        : chosen.isError ? <p style={{ color: "var(--tm-text-muted)" }}>{gone(chosen.error) ? "This opening has closed. Pick another city." : "This opening did not load. Pick it again."}</p>
         : <BodySkeleton />}
     </DetailDrawer>
   )
 }
+
+/** The places were counted at the last rebuild; this one closed since. */
+const gone = (error: unknown) => error instanceof ApiError && error.status === 404
 
 function OpeningBody({ job, token }: { job: JobFeedItem; token: string }) {
   const [assessOpen, setAssessOpen] = useState(false)

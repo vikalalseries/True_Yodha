@@ -31,7 +31,8 @@ insert into expected values
 insert into public.user_job_matches values (auth.uid(), 'mumbai');
 insert into expected values
   ('but the one judged for them comes first', exists (select 1 from public.role_openings('pune', auth.uid()) where job_id = 'mumbai')),
-  ('a closed job still finds the open ones', (select count(*) from public.role_openings('closed', auth.uid())) = 2);
+  ('a closed job still finds the open ones', (select count(*) from public.role_openings('closed', auth.uid())) = 2),
+  ('the places add up to the card''s count', (select sum(openings) from public.role_openings('pune', auth.uid())) = 4);
 
 -- A pass.
 insert into expected values

@@ -2461,8 +2461,9 @@ class JobsRepository:
         return None
 
     def role_openings(self, job_id: str, user_id: str) -> list[dict[str, Any]]:
-        """One open listing per place of this job's role, most openings first
-        (`public.role_openings`)."""
+        """One listing per place this job's role is open in, most openings first
+        (`public.role_openings`). As of the last index rebuild, like the card's
+        count, so a listing here may have closed since."""
         return self._admin_db.rpc(
             "role_openings", {"p_job_id": job_id, "p_user_id": user_id}
         ).execute().data or []
