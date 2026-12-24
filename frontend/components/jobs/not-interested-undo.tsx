@@ -4,6 +4,7 @@ import { createPortal } from "react-dom"
 import { useRouter } from "next/navigation"
 import type { FeedbackSurface } from "@/lib/api"
 import { SkipReasonChips } from "@/components/jobs/skip-reasons"
+import { openingsLabel } from "@/lib/jobs/openings"
 
 interface Props {
   kind: "saved" | "skipped"
@@ -13,6 +14,8 @@ interface Props {
   /** Position in the tailor queue (savedCount) — rendered as "#3 in queue". */
   queuePosition?: number
   surface?: FeedbackSurface
+  /** How many openings the pass covered (#82): it is on the role, in every city. */
+  openings?: number | null
 }
 
 /**
@@ -24,8 +27,9 @@ interface Props {
  * which is NOT WIRED: that component is rendered by nothing, so this band is
  * the only capture confirmation users see. A SKIP keeps its reason-chip flow.
  */
-export function NotInterestedUndo({ kind, jobId, token, onUndo, queuePosition, surface = "market" }: Props) {
+export function NotInterestedUndo({ kind, jobId, token, onUndo, queuePosition, surface = "market", openings }: Props) {
   const router = useRouter()
+  const passed = openingsLabel(openings)
   if (typeof document === "undefined") return null
   // Portaled to <body> to escape the transformed .tm-page-enter / .tm-shell-enter
   // containing block, so position:fixed is viewport-anchored — not stuck mid-feed
@@ -52,7 +56,7 @@ export function NotInterestedUndo({ kind, jobId, token, onUndo, queuePosition, s
       ) : (
         <>
           <div className="tm-feed-toast-head">
-            <span>Not interested</span>
+            <span>{passed ? `${passed} hidden` : "Not interested"}</span>
             <button type="button" onClick={onUndo}>Undo</button>
           </div>
           <SkipReasonChips

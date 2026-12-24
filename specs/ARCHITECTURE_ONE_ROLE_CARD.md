@@ -42,7 +42,7 @@ when it shows them, by one label.**
 
 ```
 scraper ── role_detail ("java full stack development · 5") ──▶ jobs
-                                                               │ hourly
+                                                               │ after each publish
                                                job_search_index.role_key
                                                                │
               ┌────────────────┬────────────────┬──────────────┴─┐
@@ -57,7 +57,7 @@ scraper ── role_detail ("java full stack development · 5") ──▶ jobs
   with three or more digits is one.
 - `jobs.role_detail` is one new nullable column. The scraper stamps it from the
   job's own "Must have skills" or "Skill required" line, and the least years
-  (23,020 of Accenture's 24,688 state it). Reading it in the hourly refresh took
+  (23,020 of Accenture's 24,688 state it). Reading it in the index rebuild took
   13.5 s for 2,389 texts, so it is stamped once at write.
 - **Which opening stands for the role:** one in the person's cities, then one
   already judged for them, then one with a description, then the last confirmed.
@@ -79,7 +79,7 @@ scraper ── role_detail ("java full stack development · 5") ──▶ jobs
 |---|---|---|
 | **R0** ✅ 12-24 | Scraper: publish only the Accenture jobs Myro already has, for now. Unblocks the weekly full scrape. | A full Accenture run adds 0 jobs and fills about 6,650 missing descriptions |
 | **R1** ✅ 12-24 | `role_detail`, `job_role()`, `role_key` in the index; `title_scan`, search and `dedupe_roles` read it, still per city. The scan keeps the copy a person was already judged on. | "AI / ML Engineer" and "BI Engineer" are two cards. Bengaluru's Java and SAP engineers are two cards. No list shows one role twice in one city |
-| **R2** | One card per role in any city, with "N openings", the city choice on the job page, and a pass that covers the role. One step, or a person open to two cities would lose sight of one. | At 375px. A passed role does not come back from another city |
+| **R2** ✅ 12-25 | One card per role in any city, with "N openings", the city choice on the job page, and a pass that covers the role. One step, or a person open to two cities would lose sight of one. | At 375px. A passed role does not come back from another city |
 | **R3** ✅ 12-24 | The laptop's tagging model reads one opening per role; the rest take its summary and domain (CONTEXT.md → Role Answer). Judging is R1's `p_prefer`, and across cities R2. Vectors are not shared: their input includes the place, and the laptop makes two a second. | 9,110 waiting jobs cost about 2,900 readings. Accenture's extra jobs cost about 3,776, not 15,674 |
 | **R4** | Remove R0's hold: all 24,688 Accenture jobs. | Lists stay one card per role. Title-scan time no worse than before |
 | **R5** ✅ 12-24 | Company page lists roles with their openings (`public.company_roles_page`, `job_search_index_live_company_role`, `company_page:roles:v2` 24h Redis cache, `companyRoleSummary` hero/SEO, `openingsLabel` on `FeedCard`). | Axis reads as 700 roles, 9,356 openings |
@@ -107,7 +107,34 @@ index `job_search_index_live_company_role` + `VACUUM ANALYZE` cut cold query tim
 from **3,368 ms → 341 ms**; execution is locked to `service_role` (0 new Supabase
 security/performance advisor warnings) and cached 24h in Redis (`company_page:roles:v2`).
 
+**Live R2, 2026-12-25.** On 12 recently active people, 93 cards became 85; the
+most changed list went from 16 to 13.
+
+- **The count** is `job_search_index.openings`, taken when the index is rebuilt:
+  after each publish, and at least daily. It is not hourly, as this plan first said.
+  A list reads it in the select it already makes (`openings(jobs)`), about 9 ms for
+  a typical person.
+- **The city choice** is `GET /jobs/{id}/openings`, read off
+  `job_search_index_live_company_role` alone. Read off `jobs`, Axis's largest role
+  took 4 s the first time; now about 0.1 s.
+- **A pass** stores the role (`pass_on_role`), because the listing is deleted later:
+  207 of the 239 passes so far name a job that is gone. A reported dead link and a
+  job cleared from Saved stay about that one opening.
+- **The pile** keeps one opening per role after the person's cities are applied, and
+  takes a followed company's ten from the same scan.
+- **Myro's take** stays while the person picks a city: the role is not judged again.
+- **Search (⌘K, MCP) still lists a role once per place.** A person searching has not
+  given Myro their cities.
+
+**Two faults it uncovered.** `/market?jobId=` opened nothing for a job on none of the
+person's lists, which is where every "open role like it" link goes. And the job page
+said "No description available" for any card, because lists stopped sending it.
+
 ## 5 · Risks
+
+- **Swapping the index drops every index on the old one.** R5's was lost for six
+  minutes that way on 2026-12-24. Before a swap, list `pg_indexes` for the live one
+  and build them all.
 
 - **`job_search_index` is a materialized view**, so a new column means building
   its replacement beside it and swapping in one transaction. Done 2026-12-24: a
@@ -126,5 +153,5 @@ security/performance advisor warnings) and cached 24h in Redis (`company_page:ro
   Thane's skill list. Worth its own decision after R1, which makes it possible.
 - Showing a sibling's description on a job that has none.
 
-**No backfill.** Existing jobs get their role at the next hourly refresh, and
+**No backfill.** Existing jobs get their role at the next index rebuild, and
 their skill detail when their company is next scraped.

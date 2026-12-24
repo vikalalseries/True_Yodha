@@ -4,7 +4,10 @@ from pydantic import BaseModel
 from app.deps import Principal, get_principal
 from app.repositories.jobs import JobsRepository, get_token_jobs_repository
 from app.schemas import SkillGapItem, SkillGapResponse
+from app.schemas.jobs import JobFeedItem
+from app.services import role_openings
 from app.services.job_matcher import is_levelled_skill
+from app.services.job_projection import to_feed_card
 
 router = APIRouter()
 
@@ -12,6 +15,37 @@ router = APIRouter()
 class JobDescriptionResponse(BaseModel):
     job_id: str
     job_description: str
+
+
+class RoleOpening(BaseModel):
+    #: The listing that stands for the role in this place.
+    job_id: str
+    place: str
+    openings: int
+
+
+@router.get("/{job_id}/openings", response_model=list[RoleOpening])
+def get_role_openings(
+    job_id: str,
+    principal: Principal = Depends(get_principal),
+    repo: JobsRepository = Depends(get_token_jobs_repository),
+) -> list[RoleOpening]:
+    """Every place this job's role is open in, the person's own cities first."""
+    return [RoleOpening(**row) for row in role_openings.for_job(repo, principal.id, job_id)]
+
+
+@router.get("/{job_id}/card", response_model=JobFeedItem)
+def get_job_card(
+    job_id: str,
+    principal: Principal = Depends(get_principal),
+    repo: JobsRepository = Depends(get_token_jobs_repository),
+) -> JobFeedItem:
+    """One job as a list shows it: the opening someone chose, or a link to a job
+    that is on none of their lists."""
+    job = repo.get_feed_row(job_id)
+    if job is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
+    return JobFeedItem(**to_feed_card({"job_id": job_id, "jobs": job}))
 
 
 @router.get("/{job_id}/description", response_model=JobDescriptionResponse)

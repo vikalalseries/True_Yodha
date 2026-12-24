@@ -140,6 +140,13 @@ function IntelPageInner() {
     return `/market${query ? `?${query}` : ""}`
   }, [searchParams])
 
+  const forgetLinkedJob = useCallback(() => {
+    const next = new URLSearchParams(searchParams.toString())
+    next.delete("jobId")
+    const query = next.toString()
+    router.replace(`/market${query ? `?${query}` : ""}`, { scroll: false })
+  }, [router, searchParams])
+
   // A deep link names a job, and the record decides its stage. When they
   // disagree (the job moved on since the link was made), follow the job, or a
   // bell prompt opens a list that does not hold it.
@@ -228,6 +235,8 @@ function IntelPageInner() {
         onFeedSettled={onFeedSettled}
         onDemandSettled={onDemandSettled}
         onAnalyticsSettled={onAnalyticsSettled}
+        linkedJobId={homeTab === "picked" ? deepJobId : null}
+        onLinkedJobClosed={forgetLinkedJob}
         header={
           <>
             {token && j0Settled ? <MatchesRefreshBanner token={token} /> : null}

@@ -32,7 +32,8 @@ export function MarketJobsOverlays({
   pulses: Map<string, JobPulse>
   token: string
   onCloseJob: () => void
-  onSaveOpenJob: () => void
+  /** The opening they picked on the job page, which may not be the card's. */
+  onSaveOpenJob: (job: JobFeedItem) => void
   filtersOpen: boolean
   filters: FeedFilters
   onChangeFilters: (f: FeedFilters) => void
@@ -51,6 +52,7 @@ export function MarketJobsOverlays({
     <>
       {openJob ? (
         <JobDetailDrawer
+          key={openJob.job_id}
           job={openJob}
           pulse={pulses.get(openJob.job_id)}
           token={token}
@@ -81,6 +83,7 @@ export function MarketJobsOverlays({
           token={token}
           onUndo={undo}
           queuePosition={pending.kind === "saved" ? savedCount : undefined}
+          openings={pending.job.openings}
         />
       ) : null}
     </>

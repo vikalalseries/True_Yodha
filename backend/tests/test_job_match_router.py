@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 from app.deps import Principal, get_principal
 from app.main import app
 from app.repositories.jobs import get_token_jobs_repository
+from app.services.matching.role_card import RoleSet
 
 
 # The direction every fake person is aiming at, and the CV it was read against.
@@ -80,16 +81,16 @@ class _FakeJobsRepo:
         self.dismissed.append((user_id, job_id))
 
     def get_user_match_stack(
-        self, user_id: str, *, dismissed: set[str] | None = None
+        self, user_id: str, *, passed: RoleSet | None = None
     ) -> list[dict]:
         return self._stack
 
     def get_feed_updated_at(self) -> str | None:
         return None
 
-    def get_dismissed_job_card_ids(self, user_id: str) -> list[str]:
+    def get_passed(self, user_id: str) -> RoleSet:
         self.dismissed_reads += 1
-        return list(self._dismissed_ids)
+        return RoleSet(job_ids=frozenset(self._dismissed_ids))
 
     def count_new_jobs_since(self, since) -> int:
         self.count_markers.append(since)

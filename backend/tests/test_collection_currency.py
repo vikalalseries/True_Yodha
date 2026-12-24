@@ -13,6 +13,7 @@ from app.main import app
 from app.repositories.cv import get_token_cv_repository
 from app.repositories.jobs import get_token_jobs_repository
 from app.services import onboarding_service
+from app.services.matching.role_card import RoleSet
 
 _DIRECTION = {"target_role_titles": ["Data Analyst"], "target_seniority": "mid", "target_locations": ["Pune"]}
 _LEFT = {**_DIRECTION, "target_role_titles": ["Sales Manager"]}
@@ -39,8 +40,8 @@ class _Repo:
     def get_user_applications(self, _uid):
         return self._applications
 
-    def get_dismissed_job_card_ids(self, _uid):
-        return []
+    def get_passed(self, _uid):
+        return RoleSet()
 
     def get_pending_apply_intent_job_ids(self, _uid, *, older_than, newer_than):
         return set()
@@ -48,7 +49,7 @@ class _Repo:
     def match_freshness_inputs(self, _uid):
         return {}
 
-    def get_user_match_stack(self, _uid, *, dismissed=None):
+    def get_user_match_stack(self, _uid, *, passed=None):
         return self._stack
 
     def get_list_columns(self, _uid):
@@ -109,15 +110,30 @@ def test_an_untouched_match_the_list_would_not_admit_earns_no_entry(monkeypatch)
 def test_dismissed_matches_are_filtered_in_one_concurrent_wave(monkeypatch) -> None:
     """Collections reads match_rows and dismissed in one wave and excludes
     dismissed jobs without paying a second serial round trip."""
-    seen_dismissed_args: list[set[str] | None] = []
+    seen_passed_args: list[RoleSet | None] = []
     orig = _Repo.get_user_match_stack
 
-    def _spy(self, uid, *, dismissed=None):
-        seen_dismissed_args.append(dismissed)
-        return orig(self, uid, dismissed=dismissed)
+    def _spy(self, uid, *, passed=None):
+        seen_passed_args.append(passed)
+        return orig(self, uid, passed=passed)
 
     monkeypatch.setattr(_Repo, "get_user_match_stack", _spy)
-    monkeypatch.setattr(_Repo, "get_dismissed_job_card_ids", lambda _self, _uid: ["skipped"])
+    monkeypatch.setattr(_Repo, "get_passed", lambda _self, _uid: RoleSet(job_ids=frozenset({"skipped"})))
     body = _collection([_match("kept", _DIRECTION), _match("skipped", _DIRECTION)])
     assert [e["job_id"] for e in body["entries"]] == ["kept"]
-    assert seen_dismissed_args == [set()]
+    assert seen_passed_args == [RoleSet()]
+
+
+def test_a_role_passed_on_in_one_city_leaves_in_every_city_but_a_saved_opening_stays(monkeypatch) -> None:
+    def in_city(job_id: str) -> dict:
+        row = _match(job_id, _DIRECTION)
+        row["jobs"] = {**row["jobs"], "company_name": "Axis", "role_key": "teller"}
+        return row
+
+    monkeypatch.setattr(_Repo, "get_passed", lambda _self, _uid: RoleSet.of(
+        [{"job_id": "pune", "company_name": "Axis", "role_key": "teller"}]
+    ))
+    saved = {"id": 1, "job_id": "saved-thane", "status": "saved", "created_at": "2026-12-20T00:00:00Z",
+             "jobs": in_city("saved-thane")["jobs"]}
+    body = _collection([in_city("mumbai"), in_city("saved-thane"), _match("other", _DIRECTION)], [saved])
+    assert sorted(e["job_id"] for e in body["entries"]) == ["other", "saved-thane"]

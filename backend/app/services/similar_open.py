@@ -16,8 +16,9 @@ One read, every surface: up to three live roles, best first, by two rules.
      or in its domain when the gone role has no family (Workday leaves 1 in 5
      without one).
 
-Never the gone role itself, a card they dismissed, or a role they already
-applied to. The gone role's family is read from `jobs`, which holds a listing
+Never the gone job itself, a role they passed on, or a job they already
+applied to. The gone role's own openings in other cities are fair game: they are
+the same role, still open. The gone role's family is read from `jobs`, which holds a listing
 someone's history holds for 30 days after it closes, and otherwise from the
 snapshot on the CV they tailored for it.
 """
@@ -26,6 +27,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.services.listing_liveness import live_only
+from app.services.matching.role_card import RoleSet, one_per_role, passed_by
 
 MAX_ROLES = 3
 _PILE_READ = 150  # ids per `in_` read: a URL-length bound, not a quality one
@@ -64,17 +66,19 @@ def _pile_ids(db: Any, user_id: str) -> list[str]:
     return ordered
 
 
-def _not_for_them(db: Any, user_id: str) -> set[str]:
-    dismissed = (
-        db.table("user_dismissed_job_cards").select("job_id").eq("user_id", user_id).execute().data or []
-    )
+def _not_for_them(db: Any, user_id: str) -> RoleSet:
     applied = (
         db.table("job_applications").select("job_id, status").eq("user_id", user_id).execute().data or []
     )
-    return {str(r["job_id"]) for r in dismissed if r.get("job_id")} | {
+    return passed_by(db, user_id) | RoleSet(job_ids=frozenset(
         str(r["job_id"]) for r in applied
         if r.get("job_id") and str(r.get("status") or "saved") != "saved"
-    }
+    ))
+
+
+def _once(rows: list[dict[str, Any]], skip: RoleSet) -> list[dict[str, Any]]:
+    """The first few of these the person may be offered, each role once."""
+    return one_per_role([r for r in rows if not skip.covers(r)], job=lambda r: r)[:MAX_ROLES]
 
 
 def _card(row: dict[str, Any]) -> dict[str, Any]:
@@ -99,23 +103,22 @@ def for_job(db: Any, user_id: str, job_id: str, *, own: Any) -> dict[str, Any] |
     family = gone.get("role_family") or None
     domain = gone.get("role_domain") or None
     column, value = ("role_family", family) if family else ("role_domain", domain)
-    skip = _not_for_them(own, user_id) | {job_id}
+    skip = _not_for_them(own, user_id) | RoleSet(job_ids=frozenset({job_id}))
     picked: list[dict[str, Any]] = []
 
-    fields = "job_id, job_title, company_name, location, location_city, role_family"
-    pile = [jid for jid in _pile_ids(own, user_id) if jid not in skip][:_PILE_READ]
+    fields = "job_id, job_title, role_key, company_name, location, location_city, role_family"
+    pile = [jid for jid in _pile_ids(own, user_id) if jid not in skip.job_ids][:_PILE_READ]
     if pile:
         rows = live_only(
             db.table("jobs").select(fields).in_("job_id", pile).eq(column, value)
         ).execute().data or []
         by_id = {str(r["job_id"]): r for r in rows}
-        picked = [by_id[jid] for jid in pile if jid in by_id][:MAX_ROLES]
+        picked = _once([by_id[jid] for jid in pile if jid in by_id], skip)
 
     if len(picked) < MAX_ROLES:
-        seen = skip | {str(r["job_id"]) for r in picked}
         fresh = live_only(
             db.table("jobs").select(fields).eq(column, value)
         ).order("last_verified_live_at", desc=True).limit(_FRESH_READ).execute().data or []
-        picked += [r for r in fresh if str(r["job_id"]) not in seen][: MAX_ROLES - len(picked)]
+        picked = _once([*picked, *fresh], skip)
 
     return {"roles": [_card(r) for r in picked], "cluster": domain}

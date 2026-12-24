@@ -123,7 +123,7 @@ def test_a_card_says_when_the_company_published_only_a_title() -> None:
     assert JobFeedItem(**_card(row)).title_only is False
 
 
-def test_one_role_at_one_company_in_one_place_is_one_card() -> None:
+def test_one_role_at_one_company_is_one_card_in_any_city() -> None:
     from app.services.matching.published_list import kept
 
     def row(job_id: str, score: float, city: str) -> dict[str, Any]:
@@ -135,8 +135,10 @@ def test_one_role_at_one_company_in_one_place_is_one_card() -> None:
         }
 
     rows = [row("R00362314", 4.0, "Bengaluru"), row("R00362316", 4.1, "Bengaluru"), row("R1", 3.9, "Pune")]
-    shown = [r["job_id"] for r in kept({}, rows)]
-    assert shown == ["R00362316", "R1"]
+    assert [r["job_id"] for r in kept({}, rows)] == ["R00362316"]
+    # The opening in a city they look in stands for the role, not the best one anywhere.
+    in_pune = {"target_locations": ["Pune"]}
+    assert [r["job_id"] for r in kept(in_pune, rows)] == ["R1"]
 
 
 # ── Verdict Currency (#55 S1): a returning person's list does not vanish ─────
@@ -198,6 +200,32 @@ def test_a_stale_verdict_is_shown_after_every_current_one() -> None:
     assert [c["job_id"] for c in cards] == ["current-low", "stale-high", "predates-the-key"]
     assert [c["rereading"] for c in cards] == [False, True, True]
     assert judgment["cv_replaced"] is False
+
+
+def _in_role(row: dict, role: str, city: str) -> dict:
+    return {**row, "jobs": {**row["jobs"], "company_name": "Axis", "role_key": role, "location_city": city,
+                            "openings": 456}}
+
+
+def test_a_role_with_a_current_card_has_no_stale_one_and_is_not_read_again() -> None:
+    from app.services.matching.published_list import assemble, due_a_reread
+
+    now, direction = _keys(7)
+    repo = _Repo([
+        _in_role(_row("teller-new", 3.6, eval_hash=now, direction=direction), "teller", "Bengaluru"),
+        _in_role(_row("teller-old", 4.8, eval_hash="older", direction=direction), "teller", "Bengaluru"),
+        _in_role(_row("lead-old", 4.0, eval_hash="older", direction=direction), "lead", "Bengaluru"),
+        _in_role(_row("lead-older", 3.9, eval_hash="older", direction=direction), "lead", "Bengaluru"),
+        _in_role(_row("elsewhere", 4.9, eval_hash="older", direction=direction), "analyst", "Pune"),
+    ])
+    cards, _ = assemble(repo, "u1")
+
+    assert [(c["job_id"], c["rereading"]) for c in cards] == [("teller-new", False), ("lead-old", True)]
+    assert cards[0]["openings"] == 456
+
+    repo.get_shown_verdict_keys = lambda _uid, *, floor: repo._stack  # type: ignore[attr-defined]
+    profile = {**_PROFILE, "baseline_version_id": 7}
+    assert [row["job_id"] for row in due_a_reread(repo, "u1", profile)] == ["lead-old"]
 
 
 def test_another_direction_s_verdict_is_not_shown() -> None:

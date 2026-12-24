@@ -437,9 +437,9 @@ def skip_feed_job(
     principal: Principal = Depends(get_principal),
     repo: JobsRepository = Depends(get_token_jobs_repository),
 ) -> None:
-    """Skip a job from the triage feed → it stops appearing here and in the
-    dashboard match stack (one canonical rejection signal). Reversible via DELETE."""
-    repo.dismiss_dashboard_job_card(principal.id, job_id)
+    """Pass on a card: the role stops appearing on every list, in every city
+    (#82). Reversible via DELETE."""
+    repo.pass_on_role(job_id)
 
 
 @router.delete("/feed/{job_id}/skip", status_code=status.HTTP_204_NO_CONTENT)

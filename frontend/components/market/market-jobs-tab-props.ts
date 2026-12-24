@@ -37,4 +37,7 @@ export interface MarketJobsTabProps {
   ribbon: ReactNode
   /** Saved, Tailored or Applied in place of the feed; absent on Picked for you. */
   body?: ReactNode
+  /** A job the address names, to open over the feed. */
+  linkedJobId?: string | null
+  onLinkedJobClosed?: () => void
 }

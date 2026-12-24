@@ -61,7 +61,7 @@ export function useCollectionActions(token: string): CollectionActions {
   /**
    * Remove, with a real 6s undo at EVERY stage.
    *
-   * A `found` entry has no application row, so removal is a match-card dismissal;
+   * A `found` entry has no application row, so removal is a pass on the role;
    * a claimed one is a saved-job dismissal. Two calls, ONE meaning and one undo
    * window — the surface used to make the found one permanent and unundoable
    * while labelling both "Remove from Collections".
@@ -78,7 +78,7 @@ export function useCollectionActions(token: string): CollectionActions {
       setNotice(null)
       if (undone.current) return
       const call = entry.stage === "found"
-        ? jobsApi.dismissMatchCard(token, entry.job_id)
+        ? jobsApi.skipJob(token, entry.job_id)
         : jobsApi.removeTrackerJob(token, entry.job_id)
       void call.catch(() => setNotice({ jobId: entry.job_id, kind: "error" })).finally(refresh)
     }, UNDO_WINDOW_MS)

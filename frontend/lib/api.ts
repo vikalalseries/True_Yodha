@@ -3699,6 +3699,13 @@ export interface JobSearchResponse {
 
 export type CareerBand = "engineering_data" | "business_product_operations" | "research_people_public_impact" | "design_creative"
 
+/** One place a role is open in (#82): the opening that stands for it there. */
+export interface RoleOpening {
+  job_id: string
+  place: string
+  openings: number
+}
+
 export interface JobFeedItem {
   job_id: string
   job_title: string
@@ -3721,6 +3728,9 @@ export interface JobFeedItem {
   last_seen_at?: string | null  // day a verifier last found it open; null when unconfirmed
   is_stale?: boolean            // not confirmed open — warn before the Apply link 404s
   is_active: boolean
+  /** How many openings this role has at this company, in every city (#82). A
+   *  list shows the role once. Null for a job newer than the last count. */
+  openings?: number | null
   skills: string[]
   matched_skills?: string[]  // which of `skills` the user's CV covers — ✓/✗ chip marking (T3-1)
   matched_skill_count: number
@@ -4645,6 +4655,16 @@ export const jobs = {
    *  stale, so a ghost is caught before the user spends effort on it. */
   liveness: (token: string, jobId: string) =>
     request<JobLiveness>(`/jobs/${encodeURIComponent(jobId)}/liveness`, {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+  /** One job as a list shows it, for a job that is on none of their lists. */
+  card: (token: string, jobId: string) =>
+    request<JobFeedItem>(`/jobs/${encodeURIComponent(jobId)}/card`, {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+  /** Every place this job's role is open in, the person's own cities first. */
+  openings: (token: string, jobId: string) =>
+    request<RoleOpening[]>(`/jobs/${encodeURIComponent(jobId)}/openings`, {
       headers: { Authorization: `Bearer ${token}` },
     }),
   /** Up to three open roles like this one, for when it is gone. */
