@@ -86,7 +86,7 @@ export function MobileTailorMentor({
         className="tm-mcv-tailor"
         onClick={tailor.onHeader}
       >
-        {done ? null : <MyroMark size={16} />} {tailorLabel(done, sections)}
+        {tailor.tailored ? null : <MyroMark size={16} />} {tailorLabel(tailor.tailored, sections)}
       </Button>
 
       {tailor.overlay === "gaps" && (

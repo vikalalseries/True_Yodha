@@ -51,8 +51,11 @@ const job: OpenJobCv = {
   gapsRequested: null,
 }
 
-function render(primary?: boolean) {
+function render(primary?: boolean, coverage?: { weak: number; gap: number }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  if (coverage) client.setQueryData(["jd-coverage", job.jobId], {
+    ...coverage, requirements: [], covered: 3, cached: true, computed_at: "2026-12-24",
+  })
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
       <MobileTailorMentor token="t" cv={cv} profile={null} allVersions={[]} job={job} primary={primary} />
@@ -66,6 +69,13 @@ test("a tailored CV's phone hub offers Tailor with Mentor and opens nothing by i
   assert.match(html, /Tailor with Mentor/)
   assert.match(html, /<button/)
   assert.doesNotMatch(html, /role="dialog"/)
+})
+
+test("a job with no gaps does not read as Tailored until a tailored CV is accepted", () => {
+  const html = render(undefined, { weak: 0, gap: 0 })
+
+  assert.match(html, /Tailor with Mentor/)
+  assert.doesNotMatch(html, /✓ Tailored/)
 })
 
 test("the phone label matches the desktop header", () => {

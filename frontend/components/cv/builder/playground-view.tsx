@@ -392,7 +392,7 @@ export function PlaygroundView({
         proof={m.proof}
         delta={provedGain}
         canApply
-        leadLabel={tailor.showLead ? tailorLabel(leadDone, activeSectionCount) : undefined}
+        leadLabel={tailor.showLead ? tailorLabel(tailor.tailored, activeSectionCount) : undefined}
         leadDone={leadDone}
         onLead={tailor.showLead ? tailor.onHeader : undefined}
         primaryLabel={pdfBusy ? "Preparing…" : sheetDownloaded ? "✓ Downloaded" : "Download CV"}
