@@ -45,7 +45,7 @@ export const SITE_ROUTES: SiteRoute[] = [
   { path: "/intel", label: "Live Job Data", footer: "Product", nav: { id: "intel", treatment: "live" }, sitemap: { changeFrequency: "daily", priority: 0.8 }, route: true },
   { path: "/companies", label: "Companies", footer: "Product", sitemap: { changeFrequency: "daily", priority: 0.7 }, route: true },
   { path: "/institutions", label: "For Colleges", footer: "Product", nav: { id: "institutions", treatment: "grad" }, sitemap: { changeFrequency: "monthly", priority: 0.7 }, route: true },
-  { path: "/partners", label: "Partners & Welcome Kit", footer: "Product", sitemap: { changeFrequency: "weekly", priority: 0.8 }, route: true },
+  { path: "/partners", label: "Hiring Research", footer: "Product", sitemap: { changeFrequency: "weekly", priority: 0.8 }, route: true },
   { path: "/recruiters", label: "Hire an intern", footer: "Product", sitemap: { changeFrequency: "monthly", priority: 0.7 }, route: true },
   { path: "/internships", label: "Internships", footer: "Product", sitemap: { changeFrequency: "daily", priority: 0.7 }, route: true },
   { path: "/myrology", label: "Myrology", footer: "Product", sitemap: { changeFrequency: "monthly", priority: 0.6 }, route: true },

@@ -4,42 +4,64 @@ import fs from "node:fs"
 import path from "node:path"
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import PartnersWelcomePage from "../app/partners/page"
+import { PartnersDashboard, cityGroups } from "../components/partners/partners-dashboard"
+import type { HiringPanelResponse, SkillDemand } from "../lib/api"
 import { footerColumns, publicRouteSegments } from "../lib/site-routes"
 
-const CALENDLY_URL = "https://calendly.com/himyro/myro-discovery"
-const EMAIL = "hello@himyro.com"
+const panel = {
+  method: "sector-panel-v1",
+  computed_at: "2026-12-23T20:50:00Z",
+  sectors: [
+    { sector: "Technology", live_roles: 3772, employers: 100 },
+    { sector: "BFSI", live_roles: 27161, employers: 29 },
+  ],
+  coverage: { live_roles_tracked: 67873 },
+} as unknown as HiringPanelResponse
 
-describe("Partners welcome page (/partners)", () => {
-  it("renders all 3 Year-End welcome PDF download links and each file exists in public/downloads", () => {
-    const html = renderToStaticMarkup(React.createElement(PartnersWelcomePage))
-    const expectedPdfs = [
-      "/downloads/myro-intro-deck.pdf",
-      "/downloads/myro-campus-hiring-brief-2026-12.pdf",
-      "/downloads/myro-b2b-hiring-brief-2026-12.pdf",
-    ]
-    for (const pdfHref of expectedPdfs) {
-      assert.ok(html.includes(pdfHref), `Expected /partners to link to ${pdfHref}`)
-      const diskPath = path.join(process.cwd(), "public", pdfHref.replace(/^\//, ""))
-      assert.ok(fs.existsSync(diskPath), `Expected PDF file to exist on disk: ${diskPath}`)
-      assert.ok(fs.statSync(diskPath).size > 50_000, `Expected non-empty PDF: ${diskPath}`)
-    }
-    assert.ok(html.includes("Year-End"), "Expected Year-End brief framing on /partners")
+const pune: SkillDemand = {
+  city: "Pune",
+  window: "all",
+  computed_at: "2026-12-24T06:10:00Z",
+  skills: [
+    { skill: "Consulting", roles: 433, companies: 23 },
+    { skill: "Python (Programming Language)", roles: 335, companies: 40 },
+    { skill: "Automation", roles: 332, companies: 42 },
+    { skill: "SQL (Programming Language)", roles: 320, companies: 37 },
+  ],
+}
+
+const render = (p: HiringPanelResponse | null, c: SkillDemand[]) =>
+  renderToStaticMarkup(React.createElement(PartnersDashboard, { panel: p, cities: c }))
+
+describe("Partners dashboard (/partners)", () => {
+  it("shows live totals, the largest sector first, and every download it links exists", () => {
+    const html = render(panel, [pune])
+    assert.ok(html.includes("67,873"))
+    assert.ok(html.indexOf("BFSI") < html.indexOf("Technology"))
+    const pdfs = [...html.matchAll(/href="(\/downloads\/[^"]+\.pdf)"/g)].map((m) => m[1])
+    assert.equal(pdfs.length, 3)
+    for (const pdf of pdfs) assert.ok(fs.statSync(path.join(process.cwd(), "public", pdf)).size > 50_000, pdf)
   })
 
-  it("exposes 2027 next-brief CTA, Calendly link, and email with zero phone numbers or internal FDE jargon", () => {
-    const html = renderToStaticMarkup(React.createElement(PartnersWelcomePage))
-    assert.ok(html.includes(CALENDLY_URL), "Expected Calendly booking link")
-    assert.ok(html.includes(`mailto:${EMAIL}`), "Expected hello@himyro.com mailto link")
-    assert.ok(html.includes("2027"), "Expected 2027 next-brief interest CTA")
-    assert.ok(!html.includes("tel:"), "Phone tel: links must not appear on /partners")
-    assert.ok(!/\+91[\s-]?\d{5}/.test(html), "Phone numbers must not appear on /partners")
-    assert.ok(!/forward-deployed|\bfde\b/i.test(html), "Internal FDE ops model must not appear on public /partners")
+  it("leaves out broad labels and the taxonomy's brackets", () => {
+    assert.deepEqual(cityGroups([pune])[0].rows.map((row) => row.label), ["Python", "Automation", "SQL"])
   })
 
-  it("is wired into the single site-routes registry (footer + route coverage)", () => {
-    const productCol = footerColumns().find((c) => c.title === "Product")
-    assert.ok(productCol?.links.some((l) => l.href === "/partners"), "Expected /partners in Product footer")
-    assert.ok(publicRouteSegments().includes("partners"), "Expected partners in publicRouteSegments()")
+  it("keeps the page when a live read is missing, and never prints a zero for it", () => {
+    const html = render(null, [])
+    assert.ok(html.includes("26.0%"))
+    assert.ok(!html.includes("Live openings by sector"))
+    assert.ok(!html.includes("Skills in demand by city"))
+  })
+
+  it("tells a stranger nothing internal: no price, phone, user count, table or API name", () => {
+    const html = render(panel, [pune])
+    assert.ok(!/₹|tel:|\+91|_snapshot|partner\/v1|\bPV1\b|signups|forward-deployed/i.test(html))
+  })
+
+  it("is in the footer and the route registry", () => {
+    const product = footerColumns().find((column) => column.title === "Product")
+    assert.ok(product?.links.some((link) => link.href === "/partners"))
+    assert.ok(publicRouteSegments().includes("partners"))
   })
 })

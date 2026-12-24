@@ -28,16 +28,16 @@ Tier-2 and Tier-3 private MBA and Engineering colleges face acute placement and 
 
 | Priority | Offer | Price Ladder | Primary Buyer | What We Deliver Today (Zero New Code) |
 |---|---|---|---|---|
-| **1 (Wave 1 Primary)** | **A · Tier-2/3 Campus Placement & NAAC Curriculum Audit** | **₹15,000–₹25,000** starter pilot → **₹50,000–₹1,50,000 / year** campus pack | TPOs, Placement Heads, Deans – Academics, IQAC/NAAC Chairs | 1-page Syllabus-vs-MNC Skill Gap Audit + Batch CV Readiness Baseline + Verified City MNC Portal Tracker + Quarterly Hiring Briefs + Student CV tailoring access |
+| **1 (Wave 1 Primary)** | **A · Tier-2/3 Campus Placement & NAAC Curriculum Audit** | **₹15,000–₹25,000** starter pilot → **₹50,000–₹1,50,000 / year** campus pack | TPOs, Placement Heads, Deans – Academics, IQAC/NAAC Chairs | 1-page Syllabus-vs-MNC Skill Gap Audit + Verified City MNC Portal Tracker + Quarterly Hiring Briefs + Student CV tailoring access |
 | **2** | **B · EdTech & Cohort Partner Integration** | **₹25,000–₹75,000 / mo** or rev-share | EdTech placement & curriculum leads | Native skill-gap placement in Myro Prep Rooms + verified live role links + cohort job-readiness visibility |
-| **3** | **C · India MNC/GCC Hiring & Ghost-Free Data Feed** | **₹25,000–₹75,000 / mo** | Staffing / RPO agencies, B2B GTM teams | Weekly verified hiring-intent & ghost-rate drops across 283 MNCs (CSV/briefing + optional metered `GET /partner/v1/roles` API) |
+| **3** | **C · India MNC/GCC Hiring Data Feed** | **₹25,000–₹75,000 / mo** | Staffing / RPO agencies, B2B GTM teams | Weekly verified hiring drops across 283 MNCs (CSV/briefing + optional metered `GET /partner/v1/roles` API) |
 | **4** | **D · Founder-Led 2-Week AI & Hiring-Data Sprint** | **₹40,000–₹1,00,000** one-time | Founders, Recruitment Heads, Sales VPs | Custom hiring-signal or recruiter CV-evidence screening workflow (`docs/TNSL_PILOT.md` shape) |
 
 ### Public Proof Assets Live Today (Lead With Proof, Never a Pitch)
 - **Public 30-PDF Free Research Library (Master Index Google Doc):** `https://docs.google.com/document/d/1Rok-DBM_bdBvN5yg67Ow6V286ZbbKDNs7eqldQr4L3g/edit` (Folder: `https://drive.google.com/drive/folders/142ynaFxJY7iWPBzSexfjAFHMKgTMtrMC`)
 - **Partner & Campus Welcome Hub:** `https://myro.co.in` → `https://www.himyro.com/partners`
 - **Live Sector Hiring Panel:** `https://www.himyro.com/hiring`
-- **Live Ghost Job Index:** `https://www.himyro.com/ghost-index`
+- **Ghost Job Index: hold.** Do not cite or screen-share it until its close evidence is rebuilt ([OUTREACH.md](OUTREACH.md) §2C).
 - **Live MCP Server:** `https://www.himyro.com/mcp/open`
 
 ---

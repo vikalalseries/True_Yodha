@@ -47,7 +47,7 @@ When a college TPO, Dean, EdTech lead, or RPO head replies positively to `shruti
 - Shruti's Email 2 introduces Shivam cleanly as **Founder, Myro** (never pretends to be Shivam; never hides that Shruti handles partnerships & research).
 - Shivam runs the 15-minute call in **Founder Closer** voice:
   1. **Min 0–4 (Qualify):** Ask which 2–3 streams/sectors drive next quarter's placements or hiring mandates, and what NAAC / placement bottleneck hurts most right now.
-  2. **Min 4–9 (Live Proof):** Screen-share `himyro.com/hiring`, `himyro.com/ghost-index`, and the live public 30-PDF Library or `/mcp/open`.
+  2. **Min 4–9 (Live Proof):** Screen-share `himyro.com/partners`, `himyro.com/hiring`, and the live public 30-PDF Library or `/mcp/open`.
   3. **Min 9–13 (Pilot Anchor):** Match to the Tier-2/3 Campus Starter Pilot (**₹15,000–₹25,000**) or Annual Campus Pack (**₹50,000–₹1,50,000/yr**), EdTech partner license (**₹25k–₹75k/mo**), or B2B Data/Sprint (**₹25k–₹1,00,000**).
   4. **Min 13–15 (Close):** Deliver first via SQL/CSV/briefing/existing API; send UPI/invoice/Razorpay link on the call. **Zero custom engineering before payment clears.**
 

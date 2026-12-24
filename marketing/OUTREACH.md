@@ -40,7 +40,7 @@ This is the authoritative specification for all institutional and campus email o
 - **Primary Priority:** **Tier-2 & Tier-3 Private MBA and Engineering Colleges FIRST** across Greater Noida/NCR, Pune, Navi Mumbai/Mumbai, Bengaluru, Hyderabad, Chennai, followed by Jaipur, Indore, Ahmedabad, and Coimbatore.
 - **Deferred:** Tier-1 schools (MDI, SPJIMR, NMIMS SBM, SIBM, etc.) are marked `Deferred_Tier1_Later` until Tier-2/3 pilots convert.
 - **Offer Ladder (discussed only after reply / on Shivam's call — NEVER in Email 1):**
-  - **Starter Pilot:** `₹15,000–₹25,000` (1-page Syllabus-vs-MNC Skill Gap Audit + Batch CV Readiness Baseline + Verified City MNC Portal Tracker).
+  - **Starter Pilot:** `₹15,000–₹25,000` (1-page syllabus-vs-openings skill audit + city recruiter tracker). **Do not offer a batch CV readiness report:** nothing builds one yet, and sending a college its students' CV results needs each student's consent first (`PV1`).
   - **Annual Campus Pack:** `₹50,000–₹1,50,000 / year` (Quarterly MNC Skill Briefs + NAAC Criterion 1 Industry-Alignment Report + Full Graduating Cohort CV Tailoring & Verified MNC Access).
 
 ### C. Email 1 Contract — Cold Institutional Hook (`MUST`)
@@ -49,7 +49,7 @@ This is the authoritative specification for all institutional and campus email o
 - **Greeting:** Indian academic/executive etiquette: `Dear Prof. <Last Name>,` / `Dear Dr. <Last Name>,` / `Dear Mr./Ms. <Last Name>,`.
 - **Four mandatory beats (one claim per sentence):**
   1. **Authority (1–2 sentences):** `"I lead institutional research at Myro Research. We track <live count> live openings directly from <company count> MNC career portals across India."`
-  2. **Dated local proof (2 sentences max):** One verified, dated city or stream stat + one ghost-job or fresher-bar stat (every figure dated with denominator).
+  2. **Dated local proof (2 sentences max):** One verified, dated city or stream stat + one entry-level stat from the December edition (`frontend/lib/partners/campus-2026-12.json`: 26.0% of finance openings, 429 of 1,648, accept two years or less; software 7.4%, 336 of 4,535; 23 Dec), every figure with its date and denominator. **Withdrawn 2026-12-24, never quote:** every ghost-job rate (33.1%, 34.3%, BFSI 57.6% / 60.8%). 187 of the 253 roles behind them were CRISIL listings our checker had read at a wrong address, and the index never covered job boards. **Also never write** "posted in the last 30 days": `new_roles_30d` counts when Myro first read a role.
   3. **Complimentary value (2 sentences max):** Mention the free 3-page **December 2026 Campus Hiring Brief** tied directly to **2027 placement prep** and **NAAC / Board of Studies industry-alignment reviews**.
   4. **Permission CTA (1 sentence):** `"May I send the brief over for your team?"`
 - **Recipient verification (`MUST`):** Only pre-fill `To:` with an official institutional address verified directly on the college's `.edu.in` / `.ac.in` / `.org` site. Never guess email formats.
@@ -60,7 +60,7 @@ Sent **only after** a prospect replies positively:
 1. Deliver the open-access **Myro Research Free India Jobs Library** (zero signup wall, shareable with faculty & students):
    - Master Index Google Doc (Dec 2026 Campus Brief + 27 Research Issue PDFs): `https://docs.google.com/document/d/1Rok-DBM_bdBvN5yg67Ow6V286ZbbKDNs7eqldQr4L3g/edit`
    - Public 30-PDF Google Drive Folder: `https://drive.google.com/drive/folders/142ynaFxJY7iWPBzSexfjAFHMKgTMtrMC`
-   - Live Sector Panel & Ghost Job Index: `https://myro.co.in`
+   - Live hiring dashboard: `https://myro.co.in`
 2. Offer a **15-minute live walkthrough with Founder Shivam Pathak** (`https://calendly.com/himyro/myro-discovery`) to pull a live Syllabus-vs-MNC Skill Audit for their exact target recruiters.
 
 ### E. Deliverability & Warm-Up Caps (`MUST`)

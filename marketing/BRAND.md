@@ -42,7 +42,7 @@ Myro speaks through **four distinct personalities**. Every draft MUST declare it
 ### Mandatory Rules (`MUST`)
 1. **Concrete.** `"Upload your CV"` or `"May I send the brief over?"` — never `"engage with opportunities"` or `"explore synergies"`.
 2. **One claim per sentence.** Split dense multi-stat sentences; every sentence carries one clear point.
-3. **Numbers carry the claim.** `"57.6% of closed BFSI ads (197 of 342)"`, never `"many ghost jobs"`.
+3. **Numbers carry the claim.** `"26.0% of finance openings (429 of 1,648)"`, never `"many fresher jobs"`.
 4. **Named, dated, with denominator.** Every external stat includes its snapshot date (`1 Dec`, `17 Dec`, `23 Dec`) and denominator (`283 MNC portals`, `802 of 8,845`). ISO dates (`2026-12-24`) in tables/logs; `"24 Dec"` in prose. No space in `₹199`, `78%`.
 5. **Calm.** Zero exclamation marks outside a verbatim quote. Zero hype.
 6. **State what a thing is.** Write `"A Mumbai office is a satellite; Bengaluru is the engine."` Avoid `"X is not Y"` and `"rather than"` contrast scaffolding.

@@ -1,0 +1,130 @@
+{
+  "edition": "December 2026",
+  "asOf": "2026-12-23",
+  "openAtTwoYears": [
+    {
+      "stream": "Finance & risk",
+      "open": 429,
+      "stated": 1648,
+      "oneYear": 218,
+      "cities": [128, 155, 86, 49, 20, 19]
+    },
+    {
+      "stream": "Sales & marketing",
+      "open": 209,
+      "stated": 832,
+      "oneYear": 67,
+      "cities": [53, 68, 48, 20, 15, 20]
+    },
+    {
+      "stream": "Consulting",
+      "open": 81,
+      "stated": 572,
+      "oneYear": 27,
+      "cities": [31, 16, 17, 6, 6, 3]
+    },
+    {
+      "stream": "Core engineering",
+      "open": 154,
+      "stated": 1219,
+      "oneYear": 35,
+      "cities": [81, 9, 4, 17, 4, 6]
+    },
+    {
+      "stream": "Data & AI",
+      "open": 129,
+      "stated": 1341,
+      "oneYear": 51,
+      "cities": [61, 20, 11, 17, 13, 5]
+    },
+    {
+      "stream": "Software & IT",
+      "open": 336,
+      "stated": 4535,
+      "oneYear": 96,
+      "cities": [165, 23, 21, 69, 31, 15]
+    }
+  ],
+  "asks": [
+    {
+      "stream": "Finance & risk",
+      "readable": 429,
+      "asOf": "2026-12-23",
+      "items": [
+        ["Chartered Accountant", 46.9],
+        ["Audit", 42.9],
+        ["Excel", 31.5],
+        ["Reconciliation", 20.7],
+        ["MBA or PGDM", 17.5]
+      ]
+    },
+    {
+      "stream": "Sales & marketing",
+      "readable": 208,
+      "asOf": "2026-12-23",
+      "items": [
+        ["Channel or dealer sales", 50.0],
+        ["MBA or PGDM", 24.0],
+        ["Negotiation", 18.3],
+        ["Excel", 17.3],
+        ["CRM tools", 16.3]
+      ]
+    },
+    {
+      "stream": "Software engineering",
+      "readable": 248,
+      "asOf": "2026-12-01",
+      "items": [
+        ["Python", 30.6],
+        ["C", 17.7],
+        ["Java", 17.3],
+        ["C++", 15.7],
+        ["CI/CD", 14.5]
+      ]
+    },
+    {
+      "stream": "Data & BI analysis",
+      "readable": 62,
+      "asOf": "2026-12-01",
+      "items": [
+        ["Python", 41.9],
+        ["SQL", 33.9],
+        ["Power BI", 29.0],
+        ["Machine learning", 24.2],
+        ["Tableau", 22.6]
+      ]
+    },
+    {
+      "stream": "AI & machine learning",
+      "readable": 54,
+      "asOf": "2026-12-01",
+      "items": [
+        ["Python", 72.2],
+        ["Machine learning", 70.4],
+        ["GenAI", 59.3],
+        ["Data structures", 35.2],
+        ["SQL", 33.3]
+      ]
+    },
+    {
+      "stream": "Chip design & verification",
+      "readable": 52,
+      "asOf": "2026-12-01",
+      "items": [
+        ["Python", 59.6],
+        ["Verilog", 51.9],
+        ["UVM", 36.5],
+        ["C", 26.9],
+        ["C++", 25.0]
+      ]
+    }
+  ],
+  "cityOrder": [
+    "Bengaluru",
+    "Mumbai",
+    "Delhi NCR",
+    "Hyderabad",
+    "Pune",
+    "Chennai"
+  ]
+}

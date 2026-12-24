@@ -1,7 +1,7 @@
 /**
  * UX-19. In a sector card the "Still advertised" figure is the last number in the
  * header, so a bar drawn straight under it reads as that figure's bar. The bar
- * shows the share posted in the last 30 days, so its caption comes first and the
+ * shows the share first seen in the last 30 days, so its caption comes first and the
  * bar follows its own label.
  */
 import assert from "node:assert/strict"
@@ -28,7 +28,7 @@ const data: HiringPanelResponse = {
 test("the 30-day caption comes before its bar, and the bar after the still-advertised figure", () => {
   const html = renderToStaticMarkup(<HiringPanel data={data} />)
   const advertised = html.indexOf("62%")
-  const caption = html.indexOf("30% posted in the last 30 days")
+  const caption = html.indexOf("30% first seen in the last 30 days")
   const bar = html.indexOf('class="hp-bar"')
   assert.ok(advertised > -1 && caption > -1 && bar > -1)
   assert.ok(advertised < caption, "the caption follows the header figures")

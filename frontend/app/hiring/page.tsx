@@ -77,7 +77,7 @@ export default async function HiringPage() {
       dateModified: data.computed_at,
       variableMeasured: [
         "Live roles per sector",
-        "Hiring momentum (roles posted in the last 30 days)",
+        "Hiring momentum (roles first seen in the last 30 days)",
         "Most-asked skills per sector",
       ],
       measurementTechnique: data.method,

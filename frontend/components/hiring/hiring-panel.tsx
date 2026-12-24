@@ -22,13 +22,14 @@ function pct(rate: number | null): string {
   return `${Math.min(99, Math.max(1, Math.round(rate * 100)))}%`
 }
 
-/** Share of a sector's live roles posted in the last 30 days. */
+/** Share of a sector's live roles Myro first read in the last 30 days. The
+ *  employer may have posted them earlier, so this never says "posted". */
 function Momentum({ sector }: { sector: HiringSector }) {
   const share = sector.new_share ?? 0
   return (
     <div className="hp-momentum">
       <span className="hp-momentum-n">
-        {pct(sector.new_share)} posted in the last 30 days
+        {pct(sector.new_share)} first seen in the last 30 days
         <span className="hp-sub">
           {formatCount(sector.new_roles_30d)} of {formatCount(sector.live_roles)}
         </span>
