@@ -33,7 +33,7 @@ Offline renders, benchmark captures, and interactive prototypes live in `~/Myro-
 
 | Layer | SeekWise (`seekwise.si`) | Myro (`himyro.com` + `/myrology`) | What Myro Needs |
 |---|---|---|---|
-| **Market Truth** | Fictional 3-node option diagram | **64,990+ live verified MNC openings across 271 company portals**, `/ghost-index` (61% ghost-ad proof), `/hiring`, 154 role families × 6 seniority bands | Surface live skill-closeness graph visually inside story stage |
+| **Market Truth** | Fictional 3-node option diagram | **64,990+ live verified MNC openings across 271 company portals**, `/hiring`, 154 role families × 6 seniority bands | Surface live skill-closeness graph visually inside story stage |
 | **Broader Life Direction** | Only reacts to user chat prompt | **Myrology (`/myrology`, ₹299):** Vedic + KP + Intuitive 10th-house career pull paired side-by-side with live MNC opening counts (`Two Lenses · Never Averaged`) | Web-only Two-Lens bridge chapter on `/` (hidden on `?shell=android`) + *"Stars × Live MNC Data"* social series |
 | **Signal Extraction** | `120ms` strikethrough on fictional chat bubble | **Real anonymous CV parser + `RoleGap` + Tailor red/green inline word diffs** | Choreograph `120ms` live CV bullet surgery on `/` before upload |
 | **Execution Plan** | Static/SVG 4-node detour diagram | **Direct MNC portal apply ("N reachable today") + 4-step Prep Room (`#67`) + Finlatics** | Dual-track SVG `stroke-dashoffset` spline (`Apply today` + `Prep ladder`) |

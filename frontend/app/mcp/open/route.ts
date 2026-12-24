@@ -10,8 +10,7 @@ import { registerOpenTools } from "@/lib/mcp/open-tools"
  *
  * Stateless: a fresh server and transport per request, JSON responses, no
  * session id, so any instance answers any call and nothing about one caller
- * outlives their request. Each tool read is bounded at 8s (lib/mcp/market-api),
- * under the platform's function ceiling, so no maxDuration is set here.
+ * outlives their request. Each tool read is bounded at 8s (lib/mcp/market-api).
  */
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"

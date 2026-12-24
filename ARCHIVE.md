@@ -6,6 +6,11 @@
 
 ---
 
+## 2026-12-25 — `#63` the open MCP door: live, listed for review, spec rewritten
+
+- **Shipped 2026-11-22 → 12-24:** five free market tools at `/mcp/open`, the `/ai` set-up page, place-first and title-first job search (`search_live_jobs`), and the Claude directory submission (in review). A sixth tool, `myro_ghost_jobs`, was removed when the ghost-job rates were withdrawn.
+- **Spec #63 rewritten to today's code:** the open door as built, and the account tools as an unbuilt plan (now on the same listing and address, priced by the 100-coin job pass, no longer 50 a tailor). The Cursor, `Develop` and Vercel instructions are gone.
+
 ## 2026-12-24 — `#82 R5` Company Roles Page & `R1` §53–§54 Active Notice Sweep
 
 - **`#82 R5` Company page lists roles with their openings:** applied additive migration `20261224232000_company_roles_page.sql` (`public.company_roles_page` + `job_search_index_live_company_role` partial covering index, `service_role`-only, 0 new Supabase security/performance advisor warnings; live Axis Bank **700 roles · 9,356 openings**, Accenture **3,042 roles · 11,279 openings**, cold query **`3,368 ms → 341 ms`** after `VACUUM ANALYZE`), bumped `company_page_cache` to `company_page:roles:v2`, wired `openings` + `role_total` through API/SEO/JSON-LD/`FeedCard` (`openingsLabel`, `companyRoleSummary`), and added Postgres 17 CI suite (`database/tests/company_roles.sql`) + backend/frontend interface tests.

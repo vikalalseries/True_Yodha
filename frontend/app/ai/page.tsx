@@ -6,12 +6,12 @@ import { CopyAddress } from "@/components/ai-door/copy-address"
 import "@/components/ai-door/ai-door.css"
 
 /**
- * /ai — Myro inside Claude and ChatGPT (ARCHITECTURE_MCP.md §3A, O3).
+ * /ai — Myro inside Claude and ChatGPT (ARCHITECTURE_MCP.md §3A).
  *
  * The open door needs no sign-in, so this page is the whole setup: the
  * address, the steps each assistant documents (support.claude.com and
  * developers.openai.com, read 2026-11-24), what to ask, and what never
- * crosses. The directory listing (O4) cites this page as its documentation.
+ * crosses. The Claude directory listing cites this page as its documentation.
  */
 const BASE = "https://www.himyro.com"
 const ADDRESS = `${BASE}/mcp/open`

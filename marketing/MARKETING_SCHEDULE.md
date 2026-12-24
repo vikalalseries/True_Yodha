@@ -50,7 +50,7 @@ Targets are what we aim for, set from our two reels at 258 and 436 views. None i
 |---|---|---|
 | 1 · 24–30 Dec | December list with the new cover · list reel, "Comment LIST" · CV fixed on screen · Owl EP 02 · one question on camera. The bio, three pinned posts, the 50 LinkedIn page invites (before the refill on the 30th) | One post past 1,000 views, 100 followers |
 | 2 · 31 Dec–6 Jan | **January list**, carousel and reel · two CV reels · the software track, ten companies deep | One post past 5,000, 250 followers |
-| 3 · 7–13 Jan | The best hook so far, run again with new data · two joint posts with a college club or a creator · the finance track · ghost jobs reel | One post past 10,000, 500 followers |
+| 3 · 7–13 Jan | The best hook so far, run again with new data · two joint posts with a college club or a creator · the finance track | One post past 10,000, 500 followers |
 | 4 · 14–20 Jan | "Companies hiring in the last 15 days of January" · the best post again · Owl EP 03 | One post past 25,000, 1,000 followers, 20 tracked signups |
 
 - **Every Monday:** read the four accounts and our own posts, add rows to `reference-posts.csv`,
@@ -91,10 +91,9 @@ allows more. Add slots only once these hold for a month.
   before the slides are built (NEWSLETTER_STANDARD.md, "Carousel: a story").
   When the issue ships, delete its NEWSLETTER_QUEUE row and add its posts to the
   tracker. Its copy lives in `scripts/newsletter-carousel-specs/issue-NNN-distribution.md`.
-- **Ghost Index rates:** issue 023's posts quote them, and the index recomputes.
-  Re-read the figures against `/ghost-index` before those posts go out. On
-  19 Nov it still showed AB InBev, Palo Alto Networks and Barclays near the
-  issue's rates, Cisco at 0% against the issue's 29.4%, and none of the other six.
+- **Ghost-job rates are withdrawn (2026-12-24, OUTREACH.md §2C).** Issue 023's
+  posts quote them: those posts, and any ghost-jobs reel, stay unposted until the
+  close evidence is rebuilt.
 - **Launch video:** someone listens to the soundtrack first. Nobody had listened
   to any of the three as of 2026-10-22. An extension video waits for the store
   version. Its copy lives beside it in `~/Myro-local/launch-videos/brag-output*/linkedin.txt` and `instagram.txt`.
