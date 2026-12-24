@@ -1,9 +1,5 @@
-/* ghost-index.css — the Ghost Job Index report.
-   All values from --tm-* tokens. No Tailwind, no literals.
-
-   A data page: the tables ARE the design. No card stack, no accent wash, no
-   chart library. The only colour that appears is the status band on a rate,
-   which encodes a value — the interactive colour stays on the two links. */
+/* ghost-index.css — dated withdrawal notice and archived v2 method page.
+   All values from --tm-* tokens. No Tailwind, no raw colour or size literals. */
 
 .gi-root {
   width: 100%;
@@ -30,13 +26,13 @@
   font-size: var(--tm-fs-micro);
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--tm-text-faint);
+  color: var(--tm-text-muted);
 }
 
 .gi-stamp {
-  font-family: var(--tm-font-mono);
+  font-family: var(--tm-font-sans);
+  font-variant-numeric: tabular-nums;
   color: var(--tm-text-muted);
-  letter-spacing: 0.08em;
 }
 
 .gi-title {
@@ -52,74 +48,65 @@
 
 .gi-lede {
   margin: 16px 0 0;
-  max-width: 62ch;
+  max-width: 64ch;
   font-family: var(--tm-font-sans);
   font-size: var(--tm-fs-body);
   line-height: 1.6;
   color: var(--tm-text-muted);
+  text-wrap: pretty;
 }
 
-/* ── Headline figures ───────────────────────────────────────────────────── */
+/* ── Withdrawal notice ──────────────────────────────────────────────────── */
 
-.gi-headline {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 32px;
-  padding: 40px 0;
-  border-bottom: 1px solid var(--tm-border);
+.gi-notice {
+  margin: 32px 0 0;
+  padding: 20px 24px;
+  max-width: 72ch;
+  background: var(--tm-surface);
+  border: 1px solid var(--tm-border);
+  border-left: 3px solid var(--tm-warning);
+  border-radius: var(--tm-radius-sm);
 }
 
-.gi-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.gi-stat-n {
-  font-family: var(--tm-font-mono);
-  font-size: var(--tm-fs-title);
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
+.gi-notice-label {
+  margin: 0 0 8px;
+  font-family: var(--tm-font-sans);
+  font-size: var(--tm-fs-caption);
+  font-weight: 600;
   color: var(--tm-text);
 }
 
-.gi-stat-lead .gi-stat-n {
-  font-size: var(--tm-fs-numeral);
-}
-
-.gi-stat-l {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.gi-notice p {
+  margin: 0 0 10px;
   font-family: var(--tm-font-sans);
   font-size: var(--tm-fs-meta);
-  line-height: 1.45;
+  line-height: 1.6;
   color: var(--tm-text-muted);
+  text-wrap: pretty;
 }
 
-.gi-stat-sub {
-  font-size: var(--tm-fs-caption);
-  /* The caveat under a headline figure ("so it is a floor", the denominator)
-     is the honest half of the claim. It does not get to be the least readable
-     text on the page. */
-  color: var(--tm-text-muted);
+.gi-notice p:last-child {
+  margin-bottom: 0;
 }
 
 /* ── Prose blocks ───────────────────────────────────────────────────────── */
 
-.gi-note,
-.gi-coverage {
+.gi-note {
   padding: 40px 0 0;
 }
 
 .gi-h2 {
-  margin: 0 0 14px;
+  margin: 28px 0 12px;
   font-family: var(--tm-font-display);
   font-size: var(--tm-fs-heading);
   font-weight: 500;
   letter-spacing: -0.01em;
   color: var(--tm-text);
+  text-wrap: balance;
+}
+
+.gi-note > .gi-h2:first-child {
+  margin-top: 0;
 }
 
 .gi-note p {
@@ -129,6 +116,7 @@
   font-size: var(--tm-fs-meta);
   line-height: 1.65;
   color: var(--tm-text-muted);
+  text-wrap: pretty;
 }
 
 .gi-facts {
@@ -157,112 +145,12 @@
 }
 
 .gi-correct {
-  margin: 24px 0 0;
+  margin: 28px 0 0;
   max-width: 68ch;
   font-family: var(--tm-font-sans);
   font-size: var(--tm-fs-caption);
   line-height: 1.6;
-  color: var(--tm-text-faint);
-}
-
-/* ── Tables ─────────────────────────────────────────────────────────────── */
-
-.gi-table-wrap {
-  margin: 40px 0 0;
-  overflow-x: auto;
-  border: 1px solid var(--tm-border);
-  border-radius: var(--tm-radius-sm);
-  background: var(--tm-surface);
-}
-
-.gi-table {
-  width: 100%;
-  min-width: 660px;
-  border-collapse: collapse;
-  font-family: var(--tm-font-sans);
-}
-
-.gi-caption {
-  caption-side: top;
-  padding: 14px 16px;
-  text-align: left;
-  font-size: var(--tm-fs-micro);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  /* Muted, not faint: the caption says what the table is and how it is sorted.
-     Faint measures 2.75:1 on the light surface, which is a decoration ratio for
-     a line that is doing work. */
   color: var(--tm-text-muted);
-  border-bottom: 1px solid var(--tm-border);
-}
-
-.gi-table th,
-.gi-table td {
-  padding: 12px 16px;
-  text-align: left;
-  border-bottom: 1px solid var(--tm-border-faint);
-  font-size: var(--tm-fs-body);
-  line-height: 1.4;
-  vertical-align: baseline;
-}
-
-.gi-table thead th {
-  font-weight: 500;
-  font-size: var(--tm-fs-micro);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--tm-text-muted);
-  border-bottom: 1px solid var(--tm-border);
-  white-space: nowrap;
-}
-
-.gi-table tbody th {
-  font-weight: 500;
-  color: var(--tm-text);
-}
-
-.gi-table td {
-  color: var(--tm-text-muted);
-}
-
-.gi-table tbody tr:last-child th,
-.gi-table tbody tr:last-child td {
-  border-bottom: none;
-}
-
-.gi-num {
-  font-family: var(--tm-font-mono);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.gi-table thead .gi-num {
-  font-family: var(--tm-font-sans);
-}
-
-/* The one place colour appears in the data: a rate's band. Status tokens, not
-   the interactive colour — nothing here is clickable. */
-
-.gi-rate {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.gi-band {
-  width: 3px;
-  height: 14px;
-  flex: none;
-  background: var(--tm-text-faint);
-}
-
-.gi-band-high { background: var(--tm-danger); }
-.gi-band-mid  { background: var(--tm-warning); }
-.gi-band-low  { background: var(--tm-success); }
-.gi-band-none { background: var(--tm-border); }
-
-.gi-rate-n {
-  color: var(--tm-text);
 }
 
 /* ── Narrow ─────────────────────────────────────────────────────────────── */
@@ -276,34 +164,7 @@
     padding: 48px 0 32px;
   }
 
-  .gi-headline {
-    gap: 24px;
-    padding: 32px 0;
-  }
-}
-
-/* A six-column ledger does not fit a phone: each row becomes a block and every
-   figure carries its column's name. */
-@media (max-width: 640px) {
-  .gi-table.gi-table-stack { display: block; min-width: 0; }
-  .gi-table-stack .gi-caption,
-  .gi-table-stack tbody { display: block; }
-  .gi-table-stack thead { display: none; }
-  .gi-table-stack tbody tr {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px 12px;
-    padding: 14px 16px;
-    border-top: 1px solid var(--tm-border-faint);
-  }
-  .gi-table-stack tbody th,
-  .gi-table-stack tbody td { display: block; padding: 0; border: 0; }
-  .gi-table-stack tbody th { grid-column: 1 / -1; font-weight: 600; }
-  .gi-table-stack tbody td::before {
-    content: attr(data-label);
-    display: block;
-    font-family: var(--tm-font-sans);
-    font-size: var(--tm-fs-caption);
-    color: var(--tm-text-muted);
+  .gi-notice {
+    padding: 16px 18px;
   }
 }

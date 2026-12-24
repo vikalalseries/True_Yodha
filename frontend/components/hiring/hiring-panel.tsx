@@ -6,10 +6,10 @@ import "./hiring-panel.css"
 /**
  * The sector hiring panel.
  *
- * Two readers, one page. A recruiter or an EdTech buyer wants to know where the
- * hiring is and whether the postings are real; a jobseeker wants the same two
- * things about their own sector. Neither is served by a chart with no counts,
- * so every figure here arrives with the population behind it.
+ * Two readers, one page. A recruiter, campus team or EdTech buyer wants to know
+ * where the hiring is and what skills employers name; a jobseeker wants the
+ * same answer about their own sector. Neither is served by a chart with no
+ * counts, so every figure here arrives with the population behind it.
  *
  * Server component: a crawler with no JS sees every sector and every number,
  * which is the point of publishing it at all.
@@ -96,10 +96,6 @@ function Sector({ sector }: { sector: HiringSector }) {
             <dt>Role families</dt>
             <dd>{formatCount(sector.role_families)}</dd>
           </div>
-          <div>
-            <dt>Still advertised</dt>
-            <dd>{pct(sector.still_advertised_rate)}</dd>
-          </div>
         </dl>
       </header>
 
@@ -127,14 +123,6 @@ export function HiringPanel({ data }: { data: HiringPanelResponse }) {
           Read from employer hiring systems directly, not from job boards, and
           re-checked at the source. Every figure carries the number of roles
           behind it.
-        </p>
-        <p className="hp-note">
-          <b>Still advertised</b> is the share of that sector&apos;s closed roles
-          still sitting in the employer&apos;s own feed, from the{" "}
-          <Link className="tm-link" href="/ghost-index">Ghost Job Index</Link>. This
-          page says what is open; that one says whether to believe it. A dash
-          means the index withheld the sector for too few observations, not that
-          the sector is clean.
         </p>
       </header>
 

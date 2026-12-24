@@ -13,7 +13,6 @@ import { DetailDrawer } from "@/components/jobs/detail-drawer"
 import { DetailHeader } from "@/components/jobs/detail-header"
 import { MyroTake } from "@/components/jobs/myro-take"
 import { OpeningChoice } from "@/components/jobs/opening-choice"
-import { EmployerRecordNote } from "@/components/jobs/employer-record-note"
 import { ListingLiveness } from "@/components/jobs/listing-liveness"
 import { JobDetailFooter } from "./job-detail-footer"
 import { LocationLine, SkillChip } from "./job-card"
@@ -115,7 +114,6 @@ function OpeningBody({ job, token }: { job: JobFeedItem; token: string }) {
     <>
       <div style={{ marginBottom: 18 }}>
         <ListingLiveness jobId={job.job_id} />
-        <EmployerRecordNote company={job.company_name} />
       </div>
       {job.skills.length > 0 ? (
         <div style={{ marginBottom: 18 }}>

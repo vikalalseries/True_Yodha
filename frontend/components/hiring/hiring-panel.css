@@ -1,5 +1,5 @@
 /* hiring-panel.css — the sector hiring panel.
-   Tokens only. A data page like /ghost-index: the figures are the design.
+   Tokens only. A data page: the figures are the design.
    The one non-text mark is the momentum bar, which encodes a value. */
 
 .hp-root {
@@ -53,20 +53,6 @@
   font-size: var(--tm-fs-body);
   line-height: 1.6;
   color: var(--tm-text-muted);
-}
-
-.hp-note {
-  margin: 14px 0 0;
-  max-width: 68ch;
-  font-family: var(--tm-font-sans);
-  font-size: var(--tm-fs-caption);
-  line-height: 1.6;
-  color: var(--tm-text-muted);
-}
-
-.hp-note b {
-  font-weight: 500;
-  color: var(--tm-text);
 }
 
 /* ── Sectors ────────────────────────────────────────────────────────────── */

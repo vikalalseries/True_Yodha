@@ -109,9 +109,8 @@ export function TopbarNav({ nav }: { nav: NavUnlocksVm }) {
 }
 
 /**
- * Shared-content cluster (intel-authed grill Q11–13) — Intel / Newsletter / Ghost
- * Job Index / Hiring by Sector persist across login as a secondary, lighter-weight
- * group. Folded into one "Explore" dropdown (2026-09-25) — four-plus text links
+ * Shared-content cluster (intel-authed grill Q11–13) — Intel / Newsletter /
+ * Hiring by Sector persist across login as a secondary, lighter-weight group. Folded into one "Explore" dropdown (2026-09-25) — four-plus text links
  * sitting inline next to the workspace tabs read as clutter the moment a second
  * public-verification surface joined Intel/Newsletter. Rendered in the header
  * right of the logo. Desktop-only (CSS); on mobile they live in the account menu.

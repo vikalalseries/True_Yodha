@@ -6,6 +6,12 @@
 
 ---
 
+## 2026-12-25 — Withdrawn ghost-job rates removed from every public page (`G2`)
+
+- **Public withdrawal shipped on `main` (Shivam kept pages live as dated notices):** `/ghost-index` and `/ghost-index/method` now serve dated 24 December 2026 withdrawal notices (`noindex, follow`, no rates, no employer names, no `Dataset` JSON-LD, linking to live hiring data at `/hiring` and `/partners`). Ghost Job Index links left the public footer, sitemap, desktop `CONTENT_NAV`/account menu and mobile Profile menu (`reach-allowlist.json` `external` records the two notice routes).
+- **Rates & dead frontend code removed in the same commit:** dropped the "Still advertised" column and Ghost Job Index note from `/hiring` (`HiringPanel`), the "still up after closing" figure from `SectorBand`, the employer track-record note from `JobDetailDrawer`, and the "Possible ghost job" wording on `LegitimacyBadge` (`Verify before applying`); deleted unreachable `ghost-index-report.tsx`, `lib/ghost-index/rate.ts`, `employer-record.ts`, `employer-record-note.tsx`, unused `ghostIndex` API client/types, and their legacy tests (backend `/public/ghost-index` route and refresh job preserved untouched for rebuild).
+- **Published newsletter issues #22 and #23 corrected:** both issues stay live under a dated 24 December 2026 correction note with withdrawn employer-rate tables, FAQ/summary rates, `dataset` CSVs and OG rate-chart PNGs removed, preserving live skill demand counts and rebuilding `rss.xml` and `feed.json`.
+
 ## 2026-12-25 — `#63` the open MCP door: live, listed for review, spec rewritten
 
 - **Shipped 2026-11-22 → 12-24:** five free market tools at `/mcp/open`, the `/ai` set-up page, place-first and title-first job search (`search_live_jobs`), and the Claude directory submission (in review). A sixth tool, `myro_ghost_jobs`, was removed when the ghost-job rates were withdrawn.

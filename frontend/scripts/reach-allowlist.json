@@ -29,7 +29,9 @@
     "/onboarding": "Entered by redirect after signup — the one door into the spine.",
     "/onboarding/result": "Terminal step of /onboarding, entered by its own flow.",
     "/cv-preview": "Anonymous CV preview — entered from the public scorer.",
-    "/unsubscribe": "Golden-list digest footer link (#59) — entered from the email itself."
+    "/unsubscribe": "Golden-list digest footer link (#59) — entered from the email itself.",
+    "/ghost-index": "Dated withdrawal notice kept live for existing bookmarks, links and search results while closed-role evidence is rebuilt (2026-12-24).",
+    "/ghost-index/method": "Archived ghost-index-v2 method page with dated withdrawal notice, entered from /ghost-index or existing citations."
   },
 
   "debt": {}

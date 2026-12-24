@@ -13,8 +13,7 @@ import "@/components/hiring/hiring-panel.css"
  * sales collateral, the same way the newsletter's free CSV is. A jobseeker
  * reads the same page and gets the same answer about their sector.
  *
- * Revalidated hourly; the snapshot rebuilds once a day at 20:50 UTC, ten
- * minutes after the Ghost Job Index it cross-references.
+ * Revalidated hourly; the snapshot rebuilds once a day at 20:50 UTC.
  */
 const BASE = "https://www.himyro.com"
 

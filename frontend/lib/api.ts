@@ -6056,56 +6056,6 @@ export const upskilling = {
 
 export const health = () => request<{ status: string }>("/health")
 
-// ── Ghost Job Index ───────────────────────────────────────────────────────────
-//
-// Public aggregate over public listings: when an employer's own ATS has stopped
-// serving a role, is the employer's own feed still advertising it? Every rate
-// arrives beside the count it was taken over — the API withholds a rate below
-// 20 jointly-observed listings rather than shipping a percentage a handful of
-// rows cannot support, so `still_advertised_rate` is null on small cells.
-
-/** One scope row. `scope_key` is the employer or sector name; 'all' on the corpus row. */
-export interface GhostIndexRow {
-  scope_key: string
-  period: string
-  listings_closed: number
-  feed_overlap: number
-  still_advertised: number
-  still_advertised_rate: number | null
-  avg_days_still_advertised: number | null
-  ad_pulled_after_close: number
-  median_days_to_pull: number | null
-  median_observed_days: number | null
-}
-
-/** The corpus row also carries the state of everything we could not judge.
- *  It names no scope: the live payload has no `scope_key` on it (read
- *  2026-11-22), so the type must not promise one. */
-export interface GhostIndexOverall extends Omit<GhostIndexRow, "scope_key"> {
-  listings_conclusive: number | null
-  listings_live: number | null
-  listings_inconclusive: number | null
-}
-
-/** What the index does NOT cover. Withheld rows are absent, so this is the
- *  only way a reader tells a withheld employer from a clean one. */
-export interface GhostIndexCoverage {
-  min_cell: number
-  companies_published: number
-  companies_with_closures: number
-  companies_in_corpus: number | null
-}
-
-export interface GhostIndexResponse {
-  method: string
-  computed_at: string
-  overall: GhostIndexOverall
-  months: GhostIndexRow[]
-  companies: GhostIndexRow[]
-  sectors: GhostIndexRow[]
-  coverage: GhostIndexCoverage
-}
-
 // ── Golden-list digest: one-click unsubscribe (#59) ──────────────────────────
 
 export const emailPrefs = {
@@ -6114,18 +6064,13 @@ export const emailPrefs = {
     request<void>(`/email/unsubscribe?t=${encodeURIComponent(token)}`, { method: "POST" }),
 }
 
-export const ghostIndex = {
-  /** 503 while the snapshot has never been computed — absent, never zeroes. */
-  get: () => request<GhostIndexResponse>("/public/ghost-index"),
-}
-
 
 // ── Sector hiring panel (Wave 2) ─────────────────────────────────────────────
 //
 // What is actually hiring by sector. Public aggregate over public listings.
-// `still_advertised_rate` is cross-referenced from the Ghost Job Index and is
-// null when that index withheld the sector for its own minimum cell — null
-// means withheld, never "clean".
+// `still_advertised_rate` stays optional on the wire type while the backend
+// payload carries it; the public UI and MCP connector do not display it
+// (withdrawn 2026-12-24, marketing/OUTREACH.md §2C).
 
 export interface SectorCount { name: string; roles: number }
 export interface SectorBand { band: string; roles: number }
